@@ -3,13 +3,9 @@
 # Minimal AD-fixture registry implementing the EpiAwarePackageTools
 # `ADRegistry` contract: scenarios (each with a ForwardDiff reference), a
 # backend list, and broken/skip bookkeeping, consumed by the shared harness
-# (`test/ad/setup.jl`). Replace the placeholder scenario with the package's
-# own differentiable log densities and add the backends it supports.
-#
-# If the package's log densities use EpiAwareADTools' AD-safe hooks
-# (`cdf_ad_safe`, `primal`, ...), add scenarios here that exercise those
-# paths so the per-backend matrix covers them. See
-# https://github.com/EpiAware/EpiAwareADTools.jl.
+# (`test/ad/setup.jl`). Each block has a log likelihood scenario from
+# unconstrained values and a simulation scenario through its forward
+# operator.
 module ADFixtures
 
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoEnzyme, AutoMooncake,
@@ -17,7 +13,11 @@ using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoEnzyme, AutoMooncake,
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
-using ComposableTimeSeries
+using ComposableTimeSeries: AR, MA, Difference, RandomWalk, parameters,
+    simulate, innovations, loglik
+using Distributions: Normal
+using StableRNGs: StableRNG
+using TransformVariables: as, dimension, transform, transform_and_logjac
 
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios
@@ -29,27 +29,65 @@ function _reference(f, θ, contexts)
     )
 end
 
+# The log likelihood of `y` with a Gaussian noise model, from
+# unconstrained values `x`, plus the log Jacobian.
+function _loglik(x, block, y)
+    θ, lj = transform_and_logjac(as(parameters(block)), x)
+    return loglik(block, θ, y, θ -> Normal(0, θ.σ)) + lj
+end
+
+# A summary of the path simulated from fixed draws `ε`.
+function _simulate(x, block, ε)
+    θ = transform(as(parameters(block)), x)
+    return sum(abs2, simulate(block, θ, ε))
+end
+
+# A summary of the differenced block's output and inverse for input `x`.
+function _difference(x, block)
+    y = simulate(block, (;), nothing; input = x)
+    return sum(abs2, y) + sum(abs2, innovations(block, (;), y))
+end
+
+function _scenario(f, x, contexts, name, with_reference)
+    return DIT.Scenario{:gradient, :out}(
+        f, x, contexts...; name,
+        res1 = with_reference ? _reference(f, x, contexts) : nothing
+    )
+end
+
 @doc raw"""
     scenarios(; with_reference = false, category = :marginal)
 
-The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
-`res1` carries a ForwardDiff reference when `with_reference = true`. Replace the
-placeholder with the package's own differentiable log densities; group them by
-`category` if the package distinguishes scenario groups (e.g. `:marginal` vs
-`:latent`).
+The AD gradient scenarios, one log likelihood and one simulation per
+block. Each is a `DIT.Scenario{:gradient, :out}` whose `res1` carries a
+ForwardDiff reference when `with_reference = true`.
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
+    rng = StableRNG(1)
+    T = 50
+    y, ε = randn(rng, T), randn(rng, T)
     out = DIT.Scenario{:gradient, :out}[]
-    # Placeholder: a plain differentiable function so the harness runs out of
-    # the box. Swap for a real log density, e.g.
-    #   f = (θ, obs) -> sum(x -> logpdf(SomeDist(θ...), x), obs)
-    θ = [1.0, 2.0]
-    f = θ -> sum(abs2, θ)
+    for (name, block) in (
+            ("AR(2)", AR(2)), ("MA(2)", MA(2)), ("RandomWalk", RandomWalk()),
+        )
+        x = 0.3 .* randn(rng, dimension(as(parameters(block))))
+        push!(
+            out, _scenario(
+                (x, y) -> _loglik(x, block, y), x, (Constant(y),),
+                "$name log likelihood", with_reference
+            )
+        )
+        push!(
+            out, _scenario(
+                (x, ε) -> _simulate(x, block, ε), x, (Constant(ε),),
+                "$name simulate", with_reference
+            )
+        )
+    end
     push!(
-        out,
-        DIT.Scenario{:gradient, :out}(
-            f, θ; name = "placeholder sum_squares",
-            res1 = with_reference ? _reference(f, θ, ()) : nothing
+        out, _scenario(
+            x -> _difference(x, Difference(2)), randn(rng, T), (),
+            "Difference(2) simulate and invert", with_reference
         )
     )
     return out

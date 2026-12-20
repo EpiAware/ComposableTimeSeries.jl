@@ -6,11 +6,15 @@ version = "0.1.0"
 
 [deps]
 ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
+DensityInterface = "b429d917-457f-4dbc-8f4c-0cc954292b1d"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
+TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [compat]
 ComposableRecurrences = "0.3"
+DensityInterface = "0.4, 1"
 DocStringExtensions = "0.9.5"
+TransformVariables = "0.8"
 julia = "1.12"
 
 [sources]
