@@ -1,0 +1,37 @@
+[deps]
+ADFixtures = "71cdd227-522c-4c4b-8399-c3f99276b11f"
+ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
+ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
+ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
+DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
+EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
+FiniteDifferences = "26cc04aa-876d-5657-8c51-4c34ba976000"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
+ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
+TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
+
+[sources]
+ADFixtures = {path = "../ADFixtures"}
+ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableTimeSeries = {path = "../.."}
+EpiAwarePackageTools = {rev = "f53163b326e414a1981373fbdfb5fd68fc5d810e", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+
+[compat]
+ADTypes = "1"
+ComposableRecurrences = "0.3"
+DifferentiationInterface = "0.6, 0.7"
+DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
+Enzyme = "0.13"
+EpiAwarePackageTools = "0.6"
+FiniteDifferences = "0.12"
+ForwardDiff = "0.10, 1"
+Mooncake = "0.5"
+ReverseDiff = "1"
+Test = "1"
+TestItemRunner = "1.3"
+TestItems = "1"

@@ -1,0 +1,20 @@
+name = "ComposableTimeSeries"
+uuid = "c9820dea-cbf3-45c8-b407-826debc66822"
+authors = ["Sam Abbott", "EpiAware contributors"]
+license = "MIT"
+version = "0.1.0"
+
+[deps]
+ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
+DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
+
+[compat]
+ComposableRecurrences = "0.3"
+DocStringExtensions = "0.9.5"
+julia = "1.12"
+
+[sources]
+ComposableRecurrences = {url = "https://github.com/EpiAware/ComposableRecurrences.jl", rev = "72b398b643fb048590ba02bc451a800ad0bd573a"}
+
+[workspace]
+projects = ["test"]

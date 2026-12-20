@@ -1,0 +1,35 @@
+[deps]
+ADFixtures = "71cdd227-522c-4c4b-8399-c3f99276b11f"
+AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
+ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
+ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+DataFramesMeta = "1313f7d8-7da2-5740-9ea0-a2ca25f37964"
+DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+DocumenterCitations = "daee34ce-89f3-4625-b898-19384cb65244"
+DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
+EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
+Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
+[sources]
+ADFixtures = {path = "../test/ADFixtures"}
+ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableTimeSeries = {path = ".."}
+EpiAwarePackageTools = {rev = "f53163b326e414a1981373fbdfb5fd68fc5d810e", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+
+[compat]
+AlgebraOfGraphics = "0.13.2"
+CairoMakie = "0.15"
+Chairmarks = "1"
+ComposableRecurrences = "0.3"
+DataFramesMeta = "0.15"
+DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
+Documenter = "1"
+DocumenterCitations = "1"
+DocumenterVitepress = "0.3"
+EpiAwarePackageTools = "0.6"
+Literate = "2"
+Statistics = "1"
