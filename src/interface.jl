@@ -230,8 +230,8 @@ The log likelihood of `y` conditional on `history` and `input`.
   [`parameters`](@ref).
 - `y`: the output series.
 - `noise`: a function from `θ` to the distribution of the noise at each
-  step, any object with a `DensityInterface.logdensityof` method, such as a
-  Distributions.jl distribution.
+  step, a Distributions.jl distribution or any object with a
+  `Distributions.logpdf` method.
 
 # Keyword Arguments
 - `input`, `history`, `operators`: as for [`innovations`](@ref).
@@ -256,7 +256,7 @@ function loglik(
     )
     e = innovations(block, θ, y; input, history, operators)
     d = noise(θ)
-    return sum(x -> logdensityof(d, x), e)
+    return sum(x -> logpdf(d, x), e)
 end
 
 _noise(block, θ, ::Nothing) = nothing
