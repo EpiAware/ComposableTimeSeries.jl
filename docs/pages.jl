@@ -29,9 +29,6 @@
 
 pages = [
     "Home" => "index.md",
-    "Tutorials" => [
-        "Overview" => "tutorials/index.md",
-    ],
     "Reference" => [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
