@@ -11,21 +11,22 @@
 # ComposableTimeSeries.jl <img src="docs/src/assets/logo.svg" width="150" alt="ComposableTimeSeries logo" align="right">
 
 Composable time series models in Julia.
+The package is at an early stage and under active development.
 
-Each model can be used in its own right, to fit to data and forecast.
-Each model can also be used as part of a larger model, for example as the latent process in [ComposableTuringIDModels](https://github.com/EpiAware/ComposableTuringIDModels.jl).
+Each model will be usable in its own right, to fit to data and forecast.
+Each model will also be usable as part of a larger model, for example as the latent process in [ComposableTuringIDModels](https://github.com/EpiAware/ComposableTuringIDModels.jl).
 
 ## Why ComposableTimeSeries?
 
 - Many time series models are built from a few shared parts: autoregression, moving averages, differencing, trends, seasonality and covariates.
-- Instead of a separate implementation for each named model, we provide these parts as small blocks and a few verbs to combine them.
-- Named models such as ARIMA and SARIMA are constructors that combine blocks in this way.
-- All computation runs through the operators in [ComposableRecurrences](https://github.com/EpiAware/ComposableRecurrences.jl), so every block and every combination is differentiable on all modern automatic differentiation backends.
-- Distributions are passed in rather than fixed, so any object that can be sampled from and scored can be used.
+- Instead of a separate implementation for each named model, the package will provide these parts as small blocks and a few verbs to combine them.
+- Named models such as ARIMA and SARIMA will be constructors that combine blocks in this way.
+- All computation will run through the operators in [ComposableRecurrences](https://github.com/EpiAware/ComposableRecurrences.jl), and every block and combination will be tested on all modern automatic differentiation backends.
+- Distributions will be passed in rather than fixed, so any object that can be sampled from and scored can be used.
 
 ## Getting started
 
-The package is in early development and is not yet registered.
+The package is not yet registered.
 Install it, and its unregistered dependency ComposableRecurrences, from GitHub:
 
 ```julia
@@ -33,19 +34,14 @@ using Pkg
 Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 ```
 
-The plan for a first version is in the [roadmap](https://github.com/EpiAware/ComposableTimeSeries.jl/issues/14).
-
 ## Related packages
 
-- [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that every block runs on.
-- [ComposableTuringIDModels.jl](https://github.com/EpiAware/ComposableTuringIDModels.jl) builds infectious disease models that can use these models as latent processes.
+- [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that every block will run on.
+- [ComposableTuringIDModels.jl](https://github.com/EpiAware/ComposableTuringIDModels.jl) builds infectious disease models that will be able to use these models as latent processes.
 
 ## Where to learn more
 
-- Want to see the code or report a problem?
-  Check out the [GitHub repository](https://github.com/EpiAware/ComposableTimeSeries.jl).
-- Want to know what is planned?
-  See the [roadmap](https://github.com/EpiAware/ComposableTimeSeries.jl/issues/14).
+The [roadmap](https://github.com/EpiAware/ComposableTimeSeries.jl/issues/14) sets out what is planned.
 
 <!-- standard-sections:start -->
 <!-- MANAGED by EpiAwarePackageTools.scaffold — do not edit between the
