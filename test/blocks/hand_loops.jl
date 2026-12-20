@@ -1,0 +1,130 @@
+@testsnippet HandLoops begin
+    using ComposableTimeSeries: AR, MA, Difference, RandomWalk, simulate,
+        innovations, loglik, parameters, nstate, nnoise
+    using Distributions: Normal, logpdf
+    using StableRNGs: StableRNG
+
+    # Hand loops over time, one per block, from the defining equations.
+    function ar_loop(φ, u, h)
+        y = vcat(h, zero(u))
+        p = length(φ)
+        for t in eachindex(u)
+            y[p + t] = u[t] + sum(φ[l] * y[p + t - l] for l in 1:p; init = 0)
+        end
+        return y[(p + 1):end]
+    end
+    function ma_loop(θ, u, h)
+        x = vcat(h, u)
+        q = length(θ)
+        return [
+            x[q + t] + sum(θ[l] * x[q + t - l] for l in 1:q; init = 0)
+                for t in eachindex(u)
+        ]
+    end
+    # (1 - B)^d y_t = u_t, solved for y_t.
+    function difference_loop(u, h, d)
+        y = vcat(h, zero(u))
+        c = [(-1)^k * binomial(d, k) for k in 1:d]
+        for t in eachindex(u)
+            y[d + t] = u[t] - sum(c[k] * y[d + t - k] for k in 1:d)
+        end
+        return y[(d + 1):end]
+    end
+end
+
+@testitem "AR matches a hand loop" setup = [HandLoops] begin
+    rng = StableRNG(1)
+    θ = (φ = [0.5, -0.3, 0.1], σ = 0.7)
+    ε, x, h = randn(rng, 40), randn(rng, 40), randn(rng, 3)
+    y = simulate(AR(3), θ, ε; input = x, history = h)
+    @test y ≈ ar_loop(θ.φ, θ.σ .* ε .+ x, h)
+    @test innovations(AR(3), θ, y; input = x, history = h) ≈ θ.σ .* ε
+    ℓ = loglik(AR(3), θ, y, θ -> Normal(0, θ.σ); input = x, history = h)
+    @test ℓ ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
+    @test simulate(AR(3; noise = false), (; φ = θ.φ), nothing; input = x) ≈
+        ar_loop(θ.φ, x, zeros(3))
+    @test keys(parameters(AR(3; noise = false))) == (:φ,)
+    @test (nstate(AR(3)), nnoise(AR(3)), nnoise(AR(3; noise = false))) ==
+        (3, 1, 0)
+end
+
+@testitem "MA matches a hand loop" setup = [HandLoops] begin
+    rng = StableRNG(2)
+    θ = (θ = [0.4, 0.2], σ = 1.3)
+    ε, x, h = randn(rng, 40), randn(rng, 40), randn(rng, 2)
+    y = simulate(MA(2), θ, ε; input = x, history = h)
+    @test y ≈ ma_loop(θ.θ, θ.σ .* ε .+ x, h)
+    @test innovations(MA(2), θ, y; input = x, history = h) ≈ θ.σ .* ε
+    @test simulate(MA(2; noise = false), (; θ = θ.θ), nothing; input = x) ≈
+        ma_loop(θ.θ, x, zeros(2))
+    @test (nstate(MA(2)), nnoise(MA(2))) == (2, 1)
+end
+
+@testitem "Difference matches a hand loop" setup = [HandLoops] begin
+    rng = StableRNG(3)
+    x = randn(rng, 30)
+    for d in 1:3
+        h = randn(rng, d)
+        y = simulate(Difference(d), (;), nothing; input = x, history = h)
+        @test y ≈ difference_loop(x, h, d)
+        @test innovations(Difference(d), (;), y; history = h) ≈ x
+        @test (nstate(Difference(d)), nnoise(Difference(d))) == (d, 0)
+    end
+    @test parameters(Difference(2)) == (;)
+    @test_throws ArgumentError simulate(Difference(1), (;), nothing)
+end
+
+@testitem "RandomWalk matches a hand loop" setup = [HandLoops] begin
+    rng = StableRNG(4)
+    θ = (; σ = 0.5)
+    ε, x = randn(rng, 30), randn(rng, 30)
+    y = simulate(RandomWalk(), θ, ε; input = x, history = [2.0])
+    @test y ≈ 2.0 .+ cumsum(θ.σ .* ε .+ x)
+    @test innovations(RandomWalk(), θ, y; input = x, history = [2.0]) ≈
+        θ.σ .* ε
+    @test (nstate(RandomWalk()), nnoise(RandomWalk())) == (1, 1)
+end
+
+@testitem "Log likelihoods are type stable from unconstrained values" setup = [
+    HandLoops,
+] begin
+    using TransformVariables: as, dimension, transform_and_logjac
+    rng = StableRNG(5)
+    y = randn(rng, 30)
+    function objective(block, x, y)
+        θ, lj = transform_and_logjac(as(parameters(block)), x)
+        return loglik(block, θ, y, θ -> Normal(0, θ.σ)) + lj
+    end
+    for block in (AR(2), MA(2), RandomWalk())
+        x = randn(rng, dimension(as(parameters(block))))
+        @test (@inferred objective(block, x, y)) isa Float64
+    end
+end
+
+@testitem "Blocks run on device arrays" setup = [HandLoops] begin
+    using Adapt: adapt
+    using ComposableTimeSeries: build
+    using JLArrays: JLArray
+    rng = StableRNG(6)
+    x, h = randn(rng, 20), randn(rng, 2)
+    for (block, θ) in (
+            (AR(2), (φ = [0.5, -0.2], σ = 0.7)),
+            (MA(2), (θ = [0.4, 0.2], σ = 0.7)),
+            (Difference(2), (;)),
+            (RandomWalk(), (; σ = 0.7)),
+        )
+        hb = h[1:nstate(block)]
+        ops = adapt(JLArray, build(block, θ))
+        y = simulate(block, θ, nothing; input = x, history = hb)
+        yd = simulate(
+            block, θ, nothing; input = JLArray(x), history = JLArray(hb),
+            operators = ops
+        )
+        @test yd isa JLArray
+        @test Array(yd) ≈ y
+        ed = innovations(
+            block, θ, yd; history = JLArray(hb), operators = ops
+        )
+        @test Array(ed) ≈ x
+    end
+end

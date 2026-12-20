@@ -10,20 +10,35 @@ computation runs through the operators in ComposableRecurrences.
 
 # Examples
 
-```julia
-using ComposableTimeSeries
+```jldoctest
+using ComposableTimeSeries: AR, simulate
+simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0])
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 0.5
 ```
 """
 module ComposableTimeSeries
 
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
-using ComposableRecurrences: ComposableRecurrences
+using ComposableRecurrences: Convolution, Recurrence
+using DensityInterface: logdensityof
+using TransformVariables: as, asℝ, asℝ₊
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 
 # Register the standard EpiAware docstring conventions before any
 # docstrings are defined (see src/docstrings.jl).
 include("docstrings.jl")
+
+public AbstractBlock, parameters, nstate, nnoise, build, simulate,
+    innovations, loglik, AR, MA, Difference, RandomWalk
+
+include("interface.jl")
+include("blocks.jl")
 
 end # module ComposableTimeSeries
