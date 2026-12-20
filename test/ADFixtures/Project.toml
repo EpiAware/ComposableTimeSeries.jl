@@ -1,0 +1,26 @@
+name = "ADFixtures"
+uuid = "71cdd227-522c-4c4b-8399-c3f99276b11f"
+authors = ["Sam Abbott, EpiAware contributors"]
+version = "0.1.0"
+
+[deps]
+ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
+DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
+DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
+ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
+ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+
+[sources]
+ComposableTimeSeries = {path = "../.."}
+
+[compat]
+ADTypes = "1"
+DifferentiationInterface = "0.6, 0.7"
+DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
+Enzyme = "0.13"
+ForwardDiff = "0.10, 1"
+Mooncake = "0.5"
+ReverseDiff = "1"
