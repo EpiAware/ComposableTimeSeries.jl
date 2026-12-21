@@ -21,15 +21,18 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 
 [weakdeps]
+DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 
 [extensions]
+ComposableTimeSeriesDistributionsInferenceExt = "DistributionsInference"
 ComposableTimeSeriesGeneralisedFiltersExt = "GeneralisedFilters"
 
 [compat]
 ChangesOfVariables = "0.1"
 ComposableRecurrences = "0.3"
 Distributions = "0.25"
+DistributionsInference = "0.1"
 DocStringExtensions = "0.9.5"
 GeneralisedFilters = "0.5"
 InverseFunctions = "0.1"

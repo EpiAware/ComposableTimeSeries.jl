@@ -20,7 +20,8 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
-using Distributions: Normal, Poisson, logpdf
+using Distributions: Normal, Poisson, Exponential, logpdf
+using DistributionsInference: DistributionsInference
 using StableRNGs: StableRNG
 using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
@@ -140,6 +141,33 @@ end
 
 # The Kalman filter log likelihood of `y`, from unconstrained values `x`,
 # plus the log Jacobian, with a fixed initial state covariance.
+# The log density of a series under the model rebuilt by the
+# DistributionsInference.jl protocol at the estimated values `x`.
+# DistributionsInference.jl's own engine needs Enzyme runtime activity, so
+# it is tested in that package rather than here.
+function _fit_logpdf(x, y, model)
+    return logpdf(DistributionsInference.reconstruct(model(), x), y)
+end
+
+function _arima_fit()
+    θ = (θ = [0.3], σ = 1.0, φ = [0.5])
+    priors = (σ = Exponential(1), φ = Normal(0, 0.5))
+    return ARIMA(1, 1, 1)(θ; priors)
+end
+function _bsm_fit()
+    θ = (
+        trend = (σ_level = 0.3, σ_slope = 0.1), season = (; σ = 0.2),
+        irregular = (; σ = 0.5),
+    )
+    σ = (; σ = Exponential(1))
+    priors = (
+        trend = (σ_level = Exponential(1), σ_slope = Exponential(1)),
+        season = σ, irregular = σ,
+    )
+    cov = [i == j ? 2.0 : 0.0 for i in 1:6, j in 1:6]
+    return BasicStructuralModel(4)(θ; filter = KalmanFilter(), cov, priors)
+end
+
 function _kalman(x, model, y, cov)
     θ, lj = transform_and_logjac(as(parameters(model)), x)
     return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
@@ -370,6 +398,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 (x, y, cov) -> _kalman(x, model, y, cov),
                 0.3 .* randn(rng, n), (Constant(y), Constant(cov)),
                 "$name Kalman log likelihood", with_reference
+            )
+        )
+    end
+    # The structural scales enter on the log scale, so that the zeros the
+    # test preparation uses stay valid for the Kalman filter.
+    for (name, model, scale, x) in (
+            ("ARIMA(1, 1, 1)", _arima_fit, identity, [1.1, 0.4]),
+            (
+                "BasicStructuralModel(4) Kalman", _bsm_fit, exp,
+                log.([0.4, 0.2, 0.3, 0.6]),
+            ),
+        )
+        push!(
+            out, _scenario(
+                (x, y) -> _fit_logpdf(scale.(x), y, model), x,
+                (Constant(cumsum(y)),),
+                "$name DistributionsInference reconstruct", with_reference
             )
         )
     end

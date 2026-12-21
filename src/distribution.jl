@@ -1,4 +1,4 @@
-struct BoundModel{V <: ArrayLikeVariate, M, P, L, N, I, H, F, C, U, O, X} <:
+struct BoundModel{V <: ArrayLikeVariate, M, P, L, N, I, H, F, C, U, O, X, R} <:
     Distribution{V, Continuous}
     model::M
     θ::P
@@ -11,22 +11,37 @@ struct BoundModel{V <: ArrayLikeVariate, M, P, L, N, I, H, F, C, U, O, X} <:
     mean::U
     operators::O
     latent::X
+    priors::R
 end
 
 @inline function _bound(
-        V, model, θ, n, noise, input, history, filter, cov, mean, ops, latent
+        V, model, θ, n, noise, input, history, filter, cov, mean, ops, latent,
+        priors
     )
     return BoundModel{
         V, typeof(model), typeof(θ), typeof(n), typeof(noise),
         typeof(input), typeof(history), typeof(filter), typeof(cov),
-        typeof(mean), typeof(ops), typeof(latent),
-    }(model, θ, n, noise, input, history, filter, cov, mean, ops, latent)
+        typeof(mean), typeof(ops), typeof(latent), typeof(priors),
+    }(
+        model, θ, n, noise, input, history, filter, cov, mean, ops, latent,
+        priors
+    )
 end
+
+# The same distribution at new parameter values.
+@inline function _rebind(d::BoundModel{V}, θ) where {V}
+    return _bound(
+        V, d.model, θ, d.n, d.noise, d.input, d.history, d.filter, d.cov,
+        d.mean, _build(d.model, θ), d.latent, d.priors
+    )
+end
+_build(model, θ) = build(model, θ)
+_build(o::Observed, θ) = build(o.block, θ)
 
 @doc raw"""
     (model::AbstractBlock)(θ; length = nothing, input = nothing,
         history = nothing, noise = default, filter = nothing, cov = nothing,
-        mean = nothing, operators = build(model, θ))
+        mean = nothing, operators = build(model, θ), priors = nothing)
 
 The distribution of the series under `model` with parameter values `θ`.
 
@@ -57,6 +72,10 @@ covariance `cov` of the initial state, and optionally its `mean`.
   Named models such as [`ARIMA`](@ref) give a default.
 - `filter`, `cov`, `mean`: a filter and the initial state, for a model
   without an inverse.
+- `priors`: priors for fitting with DistributionsInference.jl, a named
+  tuple with some of the keys of `θ`: a distribution for a scalar, and a
+  distribution or an array of them for an array.
+  Parameters without a prior are held fixed.
 
 # Examples
 
@@ -74,11 +93,11 @@ true
 @inline function (model::AbstractBlock)(
         θ; length = nothing, input = nothing, history = nothing,
         noise = _default_noise(model), filter = nothing, cov = nothing,
-        mean = nothing, operators = build(model, θ)
+        mean = nothing, operators = build(model, θ), priors = nothing
     )
     return _bound(
         _variate(model), model, θ, _steps(length, input), noise, input,
-        history, filter, cov, mean, operators, nothing
+        history, filter, cov, mean, operators, nothing, priors
     )
 end
 
@@ -95,11 +114,11 @@ fresh latent draws when `latent` is `nothing`.
 """
 @inline function (o::Observed)(
         θ; latent = nothing, length = nothing, input = nothing,
-        history = nothing, operators = build(o.block, θ)
+        history = nothing, operators = build(o.block, θ), priors = nothing
     )
     return _bound(
         _variate(o.block), o, θ, _steps(length, input), nothing, input,
-        history, nothing, nothing, nothing, operators, latent
+        history, nothing, nothing, nothing, operators, latent, priors
     )
 end
 

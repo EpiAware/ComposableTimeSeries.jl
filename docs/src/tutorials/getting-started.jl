@@ -4,7 +4,8 @@
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, AlgebraOfGraphics, CairoMakie and TransformVariables.
+# This page uses ComposableTimeSeries, Distributions, AlgebraOfGraphics, CairoMakie, TransformVariables, DistributionsInference and LogDensityProblems.
+# DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 # The [README](https://github.com/EpiAware/ComposableTimeSeries.jl#installation) shows how to install ComposableTimeSeries.
 #
 # ## Load the package
@@ -79,6 +80,19 @@ using TransformVariables: as, transform_and_logjac
 t = as(parameters(model))
 θ_x, logjac = transform_and_logjac(t, [0.3, 0.0, 0.6])
 logpdf(model(θ_x), y) + logjac
+
+# ## Fit with DistributionsInference
+#
+# Priors given when the model is bound mark the parameters to estimate; the others stay at their values.
+# `distribution_to_logdensity` turns the model and the series into a LogDensityProblems.jl log density over those parameters, for any sampler or optimiser that takes one.
+# Here a grid finds the posterior mode of `φ`.
+
+using DistributionsInference: distribution_to_logdensity
+using LogDensityProblems: logdensity
+using Distributions: Normal
+
+prob = distribution_to_logdensity(model(θ; priors = (; φ = Normal(0, 0.5))), [y])
+φs[argmax([logdensity(prob, [φ]) for φ in φs])]
 
 # ## Next steps
 #

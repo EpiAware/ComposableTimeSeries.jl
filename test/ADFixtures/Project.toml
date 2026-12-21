@@ -10,6 +10,7 @@ ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
 DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
+DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
@@ -21,6 +22,7 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 [sources]
 ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
+DistributionsInference = {rev = "559770e58fee0ba37976e500dd1818b17fd1df34", url = "https://github.com/EpiAware/DistributionsInference.jl"}
 
 [compat]
 ADTypes = "1"
@@ -28,6 +30,7 @@ ComposableRecurrences = "0.3"
 DifferentiationInterface = "0.6, 0.7"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25"
+DistributionsInference = "0.1"
 Enzyme = "0.13"
 ForwardDiff = "0.10, 1"
 GeneralisedFilters = "0.5"

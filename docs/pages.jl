@@ -37,6 +37,7 @@ pages = [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
         "Extensions" => [
+            "DistributionsInference" => "extensions/distributions-inference.md",
             "GeneralisedFilters" => "extensions/generalised-filters.md",
         ],
     ],
