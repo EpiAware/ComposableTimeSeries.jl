@@ -174,6 +174,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     out = DIT.Scenario{:gradient, :out}[]
     for (name, block) in (
             ("AR(2)", AR(2)), ("MA(2)", MA(2)), ("RandomWalk", RandomWalk()),
+            ("AR(3; stationary = true)", AR(3; stationary = true)),
+            ("MA(2; invertible = true)", MA(2; invertible = true)),
         )
         x = 0.3 .* randn(rng, dimension(as(parameters(block))))
         push!(
