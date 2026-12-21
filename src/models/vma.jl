@@ -45,7 +45,7 @@ function VMA(m::Integer, q::Integer; noise::Bool = true)
     return VMA{noise}(_series_count(m), _order(q))
 end
 
-parameters(b::VMA) = _vector_parameters(b, :θ, b.q)
+parameters(b::VMA) = _with_scales(b, (; θ = _couplings(b, b.q)))
 nstate(b::VMA) = b.q
 
 function build(b::VMA, θ)

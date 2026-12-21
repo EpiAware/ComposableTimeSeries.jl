@@ -48,7 +48,7 @@ function VAR(m::Integer, p::Integer; noise::Bool = true)
     return VAR{noise}(_series_count(m), _order(p))
 end
 
-parameters(b::VAR) = _vector_parameters(b, :φ, b.p)
+parameters(b::VAR) = _with_scales(b, (; φ = _couplings(b, b.p)))
 nstate(b::VAR) = b.p
 
 function build(b::VAR, θ)
