@@ -21,7 +21,8 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
-using Distributions: Normal, Poisson, logpdf
+using Distributions: Normal, Poisson, Exponential, logpdf
+using DistributionsInference: DistributionsInference
 using StableRNGs: StableRNG
 using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
@@ -146,6 +147,20 @@ function _statespace(x, model)
     return sum(abs2, ss.T) + sum(abs2, ss.R) + sum(abs2, ss.Q)
 end
 
+# The log density of DistributionsInference.jl's problem at `x`.
+_fit_logdensity(x, prob) = DistributionsInference.logdensity(prob, x)
+
+# The log density of a series under the model rebuilt by the
+# DistributionsInference.jl protocol at the estimated values `x`.
+function _fit_logpdf(x, y, model)
+    return logpdf(DistributionsInference.reconstruct_rows(model(), x), y)
+end
+
+function _arima_fit()
+    θ = (θ = [0.3], σ = 1.0, φ = [0.5])
+    priors = (σ = Exponential(1), φ = Normal(0, 0.5))
+    return ARIMA(1, 1, 1)(θ; priors)
+end
 # The Kalman filter log likelihood of `y`, from unconstrained values `x`,
 # plus the log Jacobian, with a fixed initial state covariance.
 function _kalman(x, model, y, cov)
@@ -153,10 +168,16 @@ function _kalman(x, model, y, cov)
     return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
 end
 
-function _scenario(f, x, contexts, name, with_reference)
+# A context that has no `zero`, such as a log-density problem, needs
+# `prepare = true` so preparation uses the given values.
+function _scenario(f, x, contexts, name, with_reference; prepare = false)
+    res1 = with_reference ? _reference(f, x, contexts) : nothing
+    prepare || return DIT.Scenario{:gradient, :out}(
+        f, x, contexts...; name, res1
+    )
+    prep_args = (; x, contexts)
     return DIT.Scenario{:gradient, :out}(
-        f, x, contexts...; name,
-        res1 = with_reference ? _reference(f, x, contexts) : nothing
+        f, x, contexts...; name, res1, prep_args
     )
 end
 
@@ -383,6 +404,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
+    push!(
+        out, _scenario(
+            (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4],
+            (Constant(cumsum(y)),),
+            "ARIMA(1, 1, 1) DistributionsInference reconstruct",
+            with_reference
+        )
+    )
+    prob = DistributionsInference.distribution_to_logdensity(
+        _arima_fit(), [cumsum(y)]
+    )
+    push!(
+        out, _scenario(
+            _fit_logdensity, [1.1, 0.4], (Constant(prob),),
+            "ARIMA(1, 1, 1) DistributionsInference log density",
+            with_reference; prepare = true
+        )
+    )
     var = VAR(3, 2)
     var_x = 0.2 .* randn(rng, dimension(as(parameters(var))))
     push!(
