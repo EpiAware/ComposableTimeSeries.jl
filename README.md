@@ -21,13 +21,21 @@
 
 ## Installation
 
-The package is not yet registered, so install it from GitHub.
+On Julia 1.13 or later, install it from GitHub.
 The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
 
 ```julia
 using Pkg
 Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
+```
+
+On Julia 1.12, clone the repository and instantiate its environment instead:
+
+```sh
+git clone https://github.com/EpiAware/ComposableTimeSeries.jl
+cd ComposableTimeSeries.jl
+julia --project -e 'using Pkg; Pkg.instantiate()'
 ```
 
 ## Getting started
