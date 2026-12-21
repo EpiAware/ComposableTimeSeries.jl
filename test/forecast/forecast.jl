@@ -83,7 +83,7 @@ end
 @testitem "A forecast continues the series" begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Covariates, regress, simulate, forecast,
-        observe, link, RandomWalk
+        observe, link, RandomWalk, INGARCH
     using Distributions: Poisson
     using GeneralisedFilters: KalmanFilter
     using StableRNGs: StableRNG
@@ -122,6 +122,12 @@ end
     dc = counts(θc; latent = ε[1:12])
     @test forecast(dc, k[1:12], ε[13:20], u[13:20]) == k[13:20]
     @test_throws ArgumentError forecast(dc, k[1:12], ε[13:20])
+
+    # A feedback block takes its state from the observations themselves.
+    feedback = observe(INGARCH(2, 1), (λ, θ) -> Poisson(λ))
+    θf = (ω = 1.5, α = [0.3, 0.1], β = [0.4])
+    n = simulate(feedback, θf, nothing, u)
+    @test forecast(feedback(θf), n[1:12], nothing, u[13:20]) == n[13:20]
     @test_throws ArgumentError forecast(
         counts(θc), k[1:12], ε[13:20], u[13:20]
     )

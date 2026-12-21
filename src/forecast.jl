@@ -65,6 +65,8 @@ latent draws `ε` and the uniform draws `u`.
 
 The latent draws bound to `d` give the state of the observed block at the
 end of `y`, and the block continues from it with `ε`.
+A feedback block, such as [`INGARCH`](@ref), takes its state from `y`
+itself and continues with `ε = nothing`, each draw fed into the next mean.
 Each step's observation is the quantile of its observation distribution at
 that step's uniform draw, as for `simulate(observed, θ, ε, u)`.
 
@@ -97,19 +99,29 @@ forecast(d, [1, 0, 2], zeros(2), [0.5, 0.9])
 function forecast(
         d::BoundModel{V, <:Observed}, y, ε, u; input = nothing
     ) where {V <: ArrayLikeVariate}
-    return _forecast_observed(
-        d.model, d.θ, ε, u, d.latent, d.input, d.history, d.operators, input
+    o = d.model
+    state = _observed_state(
+        o.block, d.θ, y, d.latent, d.input, d.history, d.operators
+    )
+    return _simulate_observed(
+        o.block, o.obs, d.θ, ε, u, input, state, d.operators
     )
 end
 
-function _forecast_observed(
-        o, θ, ε, u, latent, input, history, operators, future
-    )
+# The state of an observed block at the end of the observations: from the
+# latent draws, or, for a feedback block, from the observations themselves.
+function _observed_state(block, θ, y, latent, input, history, operators)
     latent === nothing &&
         throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
-    _, state = _resume(o.block, θ, latent, input, history, operators)
-    μ = _simulate(o.block, θ, ε, future, state, operators)
-    return map((m, v) -> quantile(o.obs(m, θ), v), μ, u)
+    return last(_resume(block, θ, latent, input, history, operators))
+end
+function _observed_state(
+        b::_FeedbackBlock, θ, y, latent, input, history, operators
+    )
+    latent === nothing || throw(
+        ArgumentError("an observed feedback block takes no latent draws")
+    )
+    return last(_resume(b, θ, nothing, y, history, operators))
 end
 function _forecast(filter, model, args...)
     throw(
