@@ -48,13 +48,16 @@ statespace(LocalTrend(), (σ_level = 0.2, σ_slope = 0.1)).T
 function statespace(block::AbstractBlock, θ)
     throw(
         ArgumentError(
-            "$(nameof(typeof(block))) has no state-space form yet; the " *
+            "$(_block_name(block)) has no state-space form yet; the " *
                 "blocks with one are WhiteNoise, RandomWalk, AR with " *
                 "noise, DummySeasonal, LocalTrend, Cycle, TrigSeasonal " *
                 "and sums of them"
         )
     )
 end
+
+_block_name(block) = string(nameof(typeof(block)))
+_block_name(::AR{false}) = "AR without noise"
 
 # == blocks with one state per lag ==
 
@@ -174,7 +177,9 @@ end
 # one row per state.
 function _check_states(x, m, what)
     x isa AbstractMatrix && size(x, 1) == m || throw(
-        ArgumentError("$what need a matrix with $m rows, one per state")
+        ArgumentError(
+            "expected a matrix with $m rows, one per state, for $what"
+        )
     )
     return nothing
 end
