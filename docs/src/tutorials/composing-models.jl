@@ -7,8 +7,10 @@
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, simulate, innovations,
     loglik, parameters
+using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson
 using Random: Xoshiro
+using TransformVariables: as, asℝ, asℝ₊, as𝕀
 
 # ## `chain`
 #
@@ -95,18 +97,29 @@ loglik(counts, (; σ = 0.1), cases; latent = ε)
 # ## `custom`
 #
 # `custom` wraps a user's own ComposableRecurrences operators as a block.
-# Here the operator is a plain autoregression; a user-written modifier or
-# step goes in the same place.
-# Give an inverse operator to have `innovations` and `loglik`.
+# Here a user-written modifier smooths each step and then caps it softly.
+# A modifier defines `init` for its starting state and `step` for one step.
 
-using ComposableRecurrences: Recurrence, Convolution
-using TransformVariables: as, asℝ, asℝ₊
-own = custom(
-    θ -> Recurrence(θ.φ); inverse = θ -> Convolution(vcat(1.0, -θ.φ)),
-    parameters = (φ = as(Vector, asℝ, 1), σ = asℝ₊), nstate = 1
+struct SmoothCap{A, C}
+    a::A
+    c::C
+end
+ComposableRecurrences.init(::SmoothCap, θ, history) = last(history)
+function ComposableRecurrences.step(::SmoothCap, θ, v, s)
+    s′ = θ.a * s + (1 - θ.a) * v
+    return θ.c * tanh(s′ / θ.c), s′
+end
+
+capped = custom(
+    θ -> Recurrence(θ.φ; modifiers = (SmoothCap(θ.a, θ.c),));
+    parameters = (φ = as(Vector, asℝ, 1), σ = asℝ₊, a = as𝕀, c = asℝ₊),
+    nstate = 1
 )
-own_θ = (φ = [0.5], σ = 1.0)
-own_y = simulate(own, own_θ, randn(Xoshiro(8), 20))
-loglik(own, own_θ, own_y, θ -> Normal(0, θ.σ))
+capped_θ = (φ = [0.9], σ = 1.0, a = 0.5, c = 2.0)
+simulate(chain(capped, Difference(1)), capped_θ, randn(Xoshiro(8), 10))
+
+# The block composes with the verbs, as here with `chain`.
+# It has no inverse, so it has no likelihood; pass `inverse` to `custom` to
+# add one.
 
 # The API reference lists every block and verb.
