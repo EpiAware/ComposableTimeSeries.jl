@@ -1,6 +1,6 @@
 @testsnippet CovariateLoops begin
     using ComposableTimeSeries: AR, ARIMA, ARIMAX, Covariates, RandomWalk,
-        regress, add, link, replicate, simulate, innovations, loglik,
+        regress, add, chain, link, replicate, simulate, innovations, loglik,
         parameters, build
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
@@ -73,6 +73,12 @@ end
         simulate(add(level = RandomWalk(), cycle = AR(1)), θs, εs) .+
         effect_loop(θs.β, x, zeros(2, 0))
     @test_throws ArgumentError add(reg = m, level = RandomWalk())
+    @test_throws ArgumentError add(reg = link(m, exp), level = RandomWalk())
+    @test_throws ArgumentError add(reg = replicate(m, 2), level = RandomWalk())
+    @test_throws ArgumentError chain(
+        AR(1), regress(AR(1; noise = false), Covariates(1))
+    )
+    @test_throws ArgumentError chain(AR(1), link(m, exp))
 end
 
 @testitem "Covariates fail visibly" setup = [CovariateLoops] begin
