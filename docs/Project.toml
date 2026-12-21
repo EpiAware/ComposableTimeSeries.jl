@@ -1,5 +1,6 @@
 [deps]
 ADFixtures = "71cdd227-522c-4c4b-8399-c3f99276b11f"
+Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
 AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
@@ -24,6 +25,7 @@ ComposableTimeSeries = {path = ".."}
 EpiAwarePackageTools = {rev = "f53163b326e414a1981373fbdfb5fd68fc5d810e", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
+Adapt = "4"
 AlgebraOfGraphics = "0.13.2"
 CairoMakie = "0.15"
 Chairmarks = "1"

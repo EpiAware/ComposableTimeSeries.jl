@@ -5,8 +5,8 @@
 # The package is at an early stage, and these names may change.
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    chain, add, replicate, link, observe, custom, simulate, innovations,
-    loglik, parameters
+    chain, add, replicate, link, observe, custom, ARIMAX, simulate,
+    innovations, loglik, parameters
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson
 using Random: Xoshiro
@@ -71,6 +71,19 @@ many = replicate(ARIMA(1, 1, 0), 3)
 θ_many = (θ = Float64[], σ = 1.0, φ = [0.5])
 paths = simulate(many, θ_many, randn(Xoshiro(7), 3, 10))
 size(paths)
+
+# ## `regress`
+#
+# `regress` adds the effect of covariates to a block, each covariate with
+# its own weights on recent lags.
+# The model's input is the covariate matrix, one row per covariate.
+# `ARIMAX` is regression on covariates with ARIMA errors.
+
+arimax = ARIMAX(1, 0, 0, 2; lags = 1)
+θ_x = (θ = Float64[], σ = 1.0, φ = [0.5], β = [1.0 0.5; -0.5 0.0])
+covariates = randn(Xoshiro(10), 2, 30)
+y_x = simulate(arimax, θ_x, randn(Xoshiro(11), 30); input = covariates)
+loglik(arimax, θ_x, y_x; input = covariates)
 
 # ## `link`
 #

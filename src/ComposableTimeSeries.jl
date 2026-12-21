@@ -25,7 +25,7 @@ module ComposableTimeSeries
 
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
-using ComposableRecurrences: Convolution, Recurrence
+using ComposableRecurrences: Convolution, PerStratum, Recurrence
 using Distributions: Normal, logpdf, quantile
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
@@ -39,12 +39,14 @@ include("docstrings.jl")
 
 public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, loglik, AR, MA, SeasonalAR, SeasonalMA, Difference,
-    RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA, custom
+    RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA, custom,
+    Covariates, regress, ARIMAX
 
 include("interface.jl")
 include("blocks.jl")
 include("verbs.jl")
 include("models.jl")
 include("custom.jl")
+include("covariates.jl")
 
 end # module ComposableTimeSeries
