@@ -35,7 +35,7 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
 # docstrings are defined (see src/docstrings.jl).
 include("docstrings.jl")
 
-public AbstractBlock, parameters, nstate, nnoise, build, simulate,
+public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, loglik, AR, MA, Difference, RandomWalk
 
 include("interface.jl")

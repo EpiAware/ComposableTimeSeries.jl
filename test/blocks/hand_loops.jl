@@ -128,3 +128,37 @@ end
         @test Array(ed) ≈ x
     end
 end
+
+@testitem "Blocks check their inputs" setup = [HandLoops] begin
+    using ComposableTimeSeries: noise_scale
+    @test_throws ArgumentError AR(-1)
+    @test_throws ArgumentError MA(-1)
+    @test_throws ArgumentError Difference(-1)
+    @test simulate(AR(0), (φ = Float64[], σ = 2.0), [1.0, 2.0]) == [2.0, 4.0]
+    @test_throws ArgumentError simulate(AR(2), (φ = [0.5], σ = 1.0), [1.0])
+    @test_throws ArgumentError simulate(MA(2), (θ = [0.5], σ = 1.0), [1.0])
+    @test_throws ArgumentError simulate(
+        AR(2), (φ = [0.5, 0.1], σ = 1.0), [1.0]; history = [1.0]
+    )
+    @test_throws ArgumentError simulate(
+        AR(1; noise = false), (; φ = [0.5]), [1.0]
+    )
+    @test_throws ArgumentError simulate(Difference(1), (;), [1.0])
+    @test noise_scale(MA(1), (θ = [0.1], σ = 3.0)) == 3.0
+end
+
+@testitem "Blocks keep the element type" setup = [HandLoops] begin
+    x = randn(StableRNG(7), Float32, 10)
+    for (block, θ) in (
+            (AR(1), (φ = Float32[0.5], σ = 1.0f0)),
+            (MA(1), (θ = Float32[0.5], σ = 1.0f0)),
+            (RandomWalk(), (; σ = 1.0f0)),
+        )
+        y = simulate(block, θ, x)
+        @test eltype(y) == Float32
+        @test eltype(innovations(block, θ, y)) == Float32
+    end
+    y = simulate(Difference(2), (;), nothing; input = x)
+    @test eltype(y) == Float32
+    @test eltype(innovations(Difference(2), (;), y)) == Float32
+end

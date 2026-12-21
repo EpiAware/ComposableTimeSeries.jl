@@ -48,6 +48,25 @@ function _difference(x, block)
     return sum(abs2, y) + sum(abs2, innovations(block, (;), y))
 end
 
+# A summary of a noise-free block's output for input `u`.
+function _driven(x, block, u)
+    θ = transform(as(parameters(block)), x)
+    return sum(abs2, simulate(block, θ, nothing; input = u))
+end
+
+# The log likelihood with a given input and history.
+function _loglik_given(x, block, y, u, h)
+    θ, lj = transform_and_logjac(as(parameters(block)), x)
+    ℓ = loglik(block, θ, y, θ -> Normal(0, θ.σ); input = u, history = h)
+    return ℓ + lj
+end
+
+# A summary of the innovations alone.
+function _innovations(x, block, y)
+    θ = transform(as(parameters(block)), x)
+    return sum(abs2, innovations(block, θ, y))
+end
+
 function _scenario(f, x, contexts, name, with_reference)
     return DIT.Scenario{:gradient, :out}(
         f, x, contexts...; name,
@@ -88,6 +107,29 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             x -> _difference(x, Difference(2)), randn(rng, T), (),
             "Difference(2) simulate and invert", with_reference
+        )
+    )
+    u = randn(rng, T)
+    quiet = AR(2; noise = false)
+    push!(
+        out, _scenario(
+            (x, u) -> _driven(x, quiet, u), 0.3 .* randn(rng, 2),
+            (Constant(u),), "AR(2) without noise driven by an input",
+            with_reference
+        )
+    )
+    push!(
+        out, _scenario(
+            (x, y, u, h) -> _loglik_given(x, AR(2), y, u, h),
+            0.3 .* randn(rng, 3),
+            (Constant(y), Constant(u), Constant(randn(rng, 2))),
+            "AR(2) log likelihood with input and history", with_reference
+        )
+    )
+    push!(
+        out, _scenario(
+            (x, y) -> _innovations(x, MA(2), y), 0.3 .* randn(rng, 3),
+            (Constant(y),), "MA(2) innovations", with_reference
         )
     )
     return out
