@@ -228,6 +228,8 @@ end
 `n` series of `block` with shared parameters, run as the rows of one call.
 
 Draws, inputs, outputs and history are matrices with one row per series.
+A block with a vector state, such as [`LocalTrend`](@ref), already uses the
+rows of its draws, so it cannot be replicated.
 
 # Arguments
 - `block`: the block each series follows.
@@ -254,8 +256,19 @@ function replicate(block::AbstractBlock, n::Integer)
             "replicate cannot hold a sum of blocks, which has no inverse"
         )
     )
+    _vector_state(block) && throw(
+        ArgumentError(
+            "replicate cannot hold a block with a vector state, whose " *
+                "draws already use the rows"
+        )
+    )
     return Replicate(block, Int(n))
 end
+
+# Whether a block's draws and history have one row per state, so that
+# their rows cannot also index series.
+_vector_state(block) = false
+_vector_state(c::Chain) = _vector_state(first(c.blocks))
 
 parameters(r::Replicate) = parameters(r.block)
 nstate(r::Replicate) = nstate(r.block)

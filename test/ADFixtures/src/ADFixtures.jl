@@ -16,6 +16,8 @@ import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations, loglik
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates
+using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
+    BasicStructuralModel, statespace
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
@@ -120,6 +122,19 @@ end
 function _effect(x, block, X)
     θ = transform(as(parameters(block)), x)
     return sum(abs2, simulate(block, θ, nothing; input = X))
+end
+
+# A summary of the basic structural model's path from draws per component.
+function _structural(x, model, εt, εs, εi)
+    θ = transform(as(parameters(model)), x)
+    y = simulate(model, θ, (trend = εt, season = εs, irregular = εi))
+    return sum(abs2, y)
+end
+
+# A summary of the state-space arrays, as the Kalman filter reads them.
+function _statespace(x, model)
+    ss = statespace(model, transform(as(parameters(model)), x))
+    return sum(abs2, ss.T) + sum(abs2, ss.R) + sum(abs2, ss.Q)
 end
 
 function _scenario(f, x, contexts, name, with_reference)
@@ -263,6 +278,43 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (x, X) -> _effect(x, lagged, X), 0.3 .* randn(rng, 6),
             (Constant(covariates),), "Covariates(2; lags = 2) effect",
             with_reference
+        )
+    )
+    for (name, block, draws) in (
+            (
+                "LocalTrend(; damped = true)", LocalTrend(; damped = true),
+                randn(rng, 2, T),
+            ),
+            ("Cycle", Cycle(), randn(rng, 2, T)),
+            ("TrigSeasonal(4)", TrigSeasonal(4), randn(rng, 3, T)),
+        )
+        push!(
+            out, _scenario(
+                (x, ε) -> _simulate(x, block, ε),
+                0.3 .* randn(rng, dimension(as(parameters(block)))),
+                (Constant(draws),), "$name simulate", with_reference
+            )
+        )
+    end
+    push!(
+        out, _scenario(
+            (x, y) -> _loglik(x, DummySeasonal(4), y), [0.1],
+            (Constant(y),), "DummySeasonal(4) log likelihood", with_reference
+        )
+    )
+    bsm = BasicStructuralModel(4)
+    push!(
+        out, _scenario(
+            (x, εt, εs, εi) -> _structural(x, bsm, εt, εs, εi),
+            0.3 .* randn(rng, 4),
+            (Constant(randn(rng, 2, T)), Constant(ε), Constant(randn(rng, T))),
+            "BasicStructuralModel(4) simulate", with_reference
+        )
+    )
+    push!(
+        out, _scenario(
+            x -> _statespace(x, bsm), 0.3 .* randn(rng, 4), (),
+            "BasicStructuralModel(4) statespace", with_reference
         )
     )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
