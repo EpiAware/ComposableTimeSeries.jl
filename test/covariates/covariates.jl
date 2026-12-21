@@ -102,6 +102,9 @@ end
     )
     @test_throws ArgumentError Covariates(0)
     @test_throws ArgumentError regress(Covariates(1), Covariates(1))
+    @test_throws ArgumentError regress(m, Covariates(1))
+    @test_throws ArgumentError regress(link(m, exp), Covariates(1))
+    @test_throws ArgumentError regress(replicate(m, 2), Covariates(1))
 end
 
 @testitem "ARIMAX is type stable" setup = [CovariateLoops] begin

@@ -150,3 +150,45 @@ end
     @test v ≈ 0.3^2 + 2 * 0.5^2 rtol = 0.05
     @test c ≈ -0.5^2 rtol = 0.1
 end
+
+@testitem "State-space blocks fail visibly" setup = [StructuralLoops] begin
+    using ComposableTimeSeries: MA, ARIMA, Difference, add, chain
+    θ = (σ_level = 0.3, σ_slope = 0.1)
+    b = LocalTrend()
+    for (block, θb) in (
+            (MA(1), (θ = [0.3], σ = 1.0)),
+            (ARIMA(1, 1, 0), (φ = [0.3], θ = Float64[], σ = 1.0)),
+            (chain(AR(1), Difference(1)), (φ = [0.3], σ = 1.0)),
+            (Difference(1), (;)),
+            (AR(1; noise = false), (; φ = [0.3])),
+            (AR(0), (φ = Float64[], σ = 1.0)),
+            (
+                add(trend = b, noise = MA(1)),
+                (trend = θ, noise = (θ = [0.3], σ = 1.0)),
+            ),
+        )
+        @test_throws ArgumentError statespace(block, θb)
+    end
+    mixed = add(trend = b, noise = MA(1))
+    err = try
+        statespace(mixed, (trend = θ, noise = (θ = [0.3], σ = 1.0)))
+    catch e
+        e
+    end
+    @test occursin("MA", sprint(showerror, err))
+    for m in (b, LocalLevelModel())
+        θm = m === b ? θ : (level = (; σ = 0.3), irregular = (; σ = 0.5))
+        err = try
+            loglik(m, θm, randn(5))
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("Kalman", sprint(showerror, err))
+    end
+    @test_throws ArgumentError simulate(b, θ, [1.0, 0.0])
+    @test_throws ArgumentError simulate(b, θ, zeros(3, 4))
+    @test_throws ArgumentError simulate(
+        b, θ, zeros(2, 4); history = zeros(5, 1)
+    )
+end

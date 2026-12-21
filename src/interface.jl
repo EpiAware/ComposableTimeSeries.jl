@@ -314,6 +314,18 @@ function _noise_model(block)
     throw(ArgumentError("pass a noise model: this block has no default"))
 end
 
+# A block with more noise terms than outputs has no inverse, so its
+# likelihood waits for the Kalman filter; `loglik` reports this before
+# asking for a noise model.
+function _needs_kalman(what)
+    throw(
+        ArgumentError(
+            "$what has no inverse; its likelihood needs the Kalman filter " *
+                "(ComposableTimeSeries.jl#10)"
+        )
+    )
+end
+
 _noise(block, θ, ::Nothing) = nothing
 function _noise(block, θ, ε)
     nnoise(block) > 0 || throw(

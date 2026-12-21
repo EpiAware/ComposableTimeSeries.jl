@@ -207,13 +207,9 @@ function _simulate(s::Sum, θ, ε, input, history, operators)
 end
 
 function _innovations(::Sum, θ, y, input, history, operators)
-    throw(
-        ArgumentError(
-            "a sum of blocks has no inverse; its likelihood needs the " *
-                "Kalman filter (ComposableTimeSeries.jl#10)"
-        )
-    )
+    return _needs_kalman("a sum of blocks")
 end
+_noise_model(::Sum) = _needs_kalman("a sum of blocks")
 
 # == replicate ==
 
