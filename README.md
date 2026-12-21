@@ -8,15 +8,13 @@
 | [![cov ForwardDiff](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-reversediff) | [![cov ReverseDiff compiled](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-reversediff-compiled)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-reversediff-compiled) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-mooncake-forward) |
 <!-- badges:end -->
 
-# ComposableTimeSeries.jl <img src="docs/src/assets/logo.svg" width="150" alt="ComposableTimeSeries logo" align="right">
+# ComposableTimeSeries.jl <picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="ComposableTimeSeries logo" align="right"></picture>
 
 *Time series models built from small, composable blocks*
 
 ComposableTimeSeries.jl has two uses.
 It fits and forecasts time series models such as ARIMA and exponential smoothing.
 It also gives the same models as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
-
-The package is at an early stage and under active development, so its interface may change.
 
 ## Why ComposableTimeSeries.jl?
 
@@ -28,7 +26,7 @@ The package is at an early stage and under active development, so its interface 
 
 ## Installation
 
-ComposableTimeSeries supports Julia 1.12 and later.
+ComposableTimeSeries works on Julia 1.12, 1.13 and later.
 On Julia 1.13 or later, install it from GitHub.
 The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
 
@@ -38,7 +36,7 @@ Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
 ```
 
-On Julia 1.12, clone the repository and instantiate its environment instead:
+The package pins ComposableRecurrences.jl to a git commit, and the package manager in Julia 1.12 does not follow such pins in a dependency, so on Julia 1.12 clone the repository and instantiate its environment instead:
 
 ```sh
 git clone https://github.com/EpiAware/ComposableTimeSeries.jl
