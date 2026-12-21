@@ -6,7 +6,7 @@
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, simulate, innovations, loglik, parameters
+    statespace, ETS, simulate, innovations, loglik, parameters
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson
 using Random: Xoshiro
@@ -48,6 +48,16 @@ seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
 θ_seasonal = (θ = [0.3], σ = 1.0, Θ = Float64[], φ = [0.5], Φ = [0.4])
 monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(9), 48))
 loglik(seasonal, θ_seasonal, monthly)
+
+# An exponential smoothing model, `ETS`, is a block with a single noise
+# term, so it can lead a chain.
+# Here Holt's linear trend model describes the changes in a series, and
+# `Difference(1)` sums them.
+
+holt = chain(ETS(:A, :A, :N), Difference(1))
+θ_holt = (α = 0.4, β = 0.1, σ = 1.0)
+level = simulate(holt, θ_holt, randn(Xoshiro(3), 60))
+loglik(holt, θ_holt, level)
 
 # ## `add`
 #

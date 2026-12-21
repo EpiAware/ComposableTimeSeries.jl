@@ -17,7 +17,7 @@ using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations, loglik
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
-    BasicStructuralModel, statespace
+    BasicStructuralModel, statespace, ETS
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
@@ -315,6 +315,36 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             x -> _statespace(x, bsm), 0.3 .* randn(rng, 4), (),
             "BasicStructuralModel(4) statespace", with_reference
+        )
+    )
+    seasonal = ETS(:A, :Ad, :A; period = 4)
+    for (name, block) in (
+            ("ETS(:A, :Ad, :N)", ETS(:A, :Ad, :N)),
+            ("ETS(:A, :Ad, :A; period = 4)", seasonal),
+        )
+        n = dimension(as(parameters(block)))
+        push!(
+            out, _scenario(
+                (x, y) -> _loglik(x, block, y), 0.3 .* randn(rng, n),
+                (Constant(y),), "$name log likelihood", with_reference
+            ),
+            _scenario(
+                (x, ε) -> _simulate(x, block, ε), 0.3 .* randn(rng, n),
+                (Constant(ε),), "$name simulate", with_reference
+            )
+        )
+    end
+    integrated = chain(ETS(:A, :A, :N), Difference(1))
+    push!(
+        out, _scenario(
+            x -> _statespace(x, seasonal), 0.3 .* randn(rng, 5), (),
+            "ETS(:A, :Ad, :A; period = 4) statespace", with_reference
+        ),
+        _scenario(
+            (x, y) -> _model_loglik(x, integrated, y),
+            0.3 .* randn(rng, 3), (Constant(cumsum(y)),),
+            "chain(ETS(:A, :A, :N), Difference(1)) log likelihood",
+            with_reference
         )
     )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
