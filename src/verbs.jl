@@ -491,9 +491,10 @@ function _simulate_observed(block, obs, θ, ε, u, input, history, operators)
 end
 
 # The output that the observations are scored at: from the latent draws,
-# or, for a feedback block, from the observations themselves.
+# or, for a feedback block, from the observations themselves. A block
+# without noise needs no latent draws.
 function _observed_mean(block, θ, y, latent, input, history, operators)
-    latent === nothing &&
+    latent === nothing && nnoise(block) > 0 &&
         throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
     return _simulate(block, θ, latent, input, history, operators)
 end

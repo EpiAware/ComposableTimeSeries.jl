@@ -21,10 +21,11 @@ using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
-using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility
+using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP
+using KernelFunctions: Matern32Kernel
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
-using Distributions: Normal, Poisson, Exponential, logpdf
+using Distributions: Normal, Poisson, Exponential, InverseGamma, logpdf
 using DistributionsInference: DistributionsInference
 using Wren: Wren
 using StableRNGs: StableRNG
@@ -479,6 +480,33 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             _wren_lp, [0.1, 0.4], (Constant(wren),),
             "ARIMA(1, 1, 1) Wren log density", with_reference; prepare = true
+        )
+    )
+    hsgp = HSGP(Matern32Kernel(); m = 12, n = T)
+    hsgp_counts = observe(link(hsgp, exp), (μ, θ) -> Poisson(μ))
+    hsgp_x = vcat(log(8.0), 0.0, 0.3 .* randn(rng, 12))
+    hsgp_y = Float64.(rand(rng, 0:5, T))
+    hsgp_θ = transform(as(parameters(hsgp)), hsgp_x)
+    hsgp_priors = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
+    hsgp_wren = Wren.VecModel(
+        DistributionsInference.distribution_to_wren(
+            hsgp_counts(hsgp_θ; priors = hsgp_priors), [hsgp_y]
+        ),
+        nothing
+    )
+    push!(
+        out, _scenario(
+            x -> _simulate(x, hsgp, nothing), hsgp_x, (),
+            "HSGP(Matern32Kernel()) simulate", with_reference
+        ),
+        _scenario(
+            (x, y) -> _model_loglik(x, hsgp_counts, y), hsgp_x,
+            (Constant(hsgp_y),),
+            "observe(link(HSGP, exp), Poisson) log likelihood", with_reference
+        ),
+        _scenario(
+            _wren_lp, hsgp_x, (Constant(hsgp_wren),),
+            "HSGP Poisson Wren log density", with_reference; prepare = true
         )
     )
     var = VAR(3, 2)
