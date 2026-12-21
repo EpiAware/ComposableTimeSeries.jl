@@ -31,7 +31,7 @@ module ComposableTimeSeries
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
 using ComposableRecurrences: Convolution, Pairwise, PerStratum, Recurrence,
-    pressure
+    Resume, pressure
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
     Distribution, Matrixvariate, Multivariate, MvNormal, Normal, logpdf,
     quantile
@@ -60,7 +60,7 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
     TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
-    VARIMA, VSARIMA, loadings, DynamicFactorModel
+    VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
@@ -103,5 +103,6 @@ include("loadings.jl")
 include("custom.jl")
 include("kalman.jl")
 include("distribution.jl")
+include("forecast.jl")
 
 end # module ComposableTimeSeries
