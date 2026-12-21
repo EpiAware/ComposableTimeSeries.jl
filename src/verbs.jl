@@ -173,13 +173,19 @@ function parameters(o::Observed)
     return _merge((ComposableTimeSeries.parameters(o.block), o.parameters))
 end
 
-function simulate(o::Observed, θ, ε, u; kwargs...)
-    μ = simulate(o.block, θ, ε; kwargs...)
+@inline function simulate(
+        o::Observed, θ, ε, u; input = nothing, history = nothing,
+        operators = build(o.block, θ)
+    )
+    μ = _simulate(o.block, θ, ε, input, history, operators)
     return map((m, v) -> quantile(o.obs(m, θ), v), μ, u)
 end
 
-function loglik(o::Observed, θ, y, ε; kwargs...)
-    μ = simulate(o.block, θ, ε; kwargs...)
+@inline function loglik(
+        o::Observed, θ, y, ε; input = nothing, history = nothing,
+        operators = build(o.block, θ)
+    )
+    μ = _simulate(o.block, θ, ε, input, history, operators)
     ℓ = zero(logpdf(o.obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
         ℓ += logpdf(o.obs(μ[t], θ), y[t])

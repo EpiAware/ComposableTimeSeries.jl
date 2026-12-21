@@ -13,8 +13,8 @@ using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoEnzyme, AutoMooncake,
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
-using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, link,
-    observe, parameters, simulate, innovations, loglik
+using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
+    link, observe, parameters, simulate, innovations, loglik
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
 using TransformVariables: as, dimension, transform, transform_and_logjac
@@ -147,6 +147,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     for (name, model, data) in (
             ("ARIMA(2,1,1)", ARIMA(2, 1, 1), y),
+            ("SARIMA((1,0,1),(1,1,0),4)", SARIMA((1, 0, 1), (1, 1, 0), 4), y),
         )
         x = 0.3 .* randn(rng, dimension(as(parameters(model))))
         push!(

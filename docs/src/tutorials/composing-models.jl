@@ -4,8 +4,9 @@
 # Each verb returns something that behaves as a block, so verbs nest.
 # The package is at an early stage, and these names may change.
 
-using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, chain,
-    link, observe, simulate, innovations, loglik, parameters
+using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Difference,
+    RandomWalk, ARIMA, SARIMA, chain, link, observe, simulate, innovations,
+    loglik, parameters
 using Distributions: Normal, Poisson
 using Random: Xoshiro
 
@@ -36,6 +37,13 @@ innovations(ARIMA(1, 1, 1), θ, y) ≈ θ.σ .* ε
 # For the hand-built chain, pass the noise model.
 
 loglik(ARIMA(1, 1, 1), θ, y) ≈ loglik(model, θ, y, θ -> Normal(0, θ.σ))
+
+# Seasonal blocks act at a lag of one period.
+# Chaining them with the other blocks multiplies the lag polynomials, which
+# is how `SARIMA` is defined.
+
+seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
+keys(parameters(seasonal))
 
 # ## `link`
 #
