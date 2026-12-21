@@ -27,7 +27,8 @@ module ComposableTimeSeries
 # the main module file, rather than scattered across included files.
 using ComposableRecurrences: Convolution, Recurrence
 using Distributions: Normal, logpdf, quantile
-using InverseFunctions: inverse
+using ChangesOfVariables: NoLogAbsDetJacobian, with_logabsdet_jacobian
+using InverseFunctions: NoInverse, inverse
 using TransformVariables: as, asℝ, asℝ₊
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES

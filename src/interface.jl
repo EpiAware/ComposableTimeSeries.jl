@@ -249,12 +249,13 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = build(block, θ)
     )
-    return _innovations(block, θ, y, input, history, operators)
+    return first(_innovations(block, θ, y, input, history, operators))
 end
 
+# The innovations and the log Jacobian of the map from the output to them.
 function _innovations(block, θ, y, input, history, operators)
-    u = _inverse(operators.inverse, y, _history(block, y, history))
-    return _undrive(u, input)
+    u, lj = _inverse(operators.inverse, y, _history(block, y, history))
+    return _undrive(u, input), lj
 end
 
 @doc raw"""
@@ -262,6 +263,10 @@ end
         operators = build(block, θ))
 
 The log likelihood of `y` conditional on `history` and `input`.
+
+It is the noise density of the innovations, plus the log Jacobian of the
+map from `y` to them, which is zero unless the block includes a
+[`link`](@ref).
 
 # Arguments
 - `block`: a block with noise.
@@ -296,9 +301,9 @@ true
         block::AbstractBlock, θ, y, noise = _noise_model(block);
         input = nothing, history = nothing, operators = build(block, θ)
     )
-    e = _innovations(block, θ, y, input, history, operators)
+    e, lj = _innovations(block, θ, y, input, history, operators)
     d = noise(θ)
-    return sum(x -> logpdf(d, x), e)
+    return sum(x -> logpdf(d, x), e) + lj
 end
 
 function _noise_model(block)
@@ -347,12 +352,16 @@ function _forward(ops::Tuple, x, history::Tuple)
     y = _forward(first(ops), x, first(history))
     return _forward(Base.tail(ops), y, Base.tail(history))
 end
-_inverse(op, y, history) = _run(op, y, history)
-_inverse(::Tuple{}, y, ::Tuple{}) = y
+# Backwards, each step also gives the log Jacobian of its map, zero for the
+# linear operators, whose maps have a unit diagonal.
+_inverse(op, y, history) = (_run(op, y, history), _logjac(op, y))
+_inverse(::Tuple{}, y, ::Tuple{}) = (y, false)
 function _inverse(ops::Tuple, y, history::Tuple)
-    x = _inverse(Base.tail(ops), y, Base.tail(history))
-    return _inverse(first(ops), x, first(history))
+    x, l1 = _inverse(Base.tail(ops), y, Base.tail(history))
+    u, l2 = _inverse(first(ops), x, first(history))
+    return u, l1 + l2
 end
+_logjac(op, y) = false
 
 _run(op::Recurrence, x, history) = op(; add = x, history)
 _run(op::Convolution, x, history) = op(x; history)

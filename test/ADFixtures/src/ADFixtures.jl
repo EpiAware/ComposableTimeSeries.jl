@@ -77,7 +77,7 @@ end
 # The log likelihood of observations `y` given the latent draws `ε`.
 function _observed_loglik(x, model, y, ε)
     θ = transform(as(parameters(model)), x)
-    return loglik(model, θ, y, ε)
+    return loglik(model, θ, y; latent = ε)
 end
 
 # A summary of a sum's path from fixed draws for each block.
@@ -154,6 +154,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (name, model, data) in (
             ("ARIMA(2,1,1)", ARIMA(2, 1, 1), y),
             ("SARIMA((1,0,1),(1,1,0),4)", SARIMA((1, 0, 1), (1, 1, 0), 4), y),
+            ("link(ARIMA(1,0,0), exp)", link(ARIMA(1, 0, 0), exp), exp.(y)),
             (
                 "replicate(ARIMA(1,1,0), 3)", replicate(ARIMA(1, 1, 0), 3),
                 randn(rng, 3, T),
