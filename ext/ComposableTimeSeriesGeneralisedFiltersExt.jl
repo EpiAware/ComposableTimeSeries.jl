@@ -29,14 +29,15 @@ function ComposableTimeSeries._linear_gaussian(
 end
 
 # The log density of a bound model with a GeneralisedFilters.jl filter.
-@inline function ComposableTimeSeries._logpdf(
-        filter::AbstractFilter, d::ComposableTimeSeries.BoundModel, y
+function ComposableTimeSeries._logpdf(
+        filter::AbstractFilter, model, θ, y, noise, input, history,
+        operators, latent, cov, mean
     )
-    d.cov === nothing && throw(
+    cov === nothing && throw(
         ArgumentError("a filter needs the initial covariance: bind `cov`")
     )
-    model = linear_gaussian(d.model, d.θ; cov = d.cov, mean = d.mean)
-    return marginal_loglikelihood(model, filter, [[yt] for yt in y])
+    ssm = linear_gaussian(model, θ; cov, mean)
+    return marginal_loglikelihood(ssm, filter, [[yt] for yt in y])
 end
 
 end
