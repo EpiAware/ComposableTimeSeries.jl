@@ -6,9 +6,11 @@
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, ETS, simulate, innovations, loglik, parameters
+    statespace, ETS, kalman_loglik, simulate, innovations, loglik, parameters
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson
+using GeneralisedFilters: GeneralisedFilters
+using LinearAlgebra: Diagonal
 using Random: Xoshiro
 using TransformVariables: as, asℝ, asℝ₊, as𝕀
 
@@ -87,8 +89,15 @@ draws_bsm = (
 simulate(bsm, θ_bsm, draws_bsm)
 size(statespace(bsm, θ_bsm).T)
 
-# A sum has no inverse, so its likelihood waits for the Kalman filter.
-#
+# A sum has no inverse, so `loglik` does not apply.
+# With GeneralisedFilters.jl loaded, `kalman_loglik` gives its exact
+# likelihood from a Kalman filter.
+# The initial state here has a wide spread for the trend and seasonal
+# states, and none for the irregular term.
+
+initial = Matrix(Diagonal(vcat(fill(10.0, 5), 0.0)))
+kalman_loglik(bsm, θ_bsm, simulate(bsm, θ_bsm, draws_bsm); cov = initial)
+
 # ## `replicate`
 #
 # `replicate` runs several series with shared parameters in one call.

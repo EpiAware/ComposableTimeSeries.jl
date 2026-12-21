@@ -24,8 +24,8 @@ Durbin–Koopman form that StateSpaceModels.jl uses, starts from
 There is no observation variance `H`: an irregular term is a state with no
 memory, as [`WhiteNoise`](@ref) gives.
 Other blocks raise an error that names the blocks with a state-space form.
-The Kalman filter in a later step reads these arrays for the exact
-likelihood.
+[`kalman_loglik`](@ref) and [`linear_gaussian`](@ref) read these arrays
+for the exact likelihood.
 
 # Arguments
 - `block`: a block with a linear Gaussian state-space form.
@@ -211,7 +211,8 @@ A local linear trend: a level and a slope, each with its own noise,
 with output ``\mu_t``, and ``\phi = 1`` unless `damped = true`.
 The draws are a `2 × T` matrix, level first; the history is the level and
 slope before the first step, a `2 × 1` matrix.
-It has no inverse, so its likelihood needs the Kalman filter.
+It has no inverse, so its likelihood needs the Kalman filter in
+[`kalman_loglik`](@ref).
 
 Parameters: `σ_level` and `σ_slope` positive, and with damping `φ` in
 ``(0, 1)``.

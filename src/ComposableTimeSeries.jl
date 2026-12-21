@@ -43,7 +43,7 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA, custom,
     Covariates, regress, ARIMAX, statespace, WhiteNoise, DummySeasonal,
     LocalTrend, Cycle, TrigSeasonal, LocalLevelModel, LocalLinearTrendModel,
-    BasicStructuralModel, ETS
+    BasicStructuralModel, ETS, linear_gaussian, kalman_loglik
 
 include("interface.jl")
 include("blocks.jl")
@@ -53,5 +53,6 @@ include("custom.jl")
 include("covariates.jl")
 include("structural.jl")
 include("ets.jl")
+include("kalman.jl")
 
 end # module ComposableTimeSeries
