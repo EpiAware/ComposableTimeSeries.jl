@@ -153,12 +153,16 @@ function build end
 
 @doc raw"""
     simulate(block, θ, ε; input = nothing, history = nothing,
-        operators = build(block, θ))
+        operators = build(block, θ), record = nothing)
 
 The output of `block` with parameter values `θ`.
 
 The block adds its noise, the standard draws `ε` times its scale, to
 `input` and passes the sum through its forward operator.
+With `record = ComposableRecurrences.Resume()` it returns `(; y, state)`,
+where `state` is the history the steps after `y` start from.
+Passing `state` as `history` continues the series, as one call over both
+ranges would.
 
 # Arguments
 - `block`: the block.
@@ -177,6 +181,8 @@ The block adds its noise, the standard draws `ε` times its scale, to
   To run on a device, pass them moved there with
   `Adapt.adapt(ArrayType, build(block, θ))`, as for any
   ComposableRecurrences operator.
+- `record`: `nothing` for the output alone, or
+  `ComposableRecurrences.Resume()` for the output and its state.
 
 # Examples
 
@@ -191,19 +197,46 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0, 0.0])
  0.5
  0.25
 ```
+
+```jldoctest
+using ComposableTimeSeries: AR, simulate
+using ComposableRecurrences: Resume
+θ = (φ = [0.5], σ = 1.0)
+(; state) = simulate(AR(1), θ, [1.0, 0.0]; record = Resume())
+simulate(AR(1), θ, [0.0]; history = state)
+
+# output
+
+1-element Vector{Float64}:
+ 0.25
+```
 """
 function simulate(
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
-        operators = build(block, θ)
+        operators = build(block, θ), record = nothing
     )
-    return _simulate(block, θ, ε, input, history, operators)
+    return _record(block, θ, ε, input, history, operators, record)
 end
 
 # The keyword functions forward to positional ones, which take the input,
 # history and operators as separate arguments.
+function _record(block, θ, ε, input, history, operators, ::Nothing)
+    return _simulate(block, θ, ε, input, history, operators)
+end
+function _record(block, θ, ε, input, history, operators, ::Resume)
+    y, state = _resume(block, θ, ε, input, history, operators)
+    return (; y, state)
+end
+
 function _simulate(block, θ, ε, input, history, operators)
     u = _drive(_noise(block, θ, ε), input)
     return _forward(operators.forward, u, _history(block, u, history))
+end
+
+# The output and the history the steps after it start from.
+function _resume(block, θ, ε, input, history, operators)
+    u = _drive(_noise(block, θ, ε), input)
+    return _forward_resume(operators.forward, u, _history(block, u, history))
 end
 
 @doc raw"""
@@ -333,6 +366,33 @@ _logjac(op, y) = false
 
 _run(op::Recurrence, x, history) = op(; add = x, history)
 _run(op::Convolution, x, history) = op(x; history)
+
+# Forwards, each operator also gives the history the steps after it start
+# from: the last outputs of a recurrence, as `Resume` records them, or the
+# last inputs of an operator that reads past inputs.
+function _forward_resume(op::Recurrence, x, history)
+    (; y, state) = op(; add = x, history, record = Resume())
+    isempty(state.states) || throw(
+        ArgumentError("a recurrence with modifiers cannot resume a block")
+    )
+    return y, copy(state.history)
+end
+_forward_resume(op, x, history) = (_run(op, x, history), _last(x, history))
+_forward_resume(::Tuple{}, x, ::Tuple{}) = (x, ())
+function _forward_resume(ops::Tuple, x, history::Tuple)
+    y, h = _forward_resume(first(ops), x, first(history))
+    z, hs = _forward_resume(Base.tail(ops), y, Base.tail(history))
+    return z, (h, hs...)
+end
+
+# The last values of the history followed by `x`, as many as the history
+# has.
+function _last(x, history)
+    d = ndims(x)
+    v = cat(history, x; dims = d)
+    n = size(v, d)
+    return copy(selectdim(v, d, (n - size(history, d) + 1):n))
+end
 
 nnoise(::AbstractBlock) = 0
 

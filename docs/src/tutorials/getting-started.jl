@@ -1,6 +1,6 @@
 # # [Getting started](@id getting-started)
 #
-# This page takes one model from start to end: build it, choose its parameters, simulate a series, recover the noise and score the series.
+# This page takes one model from start to end: build it, choose its parameters, simulate a series, recover the noise, score the series and forecast it.
 #
 # ## Packages
 #
@@ -14,7 +14,7 @@
 # The other functions have generic names, so import them by name.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: AR, parameters, simulate, innovations
+using ComposableTimeSeries: AR, parameters, simulate, innovations, forecast
 using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
@@ -69,6 +69,27 @@ loglik_φ = [logpdf(model(merge(θ, (; φ = [φ]))), y) for φ in φs]
 draw(
     data((φ = φs, loglik = loglik_φ)) * mapping(:φ, :loglik) * visual(Lines);
     axis = (xlabel = "φ", ylabel = "Log likelihood")
+)
+
+# ## Forecast
+#
+# `forecast` continues the series from the model's state at its end, driven by standard draws for the steps ahead.
+# Draws of zero give the forecast without further noise, and standard normal draws give sample paths.
+
+point = forecast(model(θ), y, zeros(20))
+paths = [forecast(model(θ), y, randn(Xoshiro(i), 20)) for i in 1:50]
+ahead = 121:140
+sampled = (
+    t = repeat(ahead, 50), y = reduce(vcat, paths),
+    path = repeat(1:50; inner = 20),
+)
+draw(
+    data((t = 81:120, y = y[81:120])) * mapping(:t, :y) * visual(Lines) +
+        data(sampled) * mapping(:t, :y; group = :path => nonnumeric) *
+        visual(Lines; alpha = 0.2) +
+        data((t = ahead, y = point)) * mapping(:t, :y) *
+        visual(Lines; color = :black);
+    axis = (xlabel = "Time", ylabel = "y")
 )
 
 # ## Work on the unconstrained scale

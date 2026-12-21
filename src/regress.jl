@@ -110,6 +110,17 @@ function _simulate(r::Regression, θ, ε, input, history, operators)
     return _add_effect(η, e)
 end
 
+# The state of a regression is the state of its errors and the last
+# covariate values.
+function _resume(r::Regression, θ, ε, input, history, operators)
+    hb, hc = _split(history)
+    η, sb = _resume(r.block, θ, ε, nothing, hb, _errors(operators))
+    T = size(η, ndims(η))
+    e = _covariate_effect(r.covariates, input, hc, operators.forward.effect, T)
+    sc = _last(input, _history(r.covariates, input, hc))
+    return _add_effect(η, e), (sb, sc)
+end
+
 function _innovations(r::Regression, θ, y, input, history, operators)
     hb, hc = _split(history)
     T = size(y, ndims(y))

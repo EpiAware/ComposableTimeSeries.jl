@@ -196,17 +196,28 @@ function _observe_previous(w, x, history)
     return vec(permutedims(w) * previous)
 end
 
-function _simulate(b::ETS, θ, ε, input, history, operators)
+# The noise, the drive of the states and their history.
+function _ets_drive(b::ETS, θ, ε, input, history, operators)
     _check_ets(b, input, history)
     ε === nothing &&
         throw(ArgumentError("an exponential smoothing model needs draws"))
     _check_series(ε, "the draws")
     e = _noise(b, θ, ε)
+    drive = operators.forward.gain .* permutedims(e)
+    return e, drive, _history(b, drive, history)
+end
+
+function _simulate(b::ETS, θ, ε, input, history, operators)
+    e, drive, h = _ets_drive(b, θ, ε, input, history, operators)
     op = operators.forward
-    drive = op.gain .* permutedims(e)
-    h = _history(b, drive, history)
     x = _forward(op.states, drive, h)
     return _observe_previous(op.observation, x, h) .+ e
+end
+function _resume(b::ETS, θ, ε, input, history, operators)
+    e, drive, h = _ets_drive(b, θ, ε, input, history, operators)
+    op = operators.forward
+    x, state = _forward_resume(op.states, drive, h)
+    return _observe_previous(op.observation, x, h) .+ e, state
 end
 
 function _innovations(b::ETS, θ, y, input, history, operators)

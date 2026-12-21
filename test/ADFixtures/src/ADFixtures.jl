@@ -14,7 +14,8 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    add, replicate, link, observe, parameters, simulate, innovations
+    add, replicate, link, observe, parameters, simulate, innovations,
+    forecast
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
     SeasonalVMA, VSARIMA, DynamicFactorModel
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
@@ -80,6 +81,12 @@ end
 function _model_loglik(x, model, y)
     θ, lj = transform_and_logjac(as(parameters(model)), x)
     return logpdf(model(θ), y) + lj
+end
+
+# A summary of the forecast with draws `ε` after the series `y`.
+function _forecast(x, model, y, ε)
+    θ = transform(as(parameters(model)), x)
+    return sum(abs2, forecast(model(θ), y, ε))
 end
 
 # The log likelihood of observations `y` given the latent draws `ε`.
@@ -490,6 +497,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "DynamicFactorModel(4, 2) simulate", with_reference
         )
     )
+    for (name, model, data, ahead) in (
+            ("ARIMA(1, 1, 1)", ARIMA(1, 1, 1), cumsum(y), randn(rng, 10)),
+            ("ETS(:A, :Ad, :A; period = 4)", seasonal, y, randn(rng, 10)),
+            ("VAR(2, 1)", VAR(2, 1), randn(rng, 2, T), randn(rng, 2, 10)),
+        )
+        push!(
+            out, _scenario(
+                (x, y, ε) -> _forecast(x, model, y, ε),
+                0.3 .* randn(rng, dimension(as(parameters(model)))),
+                (Constant(data), Constant(ahead)), "$name forecast",
+                with_reference
+            )
+        )
+    end
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(

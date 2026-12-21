@@ -64,12 +64,22 @@ struct _Lagged{R <: Recurrence}
 end
 _run(op::_Lagged, x, history) = x .+ pressure(op.r, x; history)
 
-function _simulate(b::_VectorBlock, θ, ε, input, history, operators)
+# The noise plus the input, and the history.
+function _vector_drive(b::_VectorBlock, θ, ε, input, history)
     _check_vector_rows(b, ε, "draws")
     _check_vector_rows(b, input, "input")
     _check_vector_rows(b, history, "history")
     u = _drive(_noise(b, θ, ε), input)
-    return _forward(operators.forward, u, _history(b, u, history))
+    return u, _history(b, u, history)
+end
+
+function _simulate(b::_VectorBlock, θ, ε, input, history, operators)
+    u, h = _vector_drive(b, θ, ε, input, history)
+    return _forward(operators.forward, u, h)
+end
+function _resume(b::_VectorBlock, θ, ε, input, history, operators)
+    u, h = _vector_drive(b, θ, ε, input, history)
+    return _forward_resume(operators.forward, u, h)
 end
 
 function _innovations(b::_VectorBlock, θ, y, input, history, operators)
