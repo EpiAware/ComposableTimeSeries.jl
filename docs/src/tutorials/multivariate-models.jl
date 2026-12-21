@@ -1,14 +1,14 @@
 # # [Multivariate models](@id multivariate-models)
 #
-# This page builds a vector autoregression, a model for several series that affect each other.
+# This page builds a vector autoregression, a model for several series that affect each other, then a seasonal vector ARIMA model.
 # It simulates the series, recovers the noise and scores the series, as [Getting started](@ref getting-started) does for one series.
 #
 # ## Packages
 #
 # This page uses ComposableTimeSeries, Distributions, AlgebraOfGraphics and CairoMakie.
 
-using ComposableTimeSeries: VAR, Difference, chain, parameters, simulate,
-    innovations
+using ComposableTimeSeries: VAR, VSARIMA, Difference, chain, parameters,
+    simulate, innovations
 using Distributions: MvNormal, logpdf
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
@@ -97,3 +97,29 @@ draw(
 
 logpdf(integrated(θ), levels) ≈
     logpdf(model(θ), diff(hcat(zeros(2), levels); dims = 2))
+
+# ## Vector SARIMA
+#
+# `VSARIMA` chains vector moving averages and autoregressions, ordinary and seasonal, with differencing of each series.
+# Its parameters have the keys of `SARIMA`, with an `m × m` coupling per lag in place of each coefficient.
+
+seasonal = VSARIMA(2, (1, 0, 0), (1, 1, 0), 12)
+parameters(seasonal)
+
+# Here each series follows its own past month and the same month a year earlier, and the first series drives the second.
+
+θ_seasonal = (
+    θ = zeros(2, 2, 0), σ = [1.0, 0.5], Θ = zeros(2, 2, 0),
+    φ = reshape([0.5 0.0; 0.3 0.4], 2, 2, 1),
+    Φ = reshape([0.4 0.0; 0.0 0.4], 2, 2, 1),
+)
+monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(3), 2, 96))
+draw(
+    data(series_table(monthly)) * mapping(:t, :y; color = :series) *
+        visual(Lines);
+    axis = (xlabel = "Month", ylabel = "y")
+)
+
+# The log likelihood is that of the noise, as for the other models.
+
+logpdf(seasonal(θ_seasonal), monthly)
