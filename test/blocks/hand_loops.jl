@@ -162,3 +162,17 @@ end
     @test eltype(y) == Float32
     @test eltype(innovations(Difference(2), (;), y)) == Float32
 end
+
+@testitem "Series in rows start from zeros by default" setup = [HandLoops] begin
+    x = randn(StableRNG(8), 2, 5)
+    for (block, θ) in (
+            (AR(1), (φ = [0.5], σ = 1.0)),
+            (MA(2), (θ = [0.5, -0.2], σ = 1.0)),
+            (RandomWalk(), (; σ = 1.0)),
+        )
+        h = zeros(2, nstate(block))
+        y = simulate(block, θ, x)
+        @test y == simulate(block, θ, x; history = h)
+        @test innovations(block, θ, y) ≈ x
+    end
+end
