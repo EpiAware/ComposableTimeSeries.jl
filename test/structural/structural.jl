@@ -196,7 +196,7 @@ end
             e
         end
         @test err isa ArgumentError
-        @test occursin("Kalman", sprint(showerror, err))
+        @test occursin("KalmanFilter", sprint(showerror, err))
     end
     @test_throws ArgumentError simulate(b, θ, [1.0, 0.0])
     @test_throws ArgumentError simulate(b, θ, zeros(3, 4))

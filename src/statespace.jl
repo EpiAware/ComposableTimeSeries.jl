@@ -23,6 +23,8 @@ Durbin–Koopman form that StateSpaceModels.jl uses, starts from
 ``T \alpha_0`` with covariance ``T P_0 T^\top + R Q R^\top``.
 There is no observation variance `H`: an irregular term is a state with no
 memory, as [`WhiteNoise`](@ref) gives.
+[`linear_gaussian`](@ref) builds a GeneralisedFilters.jl model from these
+arrays.
 
 # Arguments
 - `block`: a block with a linear Gaussian state-space form.

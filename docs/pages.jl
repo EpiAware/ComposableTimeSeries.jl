@@ -36,6 +36,9 @@ pages = [
     "Reference" => [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
+        "Extensions" => [
+            "GeneralisedFilters" => "extensions/generalised-filters.md",
+        ],
     ],
     "Benchmarks" => [
         "AD comparison" => "benchmarks/ad-comparison.md",

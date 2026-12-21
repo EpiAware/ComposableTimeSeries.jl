@@ -52,7 +52,7 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, loglik, AR, MA, SeasonalAR, SeasonalMA, Difference,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
-    TrigSeasonal
+    TrigSeasonal, linear_gaussian
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
@@ -84,5 +84,6 @@ include("models/basic_structural_model.jl")
 
 include("regress.jl")
 include("custom.jl")
+include("kalman.jl")
 
 end # module ComposableTimeSeries

@@ -141,7 +141,8 @@ The sum of named blocks, each run on the same input with its own noise.
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
 A sum has no inverse, so [`innovations`](@ref) and [`loglik`](@ref) raise
-an error for it.
+an error for it; with GeneralisedFilters.jl loaded,
+`loglik(block, θ, y, KalmanFilter(); cov)` gives its exact likelihood.
 
 # Keyword Arguments
 - `blocks`: the blocks, each under its own name.
