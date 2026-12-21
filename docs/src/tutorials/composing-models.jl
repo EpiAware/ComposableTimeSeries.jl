@@ -5,8 +5,8 @@
 # The package is at an early stage, and these names may change.
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    chain, add, replicate, link, observe, simulate, innovations, loglik,
-    parameters
+    chain, add, replicate, link, observe, custom, simulate, innovations,
+    loglik, parameters
 using Distributions: Normal, Poisson
 using Random: Xoshiro
 
@@ -91,5 +91,22 @@ cases = simulate(counts, (; σ = 0.1), ε, u)
 # `loglik` scores observed counts given the draws of the latent path.
 
 loglik(counts, (; σ = 0.1), cases; latent = ε)
+
+# ## `custom`
+#
+# `custom` wraps a user's own ComposableRecurrences operators as a block.
+# Here the operator is a plain autoregression; a user-written modifier or
+# step goes in the same place.
+# Give an inverse operator to have `innovations` and `loglik`.
+
+using ComposableRecurrences: Recurrence, Convolution
+using TransformVariables: as, asℝ, asℝ₊
+own = custom(
+    θ -> Recurrence(θ.φ); inverse = θ -> Convolution(vcat(1.0, -θ.φ)),
+    parameters = (φ = as(Vector, asℝ, 1), σ = asℝ₊), nstate = 1
+)
+own_θ = (φ = [0.5], σ = 1.0)
+own_y = simulate(own, own_θ, randn(Xoshiro(8), 20))
+loglik(own, own_θ, own_y, θ -> Normal(0, θ.σ))
 
 # The API reference lists every block and verb.

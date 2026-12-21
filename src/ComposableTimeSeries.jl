@@ -39,11 +39,12 @@ include("docstrings.jl")
 
 public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, loglik, AR, MA, SeasonalAR, SeasonalMA, Difference,
-    RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA
+    RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA, custom
 
 include("interface.jl")
 include("blocks.jl")
 include("verbs.jl")
 include("models.jl")
+include("custom.jl")
 
 end # module ComposableTimeSeries
