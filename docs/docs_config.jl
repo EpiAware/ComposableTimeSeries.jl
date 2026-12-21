@@ -11,7 +11,7 @@
 # (`TUTORIAL_STUBS`, `FORCE_STUB_TUTORIALS`, `TUTORIAL_ENVIRONMENTS`) uses the
 # same relative path. Light tutorials emit `@example` blocks Documenter runs
 # in-process; keep cheap tutorials here.
-const LIGHT_TUTORIALS = String["composing-models.jl"]
+const LIGHT_TUTORIALS = String["getting-started.jl", "composing-models.jl"]
 
 # Heavy tutorials (live MCMC fits, multi-backend AD, plotting) each run once
 # in a fresh subprocess so native/memory state cannot accumulate. The
@@ -160,7 +160,15 @@ const LINKCHECK_IGNORE = Regex[]
 
 # README -> index.md link rewrites: `from => to` pairs applied line by line,
 # e.g. rewriting an absolute docs URL to an in-site `@ref`.
-const INDEX_REWRITES = Pair{String, String}[]
+const INDEX_REWRITES = Pair{String, String}[
+    "https://composabletimeseries.epiaware.org/dev/tutorials/getting-started" =>
+        "@ref getting-started",
+    "https://composabletimeseries.epiaware.org/dev/tutorials/composing-models" =>
+        "@ref composing-models",
+    "https://composabletimeseries.epiaware.org/dev/lib/public" => "lib/public.md",
+    "https://composabletimeseries.epiaware.org/dev/developer/" =>
+        "@ref developer-overview",
+]
 
 # Whether README ```julia blocks become runnable `@example readme` blocks on
 # the home page. Keep `true` for real, runnable examples; set `false` when
@@ -219,7 +227,10 @@ const HISTORY_REGRESSION_THRESHOLD = 1.1
 # The getting-started sub-group is always placed first. A Literate page is
 # named by its rendered `.md`, and its source is registered above by the same
 # relative path (`"getting-started/first-fit.jl"`).
-const TUTORIALS = Pair{String, Any}["Composing models" => "composing-models.md"]
+const TUTORIALS = Pair{String, Any}[
+    "Getting started" => "getting-started.md",
+    "Composing models" => "composing-models.md",
+]
 
 # How-to guides: task pages and the FAQ, under `docs/src/how-to/`.
 const HOW_TO_GUIDES = Pair{String, Any}[]

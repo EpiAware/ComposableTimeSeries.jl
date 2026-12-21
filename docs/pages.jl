@@ -30,6 +30,7 @@
 pages = [
     "Home" => "index.md",
     "Tutorials" => [
+        "Getting started" => "tutorials/getting-started.md",
         "Composing models" => "tutorials/composing-models.md",
     ],
     "Reference" => [
