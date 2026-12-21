@@ -190,10 +190,17 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0, 0.0])
  0.25
 ```
 """
-function simulate(
+@inline function simulate(
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
         operators = build(block, θ)
     )
+    return _simulate(block, θ, ε, input, history, operators)
+end
+
+# The keyword functions are inlined and forward to positional ones, so no
+# keyword named tuple holding constant data next to active values is ever
+# built in memory: Enzyme cannot analyse one without runtime activity.
+function _simulate(block, θ, ε, input, history, operators)
     u = _drive(_noise(block, θ, ε), input)
     return _forward(operators.forward, u, _history(block, u, history))
 end
@@ -238,10 +245,14 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
  0.0
 ```
 """
-function innovations(
+@inline function innovations(
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = build(block, θ)
     )
+    return _innovations(block, θ, y, input, history, operators)
+end
+
+function _innovations(block, θ, y, input, history, operators)
     u = _inverse(operators.inverse, y, _history(block, y, history))
     return _undrive(u, input)
 end
@@ -281,11 +292,11 @@ loglik(AR(1), (φ = [0.5], σ = 1.0), y, θ -> Normal(0, θ.σ)) ≈
 true
 ```
 """
-function loglik(
+@inline function loglik(
         block::AbstractBlock, θ, y, noise = _noise_model(block);
         input = nothing, history = nothing, operators = build(block, θ)
     )
-    e = innovations(block, θ, y; input, history, operators)
+    e = _innovations(block, θ, y, input, history, operators)
     d = noise(θ)
     return sum(x -> logpdf(d, x), e)
 end

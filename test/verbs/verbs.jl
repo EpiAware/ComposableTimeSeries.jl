@@ -1,6 +1,7 @@
 @testsnippet VerbLoops begin
-    using ComposableTimeSeries: AR, MA, Difference, ARIMA, chain, link,
-        observe, simulate, innovations, loglik, parameters
+    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Difference,
+        ARIMA, SARIMA, chain, link, observe, simulate, innovations, loglik,
+        parameters
     using Distributions: Normal, Poisson, logpdf, quantile
     using StableRNGs: StableRNG
 
@@ -48,6 +49,25 @@ end
     @test parameters(hand) == parameters(m)
 end
 
+@testitem "SARIMA matches a hand loop" setup = [VerbLoops] begin
+    rng = StableRNG(12)
+    θ = (θ = [0.3], σ = 1.2, Θ = [0.4], φ = [0.5], Φ = [-0.3])
+    ε = randn(rng, 80)
+    m = SARIMA((1, 1, 1), (1, 1, 1), 4)
+    y = simulate(m, θ, ε)
+    a = polymul(
+        polymul(vcat(1.0, -θ.φ), vcat(1.0, -spread(θ.Φ, 4))),
+        polymul(difference_poly(1, 1), difference_poly(1, 4))
+    )
+    mm = polymul(vcat(1.0, θ.θ), vcat(1.0, spread(θ.Θ, 4)))
+    @test y ≈ arma_loop(a, mm, θ.σ .* ε)
+    @test innovations(m, θ, y) ≈ θ.σ .* ε
+    @test simulate(SeasonalAR(1, 4), (Φ = θ.Φ, σ = 1.0), ε) ≈
+        arma_loop(vcat(1.0, -spread(θ.Φ, 4)), [1.0], ε)
+    @test simulate(SeasonalMA(1, 4), (Θ = θ.Θ, σ = 1.0), ε) ≈
+        arma_loop([1.0], vcat(1.0, spread(θ.Θ, 4)), ε)
+end
+
 @testitem "link and observe" setup = [VerbLoops] begin
     rng = StableRNG(15)
     θ = (φ = [0.6], σ = 0.4)
@@ -68,6 +88,8 @@ end
     @test_throws ArgumentError parameters(chain(AR(1), AR(1; noise = false)))
     @test_throws ArgumentError loglik(AR(1), (φ = [0.5], σ = 1.0), [1.0])
     @test_throws ArgumentError chain()
+    @test_throws ArgumentError SeasonalAR(1, 0)
+    @test_throws ArgumentError Difference(1; period = 0)
     m = ARIMA(1, 1, 0)
     θ = (θ = Float64[], σ = 1.0, φ = [0.5])
     @test_throws ArgumentError simulate(m, θ, [1.0]; history = ([0.0],))
@@ -87,7 +109,8 @@ end
         return loglik(model, θ, y) + lj
     end
     for model in (
-            ARIMA(2, 1, 1), link(ARIMA(1, 0, 0), identity),
+            ARIMA(2, 1, 1), SARIMA((1, 0, 1), (1, 1, 0), 4),
+            link(ARIMA(1, 0, 0), identity),
         )
         x = randn(rng, dimension(as(parameters(model))))
         @test (@inferred objective(model, x, y)) isa Float64
@@ -102,6 +125,10 @@ end
     ε = randn(rng, 30)
     for (model, θ) in (
             (ARIMA(2, 1, 1), (θ = [0.3], σ = 0.7, φ = [0.5, -0.2])),
+            (
+                SARIMA((1, 0, 1), (1, 1, 0), 4),
+                (θ = [0.3], σ = 0.7, Θ = Float64[], φ = [0.5], Φ = [0.2]),
+            ),
         )
         ops = adapt(JLArray, build(model, θ))
         y = simulate(model, θ, ε)
