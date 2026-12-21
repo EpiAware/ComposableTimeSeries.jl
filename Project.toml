@@ -26,12 +26,14 @@ EpiAwareADTools = {rev = "91dfa228e78b3c9369f624667fe2f4ed4b358948", url = "http
 
 [weakdeps]
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
+GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
 TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 
 [extensions]
 ComposableTimeSeriesDistributionsInferenceExt = "DistributionsInference"
+ComposableTimeSeriesGPUArraysCoreExt = "GPUArraysCore"
 ComposableTimeSeriesGeneralisedFiltersExt = "GeneralisedFilters"
 ComposableTimeSeriesKernelFunctionsExt = "KernelFunctions"
 ComposableTimeSeriesTemporalGPsExt = ["KernelFunctions", "TemporalGPs"]
@@ -44,6 +46,7 @@ Distributions = "0.25"
 DistributionsInference = "0.2"
 DocStringExtensions = "0.9.5"
 EpiAwareADTools = "0.2.5"
+GPUArraysCore = "0.2"
 GeneralisedFilters = "0.5"
 InverseFunctions = "0.1"
 KernelFunctions = "0.10, 0.11"
