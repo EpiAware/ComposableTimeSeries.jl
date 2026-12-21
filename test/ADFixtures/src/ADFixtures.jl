@@ -15,7 +15,8 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations
-using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR
+using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
+    SeasonalVMA, VSARIMA
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
@@ -396,6 +397,28 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "chain(VAR(2, 1), Difference(1)) log likelihood", with_reference
         )
     )
+    for (name, model) in (
+            ("VMA(2, 2)", VMA(2, 2)),
+            ("SeasonalVMA(2, 1, 4)", SeasonalVMA(2, 1, 4)),
+            (
+                "VSARIMA(2, (1, 1, 1), (1, 0, 1), 4)",
+                VSARIMA(2, (1, 1, 1), (1, 0, 1), 4),
+            ),
+        )
+        x = 0.2 .* randn(rng, dimension(as(parameters(model))))
+        push!(
+            out, _scenario(
+                (x, y) -> _model_loglik(x, model, y), x,
+                (Constant(cumsum(randn(rng, 2, T); dims = 2)),),
+                "$name log likelihood", with_reference
+            ),
+            _scenario(
+                (x, ε) -> _simulate(x, model, ε), x,
+                (Constant(randn(rng, 2, T)),), "$name simulate",
+                with_reference
+            )
+        )
+    end
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(
