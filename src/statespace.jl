@@ -47,7 +47,7 @@ statespace(LocalTrend(), (σ_level = 0.2, σ_slope = 0.1)).T
 function statespace(block::AbstractBlock, θ)
     throw(
         ArgumentError(
-            "$(_block_name(block)) has no state-space form yet; the " *
+            "$(_block_name(block)) has no state-space form; the " *
                 "blocks with one are WhiteNoise, RandomWalk, AR with " *
                 "noise, DummySeasonal, LocalTrend, Cycle, TrigSeasonal " *
                 "and sums of them"
