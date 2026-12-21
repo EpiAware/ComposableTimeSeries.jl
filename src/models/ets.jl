@@ -27,8 +27,7 @@ The codes follow the ETS naming.
 `trend` is `:N` (none), `:A` (additive, ``\phi = 1``) or `:Ad` (damped).
 `season` is `:N` (none) or `:A` (additive, with `period` at least 2).
 
-The model has one noise term per output, so it has an inverse and its
-likelihood needs no Kalman filter.
+It has an inverse, so [`loglik`](@ref) gives its likelihood.
 The draws and output are vectors; the history is the state before the
 first step, a `k × 1` matrix with `k` states.
 The likelihood is conditional on that state, which is zero unless
