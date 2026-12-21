@@ -124,3 +124,83 @@ function ARIMAX(
     )
     return regress(ARIMA(p, d, q), Covariates(k; lags))
 end
+
+@doc raw"""
+    LocalLevelModel()
+
+A local level model: a random walk level plus irregular noise,
+`add(level = RandomWalk(), irregular = WhiteNoise())`.
+
+Parameters: `level = (; σ)` and `irregular = (; σ)`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalLevelModel, parameters
+keys(parameters(LocalLevelModel()))
+
+# output
+
+(:level, :irregular)
+```
+"""
+LocalLevelModel() = add(level = RandomWalk(), irregular = WhiteNoise())
+
+@doc raw"""
+    LocalLinearTrendModel(; damped = false)
+
+A local linear trend model: a [`LocalTrend`](@ref) plus irregular noise,
+`add(trend = LocalTrend(; damped), irregular = WhiteNoise())`.
+With `damped = true` it is the damped trend model.
+
+Parameters: `trend = (; σ_level, σ_slope)`, with `φ` when damped, and
+`irregular = (; σ)`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalLinearTrendModel, parameters
+keys(parameters(LocalLinearTrendModel(; damped = true)))
+
+# output
+
+(:trend, :irregular)
+```
+"""
+function LocalLinearTrendModel(; damped::Bool = false)
+    return add(trend = LocalTrend(; damped), irregular = WhiteNoise())
+end
+
+@doc raw"""
+    BasicStructuralModel(s; seasonal = DummySeasonal(s))
+
+The basic structural model: a local linear trend, a seasonal of period `s`
+and irregular noise,
+`add(trend = LocalTrend(), season = seasonal, irregular = WhiteNoise())`.
+Pass `seasonal = TrigSeasonal(s)` for the trigonometric form.
+
+Parameters: `trend = (; σ_level, σ_slope)`, `season = (; σ)` and
+`irregular = (; σ)`.
+
+# Arguments
+- `s`: the seasonal period.
+
+# Keyword Arguments
+- `seasonal`: the seasonal block.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: BasicStructuralModel, parameters
+keys(parameters(BasicStructuralModel(12)))
+
+# output
+
+(:trend, :season, :irregular)
+```
+"""
+function BasicStructuralModel(s::Integer; seasonal = DummySeasonal(s))
+    return add(
+        trend = LocalTrend(), season = seasonal, irregular = WhiteNoise()
+    )
+end

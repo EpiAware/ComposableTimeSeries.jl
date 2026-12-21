@@ -5,8 +5,8 @@
 # The package is at an early stage, and these names may change.
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    chain, add, replicate, link, observe, custom, ARIMAX, simulate,
-    innovations, loglik, parameters
+    chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
+    statespace, simulate, innovations, loglik, parameters
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson
 using Random: Xoshiro
@@ -59,6 +59,23 @@ structural = add(level = RandomWalk(), cycle = AR(1))
 θ_sum = (level = (; σ = 0.1), cycle = (φ = [0.8], σ = 0.5))
 draws = (level = randn(Xoshiro(5), 20), cycle = randn(Xoshiro(6), 20))
 simulate(structural, θ_sum, draws)
+
+# Structural models are sums of state-space blocks.
+# `BasicStructuralModel(s)` adds a local linear trend, a seasonal of period
+# `s` and irregular noise, and `statespace` gives the arrays of its linear
+# Gaussian form.
+
+bsm = BasicStructuralModel(4)
+θ_bsm = (
+    trend = (σ_level = 0.1, σ_slope = 0.05), season = (; σ = 0.2),
+    irregular = (; σ = 0.3),
+)
+draws_bsm = (
+    trend = randn(Xoshiro(12), 2, 24), season = randn(Xoshiro(13), 24),
+    irregular = randn(Xoshiro(14), 24),
+)
+simulate(bsm, θ_bsm, draws_bsm)
+size(statespace(bsm, θ_bsm).T)
 
 # A sum has no inverse, so its likelihood waits for the Kalman filter.
 #
