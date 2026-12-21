@@ -8,6 +8,11 @@ autoregression or differencing. Verbs combine blocks into larger models, and
 named models such as ARIMA are constructors over blocks and verbs. All
 computation runs through the operators in ComposableRecurrences.
 
+The named models are exported.
+The blocks, verbs and interface functions have generic names, so they are
+public but not exported: import them by name, as in
+`using ComposableTimeSeries: chain, simulate`.
+
 # Examples
 
 ```jldoctest
@@ -38,12 +43,16 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
 # docstrings are defined (see src/docstrings.jl).
 include("docstrings.jl")
 
+# Named models have distinctive names, so they are exported; the interface,
+# verbs and blocks have generic names, so they are public but not exported.
+export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
+    BasicStructuralModel
+
 public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, loglik, AR, MA, SeasonalAR, SeasonalMA, Difference,
-    RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA, custom,
-    Covariates, regress, ARIMAX, statespace, WhiteNoise, DummySeasonal,
-    LocalTrend, Cycle, TrigSeasonal, LocalLevelModel, LocalLinearTrendModel,
-    BasicStructuralModel, ETS
+    RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
+    regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
+    TrigSeasonal
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
