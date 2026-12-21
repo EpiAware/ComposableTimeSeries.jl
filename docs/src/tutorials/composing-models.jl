@@ -6,7 +6,7 @@
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
     statespace, ETS, linear_gaussian, simulate, innovations, parameters,
-    IntegratedRandomWalk, Matern, WhiteNoise
+    INGARCH, IntegratedRandomWalk, Matern, WhiteNoise
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson, logpdf
 using GeneralisedFilters: GeneralisedFilters, KalmanFilter
@@ -185,6 +185,23 @@ cases = simulate(counts, (; σ = 0.1), ε, u)
 # them.
 
 logpdf(counts((; σ = 0.1); latent = ε), cases)
+
+# ### Observations fed back
+#
+# In an INGARCH model the mean follows the past counts, so the block takes
+# the counts as its input and gives the mean.
+# Observing it scores the counts at the mean they give, with no latent
+# draws.
+
+ingarch = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))
+θc = (ω = 2.0, α = [0.4], β = [0.3])
+logpdf(ingarch(θc), cases)
+
+# Simulation draws each count through the quantile at a uniform draw and
+# feeds it into the next mean.
+# A GARCH model does the same for the variance of residuals.
+
+simulate(ingarch, θc, nothing, u)
 
 # ## `custom`
 #

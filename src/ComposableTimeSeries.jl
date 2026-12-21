@@ -30,8 +30,8 @@ module ComposableTimeSeries
 
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
-using ComposableRecurrences: Convolution, Pairwise, PerStratum, Recurrence,
-    Resume, pressure
+using ComposableRecurrences: ComposableRecurrences, Convolution, Pairwise,
+    PerStratum, Recurrence, Resume, TimeVarying, pressure
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
     Distribution, Matrixvariate, Multivariate, MvNormal, Normal, logpdf,
     quantile
@@ -60,8 +60,8 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
     TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
-    VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast,
-    IntegratedRandomWalk, Matern
+    VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
+    StochasticVolatility, IntegratedRandomWalk, Matern
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
@@ -71,6 +71,7 @@ include("verbs.jl")
 include("statespace.jl")
 include("state_blocks.jl")
 include("vector_blocks.jl")
+include("feedback.jl")
 
 # One file per model or block.
 include("models/ar.jl")
@@ -100,10 +101,13 @@ include("models/arimax.jl")
 include("models/local_level_model.jl")
 include("models/local_linear_trend_model.jl")
 include("models/basic_structural_model.jl")
+include("models/ingarch.jl")
+include("models/garch.jl")
 
 include("regress.jl")
 include("loadings.jl")
 include("custom.jl")
+include("models/stochastic_volatility.jl")
 include("kalman.jl")
 include("distribution.jl")
 include("forecast.jl")

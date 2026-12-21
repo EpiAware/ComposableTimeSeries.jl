@@ -31,10 +31,16 @@ end
 # The same distribution at new parameter values.
 function _rebind(d::BoundModel{V}, θ) where {V}
     return _bound(
-        V, d.model, θ, d.n, d.noise, d.input, d.history, d.filter, d.cov,
-        d.mean, _build(d.model, θ), d.latent, d.priors
+        V, d.model, θ, d.n, d.noise, _own(d.input), _own(d.history),
+        d.filter, _own(d.cov), _own(d.mean), _build(d.model, θ),
+        _own(d.latent), d.priors
     )
 end
+
+# The template's arrays are copied, so the rebound model owns its memory
+# rather than holding constant arrays next to the new parameter values.
+_own(x) = x
+_own(x::AbstractArray) = copy(x)
 _build(model, θ) = build(model, θ)
 _build(o::Observed, θ) = build(o.block, θ)
 
@@ -194,9 +200,7 @@ function _logpdf(
         latent, cov, mean
     )
     isempty(y) && throw(ArgumentError("there are no observations to score"))
-    latent === nothing &&
-        throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
-    μ = _simulate(o.block, θ, latent, input, history, operators)
+    μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
     ℓ = zero(logpdf(o.obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
         ℓ += logpdf(o.obs(μ[t], θ), y[t])
@@ -232,8 +236,23 @@ function Base.rand(
     n = _length(d)
     ε = d.latent === nothing ? _draws(rng, o.block, d.θ, nothing, n) :
         d.latent
-    μ = _simulate(o.block, d.θ, ε, d.input, d.history, d.operators)
-    return map(m -> quantile(o.obs(m, d.θ), rand(rng)), μ)
+    return _rand_observed(
+        rng, o.block, o.obs, d.θ, ε, n, d.input, d.history, d.operators
+    )
+end
+
+# Observations through the observation quantile at uniform draws; a
+# feedback block draws them in turn, each feeding the next mean.
+function _rand_observed(rng, block, obs, θ, ε, n, input, history, operators)
+    μ = _simulate(block, θ, ε, input, history, operators)
+    return map(m -> quantile(obs(m, θ), rand(rng)), μ)
+end
+function _rand_observed(
+        rng, b::_FeedbackBlock, obs, θ, ε, n, input, history, operators
+    )
+    return _simulate_observed(
+        b, obs, θ, ε, rand(rng, n), input, history, operators
+    )
 end
 
 # Standard draws in the shape the block takes, or, with a noise model, noise

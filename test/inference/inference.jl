@@ -51,4 +51,15 @@
     @test_throws ArgumentError parameter_rows(
         AR(2)((φ = [0.5, -0.2], σ = 1.0); priors = (; φ = [Normal()]))
     )
+
+    # The rebuilt model owns copies of the template's arrays.
+    cov = [2.0 0.0; 0.0 2.0]
+    h = [0.1, 0.2]
+    dc = AR(2)(
+        (φ = [0.5, -0.2], σ = 1.0); cov, history = h,
+        priors = (; σ = Exponential(1))
+    )
+    rc = reconstruct_rows(dc, [0.8])
+    @test rc.cov == cov && rc.cov !== cov
+    @test rc.history == h && rc.history !== h
 end

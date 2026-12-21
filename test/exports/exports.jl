@@ -14,7 +14,8 @@
     for name in (
             :chain, :add, :simulate, :innovations, :statespace, :AR, :VAR,
             :VMA, :SeasonalVAR, :SeasonalVMA, :VARIMA, :VSARIMA, :loadings,
-            :DynamicFactorModel, :IntegratedRandomWalk, :Matern,
+            :DynamicFactorModel, :INGARCH, :GARCH, :StochasticVolatility,
+            :IntegratedRandomWalk, :Matern,
         )
         @test Base.ispublic(ComposableTimeSeries, name)
         @test !Base.isexported(ComposableTimeSeries, name)
