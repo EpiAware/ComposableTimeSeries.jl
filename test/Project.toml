@@ -28,7 +28,7 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 [sources]
 ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = ".."}
-DistributionsInference = {rev = "559770e58fee0ba37976e500dd1818b17fd1df34", url = "https://github.com/EpiAware/DistributionsInference.jl"}
+DistributionsInference = {rev = "576ab4dc1f2b9b85c83144b3acf65d33bb98365b", url = "https://github.com/EpiAware/DistributionsInference.jl"}
 EpiAwarePackageTools = {rev = "f53163b326e414a1981373fbdfb5fd68fc5d810e", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
@@ -40,7 +40,7 @@ ComposableRecurrences = "0.3"
 DifferentiationInterface = "0.6, 0.7"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25"
-DistributionsInference = "0.1"
+DistributionsInference = "0.2"
 Documenter = "1"
 EpiAwarePackageTools = "0.6"
 ExplicitImports = "1.6"

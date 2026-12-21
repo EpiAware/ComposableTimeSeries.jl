@@ -2,7 +2,7 @@
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Cycle, add, WhiteNoise
     using DistributionsInference: DistributionsInference as DI,
-        parameter_rows, reconstruct, distribution_to_logdensity
+        parameter_rows, reconstruct_rows, distribution_to_logdensity
     using Distributions: Normal, Exponential, Beta, logpdf
     using LogDensityProblems: LogDensityProblems
     using StableRNGs: StableRNG
@@ -20,7 +20,7 @@
     @test rows[2].prior == Exponential(1)
 
     # The estimated rows are replaced in row order; the rest stay fixed.
-    d2 = reconstruct(d, [1.2, 0.4])
+    d2 = reconstruct_rows(d, [1.2, 0.4])
     @test d2.θ == (θ = [0.3], σ = 1.2, φ = [0.4])
     y = rand(StableRNG(1), d)
     prob = distribution_to_logdensity(d, [y])
@@ -30,9 +30,10 @@
         logpdf(m((θ = [0.3], σ = 1.2, φ = [0.4])), y)
 
     # Array parameters take one prior each, or one for all elements.
-    a = AR(2)((φ = [0.5, -0.2], σ = 1.0); priors = (; φ = [Normal(), Beta()]))
+    priors = (; φ = [Normal(), Beta()])
+    a = AR(2)((φ = [0.5, -0.2], σ = 1.0); priors)
     @test [r.prior for r in parameter_rows(a)] == [Normal(), Beta(), nothing]
-    @test reconstruct(a, [0.1, 0.2]).θ.φ == [0.1, 0.2]
+    @test reconstruct_rows(a, [0.1, 0.2]).θ.φ == [0.1, 0.2]
     b = AR(2)((φ = [0.5, -0.2], σ = 1.0); priors = (; φ = Normal()))
     @test count(r -> r.prior == Normal(), parameter_rows(b)) == 2
 
@@ -45,7 +46,7 @@
     @test [r.support for r in rs] ==
         [(0.0, 1.0), (0.0, Float64(π)), (0.0, Inf), (0.0, Inf)]
     @test count(r -> r.prior !== nothing, rs) == 1
-    @test reconstruct(ds, [0.7]).θ ==
+    @test reconstruct_rows(ds, [0.7]).θ ==
         merge(θs, (; cycle = merge(θs.cycle, (; ρ = 0.7))))
     @test_throws ArgumentError parameter_rows(
         AR(2)((φ = [0.5, -0.2], σ = 1.0); priors = (; φ = [Normal()]))

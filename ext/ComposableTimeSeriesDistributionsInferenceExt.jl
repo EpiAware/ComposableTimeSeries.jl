@@ -10,7 +10,7 @@ module ComposableTimeSeriesDistributionsInferenceExt
 
 using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameters
 using TransformVariables: as, dimension, transform
-import DistributionsInference: parameter_rows, reconstruct
+import DistributionsInference: parameter_rows, reconstruct_rows
 
 # The prior for one parameter or element, if any.
 _prior(::Nothing, k) = nothing
@@ -88,14 +88,17 @@ function _take_tuple(θs::Tuple, flags::Tuple, x, j)
     rest, l = _take_tuple(Base.tail(θs), Base.tail(flags), x, k)
     return (a, rest...), l
 end
-_take(θ, ::Val{false}, x, j) = θ, j
+_take(θ::Real, ::Val{false}, x, j) = θ, j
+# A fixed array is copied, so the rebuilt parameters own their memory rather
+# than sharing the template's constant arrays next to estimated values.
+_take(θ::AbstractArray, ::Val{false}, x, j) = copy(θ), j
 _take(::Real, ::Val{true}, x, j) = x[j], j + 1
 function _take(θ::AbstractArray, ::Val{true}, x, j)
     n = length(θ)
     return reshape(x[j:(j + n - 1)], size(θ)), j + n
 end
 
-function reconstruct(d::BoundModel, x::AbstractVector)
+function reconstruct_rows(d::BoundModel, x::AbstractVector)
     θ, _ = _take(d.θ, _estimated(d.θ, d.priors), x, 1)
     return ComposableTimeSeries._rebind(d, θ)
 end

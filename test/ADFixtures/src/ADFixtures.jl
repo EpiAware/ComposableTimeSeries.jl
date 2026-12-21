@@ -139,14 +139,13 @@ function _statespace(x, model)
     return sum(abs2, ss.T) + sum(abs2, ss.R) + sum(abs2, ss.Q)
 end
 
-# The Kalman filter log likelihood of `y`, from unconstrained values `x`,
-# plus the log Jacobian, with a fixed initial state covariance.
+# The log density of DistributionsInference.jl's problem at `x`.
+_fit_logdensity(x, prob) = DistributionsInference.logdensity(prob, x)
+
 # The log density of a series under the model rebuilt by the
 # DistributionsInference.jl protocol at the estimated values `x`.
-# DistributionsInference.jl's own engine needs Enzyme runtime activity, so
-# it is tested in that package rather than here.
 function _fit_logpdf(x, y, model)
-    return logpdf(DistributionsInference.reconstruct(model(), x), y)
+    return logpdf(DistributionsInference.reconstruct_rows(model(), x), y)
 end
 
 function _arima_fit()
@@ -154,29 +153,23 @@ function _arima_fit()
     priors = (σ = Exponential(1), φ = Normal(0, 0.5))
     return ARIMA(1, 1, 1)(θ; priors)
 end
-function _bsm_fit()
-    θ = (
-        trend = (σ_level = 0.3, σ_slope = 0.1), season = (; σ = 0.2),
-        irregular = (; σ = 0.5),
-    )
-    σ = (; σ = Exponential(1))
-    priors = (
-        trend = (σ_level = Exponential(1), σ_slope = Exponential(1)),
-        season = σ, irregular = σ,
-    )
-    cov = [i == j ? 2.0 : 0.0 for i in 1:6, j in 1:6]
-    return BasicStructuralModel(4)(θ; filter = KalmanFilter(), cov, priors)
-end
-
+# The Kalman filter log likelihood of `y`, from unconstrained values `x`,
+# plus the log Jacobian, with a fixed initial state covariance.
 function _kalman(x, model, y, cov)
     θ, lj = transform_and_logjac(as(parameters(model)), x)
     return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
 end
 
-function _scenario(f, x, contexts, name, with_reference)
+# A context that has no `zero`, such as a log-density problem, needs
+# `prepare = true` so preparation uses the given values.
+function _scenario(f, x, contexts, name, with_reference; prepare = false)
+    res1 = with_reference ? _reference(f, x, contexts) : nothing
+    prepare || return DIT.Scenario{:gradient, :out}(
+        f, x, contexts...; name, res1
+    )
+    prep_args = (; x, contexts)
     return DIT.Scenario{:gradient, :out}(
-        f, x, contexts...; name,
-        res1 = with_reference ? _reference(f, x, contexts) : nothing
+        f, x, contexts...; name, res1, prep_args
     )
 end
 
@@ -401,23 +394,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
-    # The structural scales enter on the log scale, so that the zeros the
-    # test preparation uses stay valid for the Kalman filter.
-    for (name, model, scale, x) in (
-            ("ARIMA(1, 1, 1)", _arima_fit, identity, [1.1, 0.4]),
-            (
-                "BasicStructuralModel(4) Kalman", _bsm_fit, exp,
-                log.([0.4, 0.2, 0.3, 0.6]),
-            ),
+    push!(
+        out, _scenario(
+            (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4],
+            (Constant(cumsum(y)),),
+            "ARIMA(1, 1, 1) DistributionsInference reconstruct",
+            with_reference
         )
-        push!(
-            out, _scenario(
-                (x, y) -> _fit_logpdf(scale.(x), y, model), x,
-                (Constant(cumsum(y)),),
-                "$name DistributionsInference reconstruct", with_reference
-            )
+    )
+    prob = DistributionsInference.distribution_to_logdensity(
+        _arima_fit(), [cumsum(y)]
+    )
+    push!(
+        out, _scenario(
+            _fit_logdensity, [1.1, 0.4], (Constant(prob),),
+            "ARIMA(1, 1, 1) DistributionsInference log density",
+            with_reference; prepare = true
         )
-    end
+    )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(
