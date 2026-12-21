@@ -41,8 +41,20 @@ function chain(blocks::AbstractBlock...)
             "a chain cannot hold a sum of blocks, which has no inverse"
         )
     )
+    any(_takes_covariates, Base.tail(blocks)) && throw(
+        ArgumentError(
+            "only the first block of a chain takes the input, so put the " *
+                "regression first or around the chain: " *
+                "regress(chain(...), covariates)"
+        )
+    )
     return Chain(blocks, _default_noise(first(blocks)))
 end
+
+# Whether a block reads covariates from its input, directly or through the
+# block it wraps; such a block must be the one that receives the input.
+_takes_covariates(block) = false
+_takes_covariates(c::Chain) = _takes_covariates(first(c.blocks))
 
 _default_noise(block) = nothing
 _default_noise(c::Chain) = c.noise
@@ -151,7 +163,7 @@ simulate(m, θ, (level = [1.0, 0.0], cycle = [1.0, 0.0]))
 """
 function add(; blocks...)
     isempty(blocks) && throw(ArgumentError("a sum needs at least one block"))
-    any(b -> b isa Regression, values(blocks)) && throw(
+    any(_takes_covariates, values(blocks)) && throw(
         ArgumentError(
             "a sum shares its input, so put a regression around the sum: " *
                 "regress(add(...), covariates)"
@@ -252,6 +264,7 @@ noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
 build(r::Replicate, θ) = build(r.block, θ)
 _noise_model(r::Replicate) = _noise_model(r.block)
 _default_noise(r::Replicate) = _default_noise(r.block)
+_takes_covariates(r::Replicate) = _takes_covariates(r.block)
 
 _rows(r::Replicate, ::Nothing) = nothing
 function _rows(r::Replicate, x)

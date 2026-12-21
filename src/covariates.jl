@@ -158,8 +158,11 @@ nnoise(r::Regression) = nnoise(r.block)
 noise_scale(r::Regression, θ) = noise_scale(r.block, θ)
 _noise_model(r::Regression) = _noise_model(r.block)
 _default_noise(r::Regression) = _default_noise(r.block)
+_takes_covariates(::Regression) = true
 # The block's own operators ride along whole, so the errors can be any
-# block, a sum included.
+# block, a sum included. A regression runs through its own `_simulate` and
+# `_innovations`, which read both parts, so `forward` and `inverse` hold the
+# same pair rather than single operators.
 function build(r::Regression, θ)
     ops = (errors = build(r.block, θ), effect = build(r.covariates, θ).forward)
     return (forward = ops, inverse = ops)
