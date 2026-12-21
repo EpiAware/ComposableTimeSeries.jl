@@ -159,3 +159,7 @@ draw(
 
 cov = [i == j ? 1.0 : 0.0 for i in 1:7, j in 1:7]
 logpdf(factor_model(θ_factor; filter = KalmanFilter(), cov), panel)
+
+# ## Next steps
+#
+# [Using other packages](@ref using-other-packages) filters and fits models with other packages.

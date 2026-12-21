@@ -7,6 +7,8 @@ CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
+ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DataFramesMeta = "1313f7d8-7da2-5740-9ea0-a2ca25f37964"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
@@ -15,6 +17,7 @@ Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 DocumenterCitations = "daee34ce-89f3-4625-b898-19384cb65244"
 DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
@@ -31,7 +34,10 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 ADFixtures = {path = "../test/ADFixtures"}
 ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = ".."}
+ComposedDistributions = {rev = "851d9f00e1551984470efc299ed9d25b91a15624", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {rev = "576ab4dc1f2b9b85c83144b3acf65d33bb98365b", url = "https://github.com/EpiAware/DistributionsInference.jl"}
+EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "f53163b326e414a1981373fbdfb5fd68fc5d810e", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
@@ -41,6 +47,8 @@ Bijectors = "0.16"
 CairoMakie = "0.15"
 Chairmarks = "1"
 ComposableRecurrences = "0.3"
+ComposedDistributions = "0.2"
+ConvolvedDistributions = "0.5"
 DataFramesMeta = "0.15"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25"
@@ -49,6 +57,7 @@ Documenter = "1"
 DocumenterCitations = "1"
 DocumenterVitepress = "0.3"
 DynamicPPL = "0.42"
+EpiAwareADTools = "0.2.5"
 EpiAwarePackageTools = "0.6"
 ForwardDiff = "0.10, 1"
 GeneralisedFilters = "0.5"

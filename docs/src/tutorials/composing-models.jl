@@ -1,32 +1,34 @@
 # # [Composing models](@id composing-models)
 #
-# This page builds models from blocks with the verbs, one section per verb.
+# This page builds models from blocks with the verbs, one section per verb, then uses a model as a latent process in a larger model.
 # Each verb returns something that behaves as a block, so verbs nest.
+#
+# ## Packages
+#
+# This page uses ComposableTimeSeries, ComposableRecurrences, Distributions, GeneralisedFilters, TransformVariables, AlgebraOfGraphics and CairoMakie.
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, ETS, linear_gaussian, simulate, innovations, parameters,
-    INGARCH, IntegratedRandomWalk, WhiteNoise
+    statespace, ETS, simulate, innovations, parameters, INGARCH,
+    IntegratedRandomWalk, WhiteNoise
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson, logpdf
-using GeneralisedFilters: GeneralisedFilters, KalmanFilter
+using GeneralisedFilters: KalmanFilter
 using LinearAlgebra: Diagonal
 using Random: Xoshiro
+using AlgebraOfGraphics, CairoMakie
 using TransformVariables: as, asℝ, asℝ₊, as𝕀
 
 # ## `chain`
 #
-# `chain` runs blocks in series: each block's output is the next block's
-# input.
+# `chain` runs blocks in series: each block's output is the next block's input.
 # Only the first block may have noise.
-# A moving average, then an autoregression without noise of its own, then
-# one sum, is an ARIMA(1, 1, 1) model.
+# A moving average, then an autoregression without noise of its own, then one sum, is an ARIMA(1, 1, 1) model.
 
 model = chain(MA(1), AR(1; noise = false), Difference(1))
 keys(parameters(model))
 
-# `ARIMA` builds the same chain and adds a normal noise model as the default
-# for its distribution.
+# `ARIMA` builds the same chain and adds a normal noise model as the default for its distribution.
 
 θ = (θ = [0.3], σ = 1.0, φ = [0.6])
 ε = randn(Xoshiro(1), 100)
@@ -37,36 +39,30 @@ y == simulate(model, θ, ε)
 
 innovations(ARIMA(1, 1, 1), θ, y) ≈ θ.σ .* ε
 
-# A model with parameter values, `model(θ)`, is a distribution over series,
-# and `logpdf` gives the log likelihood.
+# A model with parameter values, `model(θ)`, is a distribution over series, and `logpdf` gives the log likelihood.
 # `ARIMA` uses its default noise model; for the hand-built chain, pass one.
 
 noise = θ -> Normal(0, θ.σ)
 logpdf(ARIMA(1, 1, 1)(θ), y) ≈ logpdf(model(θ; noise), y)
 
 # Seasonal blocks act at a lag of one period.
-# Chaining them with the other blocks multiplies the lag polynomials, which
-# is how `SARIMA` is defined.
+# Chaining them with the other blocks multiplies the lag polynomials, which is how `SARIMA` is defined.
 
 seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
 θ_seasonal = (θ = [0.3], σ = 1.0, Θ = Float64[], φ = [0.5], Φ = [0.4])
 monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(9), 48))
 logpdf(seasonal(θ_seasonal), monthly)
 
-# An exponential smoothing model, `ETS`, is a block with a single noise
-# term, so it can lead a chain.
-# Here Holt's linear trend model describes the changes in a series, and
-# `Difference(1)` sums them.
+# An exponential smoothing model, `ETS`, is a block with a single noise term, so it can lead a chain.
+# Here Holt's linear trend model describes the changes in a series, and `Difference(1)` sums them.
 
 holt = chain(ETS(:A, :A, :N), Difference(1))
 θ_holt = (α = 0.4, β = 0.1, σ = 1.0)
 level = simulate(holt, θ_holt, randn(Xoshiro(3), 60))
 logpdf(holt(θ_holt), level)
 
-# The likelihood is conditional on the starting state, which is zero unless
-# `history` is given.
-# A series that starts near 100 needs its starting level passed in, or it
-# looks very unlikely.
+# The likelihood is conditional on the starting state, which is zero unless `history` is given.
+# A series that starts near 100 needs its starting level passed in, or it looks very unlikely.
 
 ses = ETS(:A, :N, :N)
 θ_ses = (α = 0.4, σ = 1.0)
@@ -86,9 +82,7 @@ draws = (level = randn(Xoshiro(5), 20), cycle = randn(Xoshiro(6), 20))
 simulate(structural, θ_sum, draws)
 
 # Structural models are sums of state-space blocks.
-# `BasicStructuralModel(s)` adds a local linear trend, a seasonal of period
-# `s` and irregular noise, and `statespace` gives the arrays of its linear
-# Gaussian form.
+# `BasicStructuralModel(s)` adds a local linear trend, a seasonal of period `s` and irregular noise, and `statespace` gives the arrays of its linear Gaussian form.
 
 bsm = BasicStructuralModel(4)
 θ_bsm = (
@@ -102,19 +96,13 @@ draws_bsm = (
 simulate(bsm, θ_bsm, draws_bsm)
 size(statespace(bsm, θ_bsm).T)
 
-# A sum has no inverse, so its likelihood comes from a Kalman filter in
-# GeneralisedFilters.jl, given the covariance of the initial state.
+# A sum has no inverse, so its likelihood comes from a Kalman filter in GeneralisedFilters.jl, given the covariance of the initial state.
 
 initial = Matrix(Diagonal(vcat(fill(10.0, 5), 0.0)))
 y_bsm = simulate(bsm, θ_bsm, draws_bsm)
 logpdf(bsm(θ_bsm; cov = initial, filter = KalmanFilter()), y_bsm)
 
-# `linear_gaussian` gives the GeneralisedFilters.jl model itself, for its
-# filters and smoothers.
-
-ssm = linear_gaussian(bsm, θ_bsm; cov = initial)
-state, ll = GeneralisedFilters.filter(ssm, KalmanFilter(), [[v] for v in y_bsm])
-state.μ
+# [Using other packages](@ref using-other-packages) shows the filter in more detail.
 
 # Smooth trends are state-space blocks too.
 # An integrated random walk of order 2 is the discrete prior of a cubic smoothing spline.
@@ -145,8 +133,7 @@ size(paths)
 
 # ## `regress`
 #
-# `regress` adds the effect of covariates to a block, each covariate with
-# its own weights on recent lags.
+# `regress` adds the effect of covariates to a block, each covariate with its own weights on recent lags.
 # The model's input is the covariate matrix, one row per covariate.
 # `ARIMAX` is regression on covariates with ARIMA errors.
 
@@ -158,8 +145,7 @@ logpdf(arimax(θ_x; input = covariates), y_x)
 
 # ## `link`
 #
-# `link` passes each output through a function, here `exp` to give a
-# positive series.
+# `link` passes each output through a function, here `exp` to give a positive series.
 
 positive = link(RandomWalk(), exp)
 simulate(positive, (; σ = 0.1), randn(Xoshiro(2), 5))
@@ -174,24 +160,20 @@ counts = observe(positive, (μ, θ) -> Poisson(10μ))
 ε, u = randn(Xoshiro(3), 30), rand(Xoshiro(4), 30)
 cases = simulate(counts, (; σ = 0.1), ε, u)
 
-# The distribution of the counts given the draws of the latent path scores
-# them.
+# The distribution of the counts given the draws of the latent path scores them.
 
 logpdf(counts((; σ = 0.1); latent = ε), cases)
 
 # ### Observations fed back
 #
-# In an INGARCH model the mean follows the past counts, so the block takes
-# the counts as its input and gives the mean.
-# Observing it scores the counts at the mean they give, with no latent
-# draws.
+# In an INGARCH model the mean follows the past counts, so the block takes the counts as its input and gives the mean.
+# Observing it scores the counts at the mean they give, with no latent draws.
 
 ingarch = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))
 θc = (ω = 2.0, α = [0.4], β = [0.3])
 logpdf(ingarch(θc), cases)
 
-# Simulation draws each count through the quantile at a uniform draw and
-# feeds it into the next mean.
+# Simulation draws each count through the quantile at a uniform draw and feeds it into the next mean.
 # A GARCH model does the same for the variance of residuals.
 
 simulate(ingarch, θc, nothing, u)
@@ -221,7 +203,43 @@ capped_θ = (φ = [0.9], σ = 1.0, a = 0.5, c = 2.0)
 simulate(chain(capped, Difference(1)), capped_θ, randn(Xoshiro(8), 10))
 
 # The block composes with the verbs, as here with `chain`.
-# It has no inverse, so it has no likelihood; pass `inverse` to `custom` to
-# add one.
+# It has no inverse, so it has no likelihood; pass `inverse` to `custom` to add one.
 
-# The API reference lists every block and verb.
+# ## A latent process in a larger model
+#
+# A model also serves as one part of a larger model, such as the growth of an epidemic behind reported cases.
+# Here the log of the expected cases follows an ARIMA(1, 1, 0) model, reports are lower at weekends, and the cases are Poisson.
+# `simulate` turns the latent draws into the latent path, so the larger model is a plain function of its parameters and draws.
+
+trend = ARIMA(1, 1, 0)
+θ_trend = (θ = Float64[], σ = 0.05, φ = [0.5])
+weekday = [1.1, 1.1, 1.1, 1.1, 1.1, 0.8, 0.7]
+
+function expected_cases(θ, ε)
+    growth = simulate(trend, θ.trend, ε)
+    return exp.(θ.start .+ growth) .* θ.weekday[mod1.(eachindex(ε), 7)]
+end
+
+θ_cases = (trend = θ_trend, start = log(50.0), weekday = weekday)
+ε_cases = randn(Xoshiro(15), 70)
+μ_cases = expected_cases(θ_cases, ε_cases)
+reported = rand.(Xoshiro(16), Poisson.(μ_cases))
+draw(
+    data((day = 1:70, cases = reported)) * mapping(:day, :cases) *
+        visual(Scatter) +
+        data((day = 1:70, cases = μ_cases)) * mapping(:day, :cases) *
+        visual(Lines);
+    axis = (xlabel = "Day", ylabel = "Cases")
+)
+
+# The log joint density of the draws and the reported cases is all a sampler needs to fit the larger model.
+
+function log_joint(θ, ε, cases)
+    prior = sum(x -> logpdf(Normal(), x), ε)
+    return prior + sum(logpdf.(Poisson.(expected_cases(θ, ε)), cases))
+end
+log_joint(θ_cases, ε_cases, reported)
+
+# ## Next steps
+#
+# [Multivariate models](@ref multivariate-models) builds models for several series that affect each other, and [Using other packages](@ref using-other-packages) filters and fits models with other packages.

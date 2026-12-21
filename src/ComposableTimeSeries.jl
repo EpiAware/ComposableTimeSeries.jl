@@ -39,6 +39,7 @@ using Random: AbstractRNG
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
+using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, VectorTransform, as, asℝ,
     asℝ₊, as𝕀
 import TransformVariables: dimension, inverse_at!, inverse_eltype,
@@ -110,5 +111,6 @@ include("models/stochastic_volatility.jl")
 include("kalman.jl")
 include("distribution.jl")
 include("forecast.jl")
+include("precompile.jl")
 
 end # module ComposableTimeSeries

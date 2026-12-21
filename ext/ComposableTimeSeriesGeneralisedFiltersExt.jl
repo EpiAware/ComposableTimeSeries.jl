@@ -7,9 +7,10 @@ and scores a series with its Kalman filter through `logpdf`.
 """
 module ComposableTimeSeriesGeneralisedFiltersExt
 
-using ComposableTimeSeries: ComposableTimeSeries, linear_gaussian
-using GeneralisedFilters: AbstractFilter, marginal_loglikelihood,
-    create_homogeneous_linear_gaussian_model
+using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock,
+    linear_gaussian, statespace
+using GeneralisedFilters: GeneralisedFilters, AbstractFilter,
+    marginal_loglikelihood, create_homogeneous_linear_gaussian_model
 
 # The state noise is `R η` with covariance `R Q R'`; the output has no
 # noise of its own, as an irregular term is a state. The initial state is
@@ -45,6 +46,25 @@ function ComposableTimeSeries._logpdf(
     )
     ssm = linear_gaussian(model, θ; cov, mean)
     return marginal_loglikelihood(ssm, filter, _observations(y))
+end
+
+# The forecast of a bound model with a filter: the filtered state at the
+# end of `y` starts the state-space form.
+function ComposableTimeSeries._forecast(
+        filter::AbstractFilter, model::AbstractBlock, θ, y, ε, input,
+        history, operators, future, ε0, cov, mean
+    )
+    cov === nothing && throw(
+        ArgumentError("a filter needs the initial covariance: bind `cov`")
+    )
+    future === nothing || throw(
+        ArgumentError("a filtered forecast takes no input")
+    )
+    ssm = linear_gaussian(model, θ; cov, mean)
+    state, _ = GeneralisedFilters.filter(ssm, filter, _observations(y))
+    return ComposableTimeSeries._statespace_forecast(
+        statespace(model, θ), state.μ, state.Σ, ε, ε0
+    )
 end
 
 end

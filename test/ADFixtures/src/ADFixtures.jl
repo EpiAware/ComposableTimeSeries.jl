@@ -19,7 +19,8 @@ using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
     SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
-    BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
+    BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
+    LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
@@ -89,6 +90,14 @@ end
 function _forecast(x, model, y, ε)
     θ = transform(as(parameters(model)), x)
     return sum(abs2, forecast(model(θ), y, ε))
+end
+
+# A summary of the Kalman-filtered forecast with draws `ε` and state draws
+# `ε0` after the series `y`.
+function _filtered_forecast(x, model, y, ε, ε0, cov)
+    θ = transform(as(parameters(model)), x)
+    d = model(θ; filter = KalmanFilter(), cov)
+    return sum(abs2, forecast(d, y, ε; ε0))
 end
 
 # The log likelihood of observations `y` given the latent draws `ε`.
@@ -574,6 +583,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
+    trend = LocalLinearTrendModel()
+    push!(
+        out, _scenario(
+            (x, y, ε, ε0, cov) -> _filtered_forecast(x, trend, y, ε, ε0, cov),
+            log.([0.5, 0.1, 0.8]),
+            (
+                Constant(cumsum(y)), Constant(randn(rng, 3, 10)),
+                Constant(randn(rng, 3)),
+                Constant([i == j ? 10.0 : 0.0 for i in 1:3, j in 1:3]),
+            ),
+            "LocalLinearTrendModel Kalman forecast", with_reference
+        )
+    )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(
