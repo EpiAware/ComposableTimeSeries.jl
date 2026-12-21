@@ -1,0 +1,18 @@
+@testitem "Only named models are exported" begin
+    using ComposableTimeSeries
+    exported = filter(
+        n -> n !== :ComposableTimeSeries &&
+            Base.isexported(ComposableTimeSeries, n),
+        names(ComposableTimeSeries)
+    )
+    @test Set(exported) == Set(
+        [
+            :ARIMA, :SARIMA, :ARIMAX, :ETS, :LocalLevelModel,
+            :LocalLinearTrendModel, :BasicStructuralModel,
+        ]
+    )
+    for name in (:chain, :add, :simulate, :loglik, :statespace, :AR)
+        @test Base.ispublic(ComposableTimeSeries, name)
+        @test !Base.isexported(ComposableTimeSeries, name)
+    end
+end
