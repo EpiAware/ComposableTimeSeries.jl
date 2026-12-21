@@ -1,5 +1,5 @@
 @doc raw"""
-    AR(p; noise = true)
+    AR(p; noise = true, stationary = false)
 
 An autoregression of order `p`:
 
@@ -11,6 +11,10 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `φ`, a vector of length `p` on the real line, and, with noise,
 `σ` positive.
+With `stationary = true`, `φ` is mapped from unconstrained values through
+partial autocorrelations (Monahan 1984), so every value gives a stationary
+autoregression; the conditional likelihood does not need this, so the
+default leaves `φ` unbounded.
 The history is the last `p` outputs.
 The order `p` is at least 0; with `p = 0` the input passes through.
 
@@ -25,13 +29,17 @@ keys(parameters(AR(2)))
 (:φ, :σ)
 ```
 """
-struct AR{N} <: AbstractBlock
+struct AR{N, S} <: AbstractBlock
     p::Int
 end
-AR(p::Integer; noise::Bool = true) = AR{noise}(_order(p))
+function AR(p::Integer; noise::Bool = true, stationary::Bool = false)
+    return AR{noise, stationary}(_order(p))
+end
 
-parameters(b::AR{false}) = (; φ = as(Vector, asℝ, b.p))
-parameters(b::AR{true}) = (; φ = as(Vector, asℝ, b.p), σ = asℝ₊)
+parameters(b::AR{false}) = (; φ = _coefficients(b))
+parameters(b::AR{true}) = (; φ = _coefficients(b), σ = asℝ₊)
+_coefficients(b::AR{<:Any, false}) = as(Vector, asℝ, b.p)
+_coefficients(b::AR{<:Any, true}) = _PartialAutocorrelations(b.p, 1)
 nstate(b::AR) = b.p
 nnoise(::AR{true}) = 1
 noise_scale(::AR{true}, θ) = θ.σ

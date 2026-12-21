@@ -39,7 +39,10 @@ using Random: AbstractRNG
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
-using TransformVariables: as, asℝ, asℝ₊, as𝕀
+using TransformVariables: LogJacFlag, NoLogJac, VectorTransform, as, asℝ,
+    asℝ₊, as𝕀
+import TransformVariables: dimension, inverse_at!, inverse_eltype,
+    transform_with
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 
@@ -62,6 +65,7 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
 include("lags.jl")
+include("partial_autocorrelations.jl")
 include("verbs.jl")
 include("statespace.jl")
 include("state_blocks.jl")
