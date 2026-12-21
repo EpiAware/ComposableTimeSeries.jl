@@ -15,7 +15,7 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations, loglik
-using ComposableTimeSeries: custom, chain
+using ComposableTimeSeries: custom, chain, ARIMAX, Covariates
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
@@ -109,6 +109,18 @@ const _custom_ar = custom(
     θ -> Recurrence(θ.φ); inverse = θ -> Convolution(vcat(1.0, -θ.φ)),
     parameters = (φ = as(Vector, asℝ, 2), σ = asℝ₊), nstate = 2
 )
+
+# The log likelihood of a regression given covariates `X`.
+function _regression_loglik(x, model, y, X)
+    θ, lj = transform_and_logjac(as(parameters(model)), x)
+    return loglik(model, θ, y; input = X) + lj
+end
+
+# A summary of the covariate effect.
+function _effect(x, block, X)
+    θ = transform(as(parameters(block)), x)
+    return sum(abs2, simulate(block, θ, nothing; input = X))
+end
 
 function _scenario(f, x, contexts, name, with_reference)
     return DIT.Scenario{:gradient, :out}(
@@ -213,6 +225,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             (x, y) -> _loglik(x, _custom_ar, y), 0.3 .* randn(rng, 3),
             (Constant(y),), "custom AR(2) with inverse log likelihood",
+            with_reference
+        )
+    )
+    covariates = randn(rng, 2, T)
+    arimax = ARIMAX(1, 1, 1, 2; lags = 1)
+    push!(
+        out, _scenario(
+            (x, y, X) -> _regression_loglik(x, arimax, y, X),
+            0.3 .* randn(rng, dimension(as(parameters(arimax)))),
+            (Constant(y), Constant(covariates)),
+            "ARIMAX(1,1,1,2; lags = 1) log likelihood", with_reference
+        )
+    )
+    lagged = Covariates(2; lags = 2)
+    push!(
+        out, _scenario(
+            (x, X) -> _effect(x, lagged, X), 0.3 .* randn(rng, 6),
+            (Constant(covariates),), "Covariates(2; lags = 2) effect",
             with_reference
         )
     )
