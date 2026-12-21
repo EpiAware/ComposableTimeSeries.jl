@@ -1,0 +1,45 @@
+# ComposableTimeSeries.jl
+
+> Composable time series models in Julia.
+
+Base URL: https://composabletimeseries.epiaware.org/previews/PR19/
+
+Repository: https://github.com/EpiAware/ComposableTimeSeries.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc ComposableTimeSeries.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ComposableTimeSeries.<symbol>`.
+
+- `AR`: An autoregression of order `p`:
+- `AbstractBlock`: A block: one part of a time series model, holding structure only.
+- `Difference`: Differencing of order `d`, with no parameters and no noise.
+- `MA`: A moving average of order `q`:
+- `RandomWalk`: A random walk:
+- `build`: The ComposableRecurrences operators of `block` for parameter values `θ`, as a named tuple of `forward` (input to output) and `inverse` (output to input).
+- `innovations`: The noise of `block` that gives output `y`, conditional on `history` and `input`.
+- `loglik`: The log likelihood of `y` conditional on `history` and `input`.
+- `nnoise`: The number of standard draws that `block` takes at each step.
+- `nstate`: The number of past values that `block` starts from.
+- `parameters`: The parameters of `block`, as a named tuple of TransformVariables transformations from unconstrained values.
+- `simulate`: The output of `block` with parameter values `θ`.
+
+## Overview
+
+- [Home](index.md): Composable time series models in Julia.
+- [Release notes](release-notes.md): Every release of this package is published as a GitHub release.
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for ComposableTimeSeries.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for ComposableTimeSeries.jl.
+
+## Benchmarks
+
+- [AD comparison](benchmarks/ad-comparison.md): What each AD backend costs on ComposableTimeSeries.jl's shared AD scenario set.
+
+## Development
+
+- [Overview](developer/index.md): This page is for anyone working on `ComposableTimeSeries` itself.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `ComposableTimeSeries`.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `ComposableTimeSeries`.
+
