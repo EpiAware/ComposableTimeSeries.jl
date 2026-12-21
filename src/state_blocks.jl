@@ -1,11 +1,15 @@
-# A block whose state is a vector with one noise term per state, stepped
-# by one coupled recurrence over the states; its output is `Z` times the
-# state. With more noise terms than outputs it has no inverse.
+# A block whose state is a vector, stepped by one coupled recurrence over
+# the states; its output is `Z` times the state. By default each state has
+# its own noise term, scaled by `noise_scale`; a block with other state
+# noise sets `nnoise` and `_noise_to_states`. With more noise terms than outputs
+# it has no inverse.
 abstract type _StateBlock <: AbstractBlock end
 
 nstate(::_StateBlock) = 1
 _vector_state(::_StateBlock) = true
-nnoise(b::_StateBlock) = length(_observation(b))
+_nstates(b::_StateBlock) = length(_observation(b))
+nnoise(b::_StateBlock) = _nstates(b)
+_noise_to_states(b::_StateBlock, θ, ε) = _noise(b, θ, ε)
 function build(b::_StateBlock, θ)
     T = _transition(b, θ)
     m = size(T, 1)
@@ -21,10 +25,11 @@ function _state_noise(b::_StateBlock, θ, ε, input, history)
     ε === nothing && throw(
         ArgumentError("a block with a vector state needs draws")
     )
-    m = nnoise(b)
-    _check_states(ε, m, "the draws")
-    history === nothing || _check_states(history, m, "the history")
-    u = _noise(b, θ, ε)
+    per = nnoise(b) == _nstates(b) ? "state" : "noise term"
+    _check_states(ε, nnoise(b), "the draws", per)
+    history === nothing ||
+        _check_states(history, _nstates(b), "the history")
+    u = _noise_to_states(b, θ, ε)
     return u, _history(b, u, history)
 end
 
@@ -41,10 +46,10 @@ end
 
 # The draws and history of a block with a vector state are matrices with
 # one row per state.
-function _check_states(x, m, what)
+function _check_states(x, m, what, per = "state")
     x isa AbstractMatrix && size(x, 1) == m || throw(
         ArgumentError(
-            "expected a matrix with $(_rows_text(m)), one per state, " *
+            "expected a matrix with $(_rows_text(m)), one per $per, " *
                 "for $what"
         )
     )

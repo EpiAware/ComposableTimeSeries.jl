@@ -9,8 +9,8 @@
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, ETS, simulate, innovations, parameters,
-    INGARCH
+    statespace, ETS, simulate, innovations, parameters, INGARCH,
+    IntegratedRandomWalk, WhiteNoise
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson, logpdf
 using GeneralisedFilters: KalmanFilter
@@ -103,6 +103,23 @@ y_bsm = simulate(bsm, θ_bsm, draws_bsm)
 logpdf(bsm(θ_bsm; cov = initial, filter = KalmanFilter()), y_bsm)
 
 # [Using other packages](@ref using-other-packages) shows the filter in more detail.
+
+# Smooth trends are state-space blocks too.
+# An integrated random walk of order 2 is the discrete prior of a cubic smoothing spline.
+# It adds to irregular noise like any other block.
+
+smooth = add(trend = IntegratedRandomWalk(2), irregular = WhiteNoise())
+θ_smooth = (trend = (; σ = 0.05), irregular = (; σ = 0.3))
+y_smooth = simulate(
+    smooth, θ_smooth,
+    (trend = randn(Xoshiro(15), 1, 40), irregular = randn(Xoshiro(16), 40))
+)
+logpdf(
+    smooth(
+        θ_smooth; cov = Matrix(Diagonal([10.0, 1.0, 0.0])),
+        filter = KalmanFilter()
+    ), y_smooth
+)
 
 # ## `replicate`
 #
