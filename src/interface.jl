@@ -324,11 +324,15 @@ _undrive(u, ::Nothing) = u
 _undrive(u, input) = u .- input
 
 # The starting values: zeros of the series' type when no history is given.
-_history(block, x, ::Nothing) = fill!(similar(x, nstate(block)), 0)
+# A matrix of series gets one row of starting values per series.
+function _history(block, x, ::Nothing)
+    return fill!(similar(x, Base.front(size(x))..., nstate(block)), 0)
+end
 function _history(block, x, history)
-    length(history) == nstate(block) || throw(
+    n = size(history, ndims(history))
+    n == nstate(block) || throw(
         ArgumentError(
-            "the history has $(length(history)) values; " *
+            "the history has $n values per series; " *
                 "the block needs $(nstate(block))"
         )
     )

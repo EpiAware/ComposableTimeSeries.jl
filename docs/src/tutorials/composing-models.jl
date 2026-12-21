@@ -4,9 +4,9 @@
 # Each verb returns something that behaves as a block, so verbs nest.
 # The package is at an early stage, and these names may change.
 
-using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Difference,
-    RandomWalk, ARIMA, SARIMA, chain, link, observe, simulate, innovations,
-    loglik, parameters
+using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
+    chain, add, replicate, link, observe, simulate, innovations, loglik,
+    parameters
 using Distributions: Normal, Poisson
 using Random: Xoshiro
 
@@ -44,6 +44,29 @@ loglik(ARIMA(1, 1, 1), θ, y) ≈ loglik(model, θ, y, θ -> Normal(0, θ.σ))
 
 seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
 keys(parameters(seasonal))
+
+# ## `add`
+#
+# `add` sums named blocks, each with its own noise.
+# A random-walk level plus an autoregressive cycle is one example.
+# Its parameters and draws are named tuples keyed by the block names.
+
+structural = add(level = RandomWalk(), cycle = AR(1))
+θ_sum = (level = (; σ = 0.1), cycle = (φ = [0.8], σ = 0.5))
+draws = (level = randn(Xoshiro(5), 20), cycle = randn(Xoshiro(6), 20))
+simulate(structural, θ_sum, draws)
+
+# A sum has no inverse, so its likelihood waits for the Kalman filter.
+#
+# ## `replicate`
+#
+# `replicate` runs several series with shared parameters in one call.
+# Draws and outputs are matrices with one row per series.
+
+many = replicate(ARIMA(1, 1, 0), 3)
+θ_many = (θ = Float64[], σ = 1.0, φ = [0.5])
+paths = simulate(many, θ_many, randn(Xoshiro(7), 3, 10))
+size(paths)
 
 # ## `link`
 #

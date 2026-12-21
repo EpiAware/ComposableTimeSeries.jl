@@ -74,6 +74,128 @@ function _history(c::Chain, x, history::Tuple)
     return map((b, h) -> _history(b, x, h), c.blocks, history)
 end
 
+# == add ==
+
+struct Sum{B <: NamedTuple} <: AbstractBlock
+    blocks::B
+end
+
+@doc raw"""
+    add(; blocks...)
+
+The sum of named blocks, each run on the same input with its own noise.
+
+Its parameters, draws and history are named tuples with one entry per
+block, keyed by the block names.
+A sum has no inverse, so [`innovations`](@ref) and [`loglik`](@ref) raise
+an error for it until the Kalman filter arrives.
+
+# Keyword Arguments
+- `blocks`: the blocks, each under its own name.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: add, RandomWalk, AR, simulate
+m = add(level = RandomWalk(), cycle = AR(1))
+θ = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))
+simulate(m, θ, (level = [1.0, 0.0], cycle = [1.0, 0.0]))
+
+# output
+
+2-element Vector{Float64}:
+ 2.0
+ 1.5
+```
+"""
+function add(; blocks...)
+    isempty(blocks) && throw(ArgumentError("a sum needs at least one block"))
+    return Sum(NamedTuple(blocks))
+end
+
+parameters(s::Sum) = map(b -> as(parameters(b)), s.blocks)
+nstate(s::Sum) = map(nstate, s.blocks)
+nnoise(s::Sum) = sum(nnoise, s.blocks)
+build(s::Sum, θ) = map(build, s.blocks, θ[keys(s.blocks)])
+
+@inline function simulate(
+        s::Sum, θ, ε; input = nothing, history = nothing,
+        operators = build(s, θ)
+    )
+    return _simulate(s, θ, ε, input, history, operators)
+end
+
+function _simulate(s::Sum, θ, ε, input, history, operators)
+    K = keys(s.blocks)
+    hs = history === nothing ? map(_ -> nothing, s.blocks) : history[K]
+    ys = map(
+        (b, t, e, h, o) -> _simulate(b, t, e, input, h, o),
+        s.blocks, θ[K], ε[K], hs, operators
+    )
+    return +(values(ys)...)
+end
+
+function _innovations(::Sum, θ, y, input, history, operators)
+    throw(
+        ArgumentError(
+            "a sum of blocks has no inverse; its likelihood needs the " *
+                "Kalman filter (ComposableTimeSeries.jl#10)"
+        )
+    )
+end
+
+# == replicate ==
+
+struct Replicate{B <: AbstractBlock} <: AbstractBlock
+    block::B
+    n::Int
+end
+
+@doc raw"""
+    replicate(block, n)
+
+`n` series of `block` with shared parameters, run as the rows of one call.
+
+Draws, inputs, outputs and history are matrices with one row per series.
+
+# Arguments
+- `block`: the block each series follows.
+- `n`: the number of series.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: replicate, AR, simulate
+simulate(replicate(AR(1), 2), (φ = [0.5], σ = 1.0), [1.0 0.0; 2.0 0.0])
+
+# output
+
+2×2 Matrix{Float64}:
+ 1.0  0.5
+ 2.0  1.0
+```
+"""
+function replicate(block::AbstractBlock, n::Integer)
+    n >= 1 || throw(ArgumentError("replicate needs at least one series"))
+    return Replicate(block, Int(n))
+end
+
+parameters(r::Replicate) = parameters(r.block)
+nstate(r::Replicate) = nstate(r.block)
+nnoise(r::Replicate) = nnoise(r.block)
+noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
+build(r::Replicate, θ) = build(r.block, θ)
+_noise_model(r::Replicate) = _noise_model(r.block)
+
+function _rows(r::Replicate, x)
+    x isa AbstractMatrix && size(x, 1) == r.n || throw(
+        DimensionMismatch("$(r.n) series need a matrix with $(r.n) rows")
+    )
+    return x
+end
+_history(r::Replicate, x, ::Nothing) = _history(r.block, _rows(r, x), nothing)
+_history(r::Replicate, x, history) = _history(r.block, _rows(r, x), history)
+
 # == link ==
 
 struct Link{F, G} <: AbstractBlock

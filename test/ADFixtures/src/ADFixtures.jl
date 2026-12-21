@@ -14,7 +14,7 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    link, observe, parameters, simulate, innovations, loglik
+    add, replicate, link, observe, parameters, simulate, innovations, loglik
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
 using TransformVariables: as, dimension, transform, transform_and_logjac
@@ -78,6 +78,12 @@ end
 function _observed_loglik(x, model, y, ε)
     θ = transform(as(parameters(model)), x)
     return loglik(model, θ, y, ε)
+end
+
+# A summary of a sum's path from fixed draws for each block.
+function _sum_simulate(x, model, ε1, ε2)
+    θ = transform(as(parameters(model)), x)
+    return sum(abs2, simulate(model, θ, (level = ε1, cycle = ε2)))
 end
 
 function _scenario(f, x, contexts, name, with_reference)
@@ -148,6 +154,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (name, model, data) in (
             ("ARIMA(2,1,1)", ARIMA(2, 1, 1), y),
             ("SARIMA((1,0,1),(1,1,0),4)", SARIMA((1, 0, 1), (1, 1, 0), 4), y),
+            (
+                "replicate(ARIMA(1,1,0), 3)", replicate(ARIMA(1, 1, 0), 3),
+                randn(rng, 3, T),
+            ),
         )
         x = 0.3 .* randn(rng, dimension(as(parameters(model))))
         push!(
@@ -157,6 +167,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
+    sum_model = add(level = RandomWalk(), cycle = AR(2))
+    push!(
+        out, _scenario(
+            (x, ε1, ε2) -> _sum_simulate(x, sum_model, ε1, ε2),
+            0.3 .* randn(rng, dimension(as(parameters(sum_model)))),
+            (Constant(ε), Constant(randn(rng, T))),
+            "add(level, cycle) simulate", with_reference
+        )
+    )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(
