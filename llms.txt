@@ -1,0 +1,43 @@
+# ComposableTimeSeries.jl
+
+> _Time series models built from small, composable blocks_
+
+Base URL: https://composabletimeseries.epiaware.org/
+
+Repository: https://github.com/EpiAware/ComposableTimeSeries.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc ComposableTimeSeries.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ComposableTimeSeries.<symbol>`.
+
+Public symbols (49): `AR`, `ARIMA`, `ARIMAX`, `AbstractBlock`, `BasicStructuralModel`, `Covariates`, `Cycle`, `Difference`, `DummySeasonal`, `DynamicFactorModel`, `ETS`, `GARCH`, `INGARCH`, `IntegratedRandomWalk`, `LocalLevelModel`, `LocalLinearTrendModel`, `LocalTrend`, `MA`, `RandomWalk`, `SARIMA`, `SeasonalAR`, `SeasonalMA`, `SeasonalVAR`, `SeasonalVMA`, `StochasticVolatility`, `TrigSeasonal`, `VAR`, `VARIMA`, `VMA`, `VSARIMA`, `WhiteNoise`, `add`, `build`, `chain`, `custom`, `forecast`, `innovations`, `linear_gaussian`, `link`, `loadings`, `nnoise`, `noise_scale`, `nstate`, `observe`, `parameters`, `regress`, `replicate`, `simulate`, `statespace`.
+
+## Overview
+
+- [Home](index.md): _Time series models built from small, composable blocks_
+- [Release notes](release-notes.md): Every release of this package is published as a GitHub release.
+
+## Tutorials
+
+- [Getting started](tutorials/getting-started.md): This page takes one model from start to end: build it, choose its parameters, simulate a series, recover the noise, score the series, fit it and forecast it.
+- [Composing models](tutorials/composing-models.md): This page builds models from blocks with the verbs, one section per verb, then uses a model as a latent process in a larger model.
+- [Multivariate models](tutorials/multivariate-models.md): This page builds a vector autoregression, a model for several series that affect each other, then a seasonal vector ARIMA model and a dynamic factor model.
+- [Using other packages](tutorials/using-other-packages.md): This page uses other packages to filter and fit models: GeneralisedFilters for the Kalman filter, Optim for maximum likelihood, DistributionsInference for priors, and Turing and Wren for sampling.
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for ComposableTimeSeries.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for ComposableTimeSeries.jl.
+- [DistributionsInference](extensions/distributions-inference.md): `ComposableTimeSeriesDistributionsInferenceExt` is loaded automatically when DistributionsInference is available alongside ComposableTimeSeries.
+- [GeneralisedFilters](extensions/generalised-filters.md): `ComposableTimeSeriesGeneralisedFiltersExt` is loaded automatically when GeneralisedFilters is available alongside ComposableTimeSeries.
+
+## Benchmarks
+
+- [AD comparison](benchmarks/ad-comparison.md): _This tutorial is omitted from the fast documentation build.
+
+## Development
+
+- [Overview](developer/index.md): This page is for anyone working on `ComposableTimeSeries` itself.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `ComposableTimeSeries`.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `ComposableTimeSeries`.
+
