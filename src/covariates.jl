@@ -144,6 +144,12 @@ function regress(block::AbstractBlock, covariates::Covariates)
     block isa Covariates && throw(
         ArgumentError("the errors of a regression need a block, not covariates")
     )
+    _takes_covariates(block) && throw(
+        ArgumentError(
+            "the block already takes covariates, so put them in one " *
+                "regression: regress(block, Covariates(k1 + k2))"
+        )
+    )
     return Regression(block, covariates)
 end
 

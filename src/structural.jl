@@ -17,7 +17,13 @@ for ``m`` states and ``r`` noise terms, with
 y_t = Z^\top \alpha_t.
 ```
 
-An irregular term is a state with no memory, as [`WhiteNoise`](@ref) gives.
+The output at ``t`` already includes that step's noise.
+A filter that updates the state before the noise enters, as in the
+Durbin–Koopman form that StateSpaceModels.jl uses, starts from
+``T \alpha_0`` with covariance ``T P_0 T^\top + R Q R^\top``.
+There is no observation variance `H`: an irregular term is a state with no
+memory, as [`WhiteNoise`](@ref) gives.
+Other blocks raise an error that names the blocks with a state-space form.
 The Kalman filter in a later step reads these arrays for the exact
 likelihood.
 
@@ -39,7 +45,16 @@ statespace(LocalTrend(), (σ_level = 0.2, σ_slope = 0.1)).T
  0.0  1.0
 ```
 """
-function statespace end
+function statespace(block::AbstractBlock, θ)
+    throw(
+        ArgumentError(
+            "$(nameof(typeof(block))) has no state-space form yet; the " *
+                "blocks with one are WhiteNoise, RandomWalk, AR with " *
+                "noise, DummySeasonal, LocalTrend, Cycle, TrigSeasonal " *
+                "and sums of them"
+        )
+    )
+end
 
 # == blocks with one state per lag ==
 
@@ -144,23 +159,31 @@ function _simulate(b::_StateBlock, θ, ε, input, history, operators)
     input === nothing || throw(
         ArgumentError("a block with a vector state takes no input")
     )
-    u = _noise(b, θ, ε)
-    u === nothing && throw(
+    ε === nothing && throw(
         ArgumentError("a block with a vector state needs draws")
     )
+    m = nnoise(b)
+    _check_states(ε, m, "the draws")
+    history === nothing || _check_states(history, m, "the history")
+    u = _noise(b, θ, ε)
     states = _forward(operators.forward, u, _history(b, u, history))
     return vec(permutedims(_observation(b)) * states)
 end
 
-function _innovations(::_StateBlock, θ, y, input, history, operators)
-    throw(
-        ArgumentError(
-            "a block with more noise terms than outputs has no inverse; " *
-                "its likelihood needs the Kalman filter " *
-                "(ComposableTimeSeries.jl#10)"
-        )
+# The draws and history of a block with a vector state are matrices with
+# one row per state.
+function _check_states(x, m, what)
+    x isa AbstractMatrix && size(x, 1) == m || throw(
+        ArgumentError("$what need a matrix with $m rows, one per state")
     )
+    return nothing
 end
+
+const _MORE_NOISE = "a block with more noise terms than outputs"
+function _innovations(::_StateBlock, θ, y, input, history, operators)
+    return _needs_kalman(_MORE_NOISE)
+end
+_noise_model(::_StateBlock) = _needs_kalman(_MORE_NOISE)
 
 function statespace(b::_StateBlock, θ)
     T = _transition(b, θ)
@@ -187,6 +210,8 @@ It has no inverse, so its likelihood needs the Kalman filter.
 
 Parameters: `σ_level` and `σ_slope` positive, and with damping `φ` in
 ``(0, 1)``.
+As for [`AR`](@ref), `φ` is limited only by its transformation, so a value
+set directly above one gives an explosive path without an error.
 
 # Examples
 
@@ -334,6 +359,9 @@ function statespace(b::DummySeasonal, θ)
 end
 function statespace(b::AR{true}, θ)
     p = b.p
+    p >= 1 || throw(
+        ArgumentError("AR(0) has no state: use WhiteNoise for its noise")
+    )
     φ = _check_length(θ.φ, p, "φ")
     T = [_companion(i, j, φ[j]) for i in 1:p, j in 1:p]
     return _scalar_statespace(T, θ.σ)
