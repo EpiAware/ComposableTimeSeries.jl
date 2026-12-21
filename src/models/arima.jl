@@ -11,7 +11,7 @@ order `p`, then `d` sums.
 where ``\phi(B) = 1 - \sum_l \phi_l B^l`` and
 ``\theta(B) = 1 + \sum_l \theta_l B^l``.
 This is `chain(MA(q), AR(p; noise = false), Difference(d))`, with
-`Normal(0, σ)` as the default noise model for [`loglik`](@ref).
+`Normal(0, σ)` as the default noise model for its distribution.
 
 Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
 
@@ -23,10 +23,11 @@ Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: ARIMA, simulate, loglik
+using ComposableTimeSeries: ARIMA, simulate
+using Distributions: logpdf
 θ = (θ = [0.3], σ = 1.0, φ = [0.5])
 y = simulate(ARIMA(1, 1, 1), θ, [1.0, 0.0, 0.0])
-loglik(ARIMA(1, 1, 1), θ, y) ≈ -1 / 2 - 3 * log(2π) / 2
+logpdf(ARIMA(1, 1, 1)(θ), y) ≈ -1 / 2 - 3 * log(2π) / 2
 
 # output
 

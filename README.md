@@ -22,27 +22,29 @@
 ## Installation
 
 The package is not yet registered, so install it from GitHub.
-The example below also needs AlgebraOfGraphics and CairoMakie for the plot.
+The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
 
 ```julia
 using Pkg
 Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
-Pkg.add(["AlgebraOfGraphics", "CairoMakie"])
+Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
 ```
 
 ## Getting started
 
-Simulate monthly series from a seasonal ARIMA model, plot them and score one:
+A model with parameter values is a distribution over series.
+Draw three monthly series from a seasonal ARIMA model, plot them and score one:
 
 ```julia
 using ComposableTimeSeries
-using ComposableTimeSeries: simulate, loglik
+using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
 
 model = SARIMA((1, 0, 1), (0, 1, 1), 12)
 θ = (θ = [0.3], σ = 1.0, Θ = [-0.4], φ = [0.5], Φ = Float64[])
-paths = [simulate(model, θ, randn(Xoshiro(i), 72)) for i in 1:3]
+d = model(θ; length = 72)
+paths = [rand(Xoshiro(i), d) for i in 1:3]
 
 draw(
     data((
@@ -53,7 +55,7 @@ draw(
 ```
 
 ```julia
-loglik(model, θ, paths[1])
+logpdf(d, paths[1])
 ```
 
 The [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started) page goes through these steps one at a time.

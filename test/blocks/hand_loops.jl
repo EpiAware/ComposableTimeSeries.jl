@@ -1,6 +1,6 @@
 @testsnippet HandLoops begin
     using ComposableTimeSeries: AR, MA, Difference, RandomWalk, simulate,
-        innovations, loglik, parameters, nstate, nnoise
+        innovations, parameters, nstate, nnoise
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -39,7 +39,7 @@ end
     y = simulate(AR(3), θ, ε; input = x, history = h)
     @test y ≈ ar_loop(θ.φ, θ.σ .* ε .+ x, h)
     @test innovations(AR(3), θ, y; input = x, history = h) ≈ θ.σ .* ε
-    ℓ = loglik(AR(3), θ, y, θ -> Normal(0, θ.σ); input = x, history = h)
+    ℓ = logpdf(AR(3)(θ; input = x, history = h, noise = θ -> Normal(0, θ.σ)), y)
     @test ℓ ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
     @test simulate(AR(3; noise = false), (; φ = θ.φ), nothing; input = x) ≈
         ar_loop(θ.φ, x, zeros(3))
@@ -93,7 +93,7 @@ end
     y = randn(rng, 30)
     function objective(block, x, y)
         θ, lj = transform_and_logjac(as(parameters(block)), x)
-        return loglik(block, θ, y, θ -> Normal(0, θ.σ)) + lj
+        return logpdf(block(θ; noise = θ -> Normal(0, θ.σ)), y) + lj
     end
     for block in (AR(2), MA(2), RandomWalk())
         x = randn(rng, dimension(as(parameters(block))))

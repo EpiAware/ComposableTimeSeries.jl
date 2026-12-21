@@ -3,12 +3,11 @@
 
 Builds GeneralisedFilters.jl linear Gaussian models from the
 `statespace` arrays of a block, so that its filters and smoothers apply,
-and scores a series with its Kalman filter through `loglik`.
+and scores a series with its Kalman filter through `logpdf`.
 """
 module ComposableTimeSeriesGeneralisedFiltersExt
 
-using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock,
-    linear_gaussian
+using ComposableTimeSeries: ComposableTimeSeries, linear_gaussian
 using GeneralisedFilters: AbstractFilter, marginal_loglikelihood,
     create_homogeneous_linear_gaussian_model
 
@@ -29,46 +28,14 @@ function ComposableTimeSeries._linear_gaussian(
     )
 end
 
-@doc raw"""
-    loglik(block, θ, y, filter; cov, mean = zeros)
-
-The log likelihood of the series `y` under `block` at parameter values
-`θ`, from GeneralisedFilters.jl's `KalmanFilter()`.
-
-It works for any block with a state-space form, including sums of blocks
-and blocks with more noise terms than outputs, which have no inverse.
-The model is `linear_gaussian(block, θ; cov, mean)`, with the initial
-state ``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})``.
-
-# Arguments
-- `block`: a block with a state-space form.
-- `θ`: the parameter values.
-- `y`: the series, a vector.
-- `filter`: the filter, `KalmanFilter()`.
-
-# Keyword Arguments
-- `cov`, `mean`: the initial state, as for `linear_gaussian`.
-
-# Examples
-
-```jldoctest
-using ComposableTimeSeries: LocalLevelModel, loglik
-using GeneralisedFilters: KalmanFilter
-θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
-cov = [1.0 0.0; 0.0 0.0]
-round(loglik(LocalLevelModel(), θ, [0.1, 0.4], KalmanFilter(); cov);
-    digits = 4)
-
-# output
-
--1.7764
-```
-"""
-function ComposableTimeSeries.loglik(
-        block::AbstractBlock, θ, y::AbstractVector, filter::AbstractFilter;
-        cov, mean = nothing
+# The log density of a bound model with a GeneralisedFilters.jl filter.
+@inline function ComposableTimeSeries._logpdf(
+        filter::AbstractFilter, d::ComposableTimeSeries.BoundModel, y
     )
-    model = linear_gaussian(block, θ; cov, mean)
+    d.cov === nothing && throw(
+        ArgumentError("a filter needs the initial covariance: bind `cov`")
+    )
+    model = linear_gaussian(d.model, d.θ; cov = d.cov, mean = d.mean)
     return marginal_loglikelihood(model, filter, [[yt] for yt in y])
 end
 

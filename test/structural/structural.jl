@@ -1,8 +1,8 @@
 @testsnippet StructuralLoops begin
     using ComposableTimeSeries: LocalTrend, DummySeasonal, TrigSeasonal, Cycle,
         WhiteNoise, RandomWalk, AR, LocalLevelModel, LocalLinearTrendModel,
-        BasicStructuralModel, statespace, simulate, innovations, loglik,
-        parameters, replicate, chain
+        BasicStructuralModel, statespace, simulate, innovations, parameters,
+        replicate, chain
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -56,7 +56,7 @@ end
     @test all(t -> isapprox(sum(y[(t - 3):t]), θ.σ * ε[t]), 4:40)
     @test y ≈ statespace_loop(statespace(DummySeasonal(4), θ), θ.σ .* ε')
     @test innovations(DummySeasonal(4), θ, y) ≈ θ.σ .* ε
-    @test loglik(DummySeasonal(4), θ, y, θ -> Normal(0, θ.σ)) ≈
+    @test logpdf(DummySeasonal(4)(θ; noise = θ -> Normal(0, θ.σ)), y) ≈
         sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
     for (block, θb, n) in (
             (TrigSeasonal(12), (; σ = 0.2), 11),
@@ -191,7 +191,7 @@ end
     for m in (b, LocalLevelModel())
         θm = m === b ? θ : (level = (; σ = 0.3), irregular = (; σ = 0.5))
         err = try
-            loglik(m, θm, randn(5))
+            logpdf(m(θm), randn(5))
         catch e
             e
         end

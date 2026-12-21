@@ -31,7 +31,9 @@ module ComposableTimeSeries
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
 using ComposableRecurrences: Convolution, Pairwise, PerStratum, Recurrence
-using Distributions: Normal, logpdf, quantile
+using Distributions: Distributions, ArrayLikeVariate, Continuous,
+    Distribution, Matrixvariate, Multivariate, Normal, logpdf, quantile
+using Random: AbstractRNG
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
@@ -49,7 +51,7 @@ export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
     BasicStructuralModel
 
 public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
-    innovations, loglik, AR, MA, SeasonalAR, SeasonalMA, Difference,
+    innovations, AR, MA, SeasonalAR, SeasonalMA, Difference,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
     TrigSeasonal, linear_gaussian
@@ -85,5 +87,6 @@ include("models/basic_structural_model.jl")
 include("regress.jl")
 include("custom.jl")
 include("kalman.jl")
+include("distribution.jl")
 
 end # module ComposableTimeSeries

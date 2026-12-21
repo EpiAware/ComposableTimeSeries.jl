@@ -18,13 +18,13 @@ With an ARIMA block this is regression with ARIMA errors, the same model as
 R's `arima(xreg = )`.
 The model's input is the covariate matrix, and the inverse removes the
 covariate effect before the inverse of `block`, so [`innovations`](@ref)
-and [`loglik`](@ref) work when they work for `block`.
+and `logpdf` work when they work for `block`.
 The parameters are those of `block` and `β`, and the history is a tuple of
 the history of `block` and that of the covariates.
 
 Three differences from R's `arima(xreg = )`:
 
-  - [`loglik`](@ref) is conditional on the history, zeros by default, not
+  - `logpdf` is conditional on the history, zeros by default, not
     R's exact likelihood from the Kalman filter, so values and estimates
     differ slightly in short series.
   - R adds an intercept when `d = 0`; here a constant is a covariate of

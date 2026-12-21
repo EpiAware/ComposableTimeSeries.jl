@@ -14,13 +14,13 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    add, replicate, link, observe, parameters, simulate, innovations, loglik
+    add, replicate, link, observe, parameters, simulate, innovations
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
-using Distributions: Normal, Poisson
+using Distributions: Normal, Poisson, logpdf
 using StableRNGs: StableRNG
 using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
@@ -39,7 +39,7 @@ end
 # unconstrained values `x`, plus the log Jacobian.
 function _loglik(x, block, y)
     θ, lj = transform_and_logjac(as(parameters(block)), x)
-    return loglik(block, θ, y, θ -> Normal(0, θ.σ)) + lj
+    return logpdf(block(θ; noise = θ -> Normal(0, θ.σ)), y) + lj
 end
 
 # A summary of the path simulated from fixed draws `ε`.
@@ -63,7 +63,7 @@ end
 # The log likelihood with a given input and history.
 function _loglik_given(x, block, y, u, h)
     θ, lj = transform_and_logjac(as(parameters(block)), x)
-    ℓ = loglik(block, θ, y, θ -> Normal(0, θ.σ); input = u, history = h)
+    ℓ = logpdf(block(θ; input = u, history = h, noise = θ -> Normal(0, θ.σ)), y)
     return ℓ + lj
 end
 
@@ -77,13 +77,13 @@ end
 # unconstrained values, plus the log Jacobian.
 function _model_loglik(x, model, y)
     θ, lj = transform_and_logjac(as(parameters(model)), x)
-    return loglik(model, θ, y) + lj
+    return logpdf(model(θ), y) + lj
 end
 
 # The log likelihood of observations `y` given the latent draws `ε`.
 function _observed_loglik(x, model, y, ε)
     θ = transform(as(parameters(model)), x)
-    return loglik(model, θ, y; latent = ε)
+    return logpdf(model(θ; latent = ε), y)
 end
 
 # A summary of a sum's path from fixed draws for each block.
@@ -116,7 +116,7 @@ const _custom_ar = custom(
 # The log likelihood of a regression given covariates `X`.
 function _regression_loglik(x, model, y, X)
     θ, lj = transform_and_logjac(as(parameters(model)), x)
-    return loglik(model, θ, y; input = X) + lj
+    return logpdf(model(θ; input = X), y) + lj
 end
 
 # A summary of the covariate effect.
@@ -142,7 +142,7 @@ end
 # plus the log Jacobian, with a fixed initial state covariance.
 function _kalman(x, model, y, cov)
     θ, lj = transform_and_logjac(as(parameters(model)), x)
-    return loglik(model, θ, y, KalmanFilter(); cov) + lj
+    return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
 end
 
 function _scenario(f, x, contexts, name, with_reference)

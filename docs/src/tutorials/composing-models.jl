@@ -5,9 +5,9 @@
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, ETS, linear_gaussian, simulate, innovations, loglik, parameters
+    statespace, ETS, linear_gaussian, simulate, innovations, parameters
 using ComposableRecurrences: ComposableRecurrences, Recurrence
-using Distributions: Normal, Poisson
+using Distributions: Normal, Poisson, logpdf
 using GeneralisedFilters: GeneralisedFilters, KalmanFilter
 using LinearAlgebra: Diagonal
 using Random: Xoshiro
@@ -25,7 +25,7 @@ model = chain(MA(1), AR(1; noise = false), Difference(1))
 keys(parameters(model))
 
 # `ARIMA` builds the same chain and adds a normal noise model as the default
-# for `loglik`.
+# for its distribution.
 
 θ = (θ = [0.3], σ = 1.0, φ = [0.6])
 ε = randn(Xoshiro(1), 100)
@@ -36,10 +36,12 @@ y == simulate(model, θ, ε)
 
 innovations(ARIMA(1, 1, 1), θ, y) ≈ θ.σ .* ε
 
-# The log likelihood uses the default noise model of `ARIMA`.
-# For the hand-built chain, pass the noise model.
+# A model with parameter values, `model(θ)`, is a distribution over series,
+# and `logpdf` gives the log likelihood.
+# `ARIMA` uses its default noise model; for the hand-built chain, pass one.
 
-loglik(ARIMA(1, 1, 1), θ, y) ≈ loglik(model, θ, y, θ -> Normal(0, θ.σ))
+noise = θ -> Normal(0, θ.σ)
+logpdf(ARIMA(1, 1, 1)(θ), y) ≈ logpdf(model(θ; noise), y)
 
 # Seasonal blocks act at a lag of one period.
 # Chaining them with the other blocks multiplies the lag polynomials, which
@@ -48,7 +50,7 @@ loglik(ARIMA(1, 1, 1), θ, y) ≈ loglik(model, θ, y, θ -> Normal(0, θ.σ))
 seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
 θ_seasonal = (θ = [0.3], σ = 1.0, Θ = Float64[], φ = [0.5], Φ = [0.4])
 monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(9), 48))
-loglik(seasonal, θ_seasonal, monthly)
+logpdf(seasonal(θ_seasonal), monthly)
 
 # An exponential smoothing model, `ETS`, is a block with a single noise
 # term, so it can lead a chain.
@@ -58,7 +60,7 @@ loglik(seasonal, θ_seasonal, monthly)
 holt = chain(ETS(:A, :A, :N), Difference(1))
 θ_holt = (α = 0.4, β = 0.1, σ = 1.0)
 level = simulate(holt, θ_holt, randn(Xoshiro(3), 60))
-loglik(holt, θ_holt, level)
+logpdf(holt(θ_holt), level)
 
 # The likelihood is conditional on the starting state, which is zero unless
 # `history` is given.
@@ -69,7 +71,7 @@ ses = ETS(:A, :N, :N)
 θ_ses = (α = 0.4, σ = 1.0)
 start = fill(100.0, 1, 1)
 sales = simulate(ses, θ_ses, randn(Xoshiro(4), 40); history = start)
-loglik(ses, θ_ses, sales), loglik(ses, θ_ses, sales; history = start)
+logpdf(ses(θ_ses), sales), logpdf(ses(θ_ses; history = start), sales)
 
 # ## `add`
 #
@@ -104,7 +106,7 @@ size(statespace(bsm, θ_bsm).T)
 
 initial = Matrix(Diagonal(vcat(fill(10.0, 5), 0.0)))
 y_bsm = simulate(bsm, θ_bsm, draws_bsm)
-loglik(bsm, θ_bsm, y_bsm, KalmanFilter(); cov = initial)
+logpdf(bsm(θ_bsm; cov = initial, filter = KalmanFilter()), y_bsm)
 
 # `linear_gaussian` gives the GeneralisedFilters.jl model itself, for its
 # filters and smoothers.
@@ -134,7 +136,7 @@ arimax = ARIMAX(1, 0, 0, 2; lags = 1)
 θ_x = (θ = Float64[], σ = 1.0, φ = [0.5], β = [1.0 0.5; -0.5 0.0])
 covariates = randn(Xoshiro(10), 2, 30)
 y_x = simulate(arimax, θ_x, randn(Xoshiro(11), 30); input = covariates)
-loglik(arimax, θ_x, y_x; input = covariates)
+logpdf(arimax(θ_x; input = covariates), y_x)
 
 # ## `link`
 #
@@ -154,9 +156,10 @@ counts = observe(positive, (μ, θ) -> Poisson(10μ))
 ε, u = randn(Xoshiro(3), 30), rand(Xoshiro(4), 30)
 cases = simulate(counts, (; σ = 0.1), ε, u)
 
-# `loglik` scores observed counts given the draws of the latent path.
+# The distribution of the counts given the draws of the latent path scores
+# them.
 
-loglik(counts, (; σ = 0.1), cases; latent = ε)
+logpdf(counts((; σ = 0.1); latent = ε), cases)
 
 # ## `custom`
 #
