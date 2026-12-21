@@ -1,0 +1,48 @@
+@doc raw"""
+    SeasonalAR(P, s; noise = true)
+
+A seasonal autoregression of order `P` and period `s`:
+
+```math
+y_t = \sum_{k=1}^{P} \Phi_k y_{t-ks} + u_t,
+```
+
+where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
+
+Parameters: `Φ`, a vector of length `P` on the real line, and, with noise,
+`σ` positive.
+The history is the last `P s` outputs.
+The order `P` is at least 0 and the period `s` at least 1.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: SeasonalAR, simulate
+simulate(SeasonalAR(1, 2), (Φ = [0.5], σ = 1.0), [1.0, 1.0, 0.0, 0.0])
+
+# output
+
+4-element Vector{Float64}:
+ 1.0
+ 1.0
+ 0.5
+ 0.5
+```
+"""
+struct SeasonalAR{N} <: AbstractBlock
+    P::Int
+    s::Int
+end
+function SeasonalAR(P::Integer, s::Integer; noise::Bool = true)
+    return SeasonalAR{noise}(_order(P), _period(s))
+end
+
+parameters(b::SeasonalAR{false}) = (; Φ = as(Vector, asℝ, b.P))
+parameters(b::SeasonalAR{true}) = (; Φ = as(Vector, asℝ, b.P), σ = asℝ₊)
+nstate(b::SeasonalAR) = b.P * b.s
+nnoise(::SeasonalAR{true}) = 1
+noise_scale(::SeasonalAR{true}, θ) = θ.σ
+
+function build(b::SeasonalAR, θ)
+    return _autoregression(_spread(_check_length(θ.Φ, b.P, "Φ"), b.s))
+end
