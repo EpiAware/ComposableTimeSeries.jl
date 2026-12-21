@@ -45,13 +45,35 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     LocalTrend, Cycle, TrigSeasonal, LocalLevelModel, LocalLinearTrendModel,
     BasicStructuralModel, ETS
 
+# Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
-include("blocks.jl")
+include("lags.jl")
 include("verbs.jl")
-include("models.jl")
+include("statespace.jl")
+include("state_blocks.jl")
+
+# One file per model or block.
+include("models/ar.jl")
+include("models/ma.jl")
+include("models/seasonal_ar.jl")
+include("models/seasonal_ma.jl")
+include("models/difference.jl")
+include("models/random_walk.jl")
+include("models/white_noise.jl")
+include("models/dummy_seasonal.jl")
+include("models/local_trend.jl")
+include("models/cycle.jl")
+include("models/trig_seasonal.jl")
+include("models/ets.jl")
+include("models/covariates.jl")
+include("models/arima.jl")
+include("models/sarima.jl")
+include("models/arimax.jl")
+include("models/local_level_model.jl")
+include("models/local_linear_trend_model.jl")
+include("models/basic_structural_model.jl")
+
+include("regress.jl")
 include("custom.jl")
-include("covariates.jl")
-include("structural.jl")
-include("ets.jl")
 
 end # module ComposableTimeSeries

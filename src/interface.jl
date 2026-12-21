@@ -385,3 +385,7 @@ _logjac(op, y) = false
 
 _run(op::Recurrence, x, history) = op(; add = x, history)
 _run(op::Convolution, x, history) = op(x; history)
+
+nnoise(::AbstractBlock) = 0
+
+_normal_noise(θ) = Normal(0, θ.σ)
