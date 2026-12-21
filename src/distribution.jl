@@ -74,7 +74,7 @@ covariance `cov` of the initial state, and optionally its `mean`.
 - `input`, `history`, `operators`: as for [`simulate`](@ref).
 - `noise`: a function from `θ` to the distribution of the noise at each
   step, a Distributions.jl distribution or any object with
-  `Distributions.logpdf` and `rand` methods.
+  `DensityInterface.logdensityof` and `rand(rng, dist, dims...)` methods.
   Named models such as [`ARIMA`](@ref) give a default.
 - `filter`, `cov`, `mean`: a filter and the initial state, for a model
   without an inverse.
@@ -192,7 +192,7 @@ function _logpdf(
     n = noise === nothing ? _noise_model(model) : noise
     e, lj = _innovations(model, θ, y, input, history, operators)
     dist = n(θ)
-    return sum(x -> logpdf(dist, x), _noise_terms(model, e)) + lj
+    return sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
 end
 
 function _logpdf(
@@ -201,9 +201,9 @@ function _logpdf(
     )
     isempty(y) && throw(ArgumentError("there are no observations to score"))
     μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
-    ℓ = zero(logpdf(o.obs(first(μ), θ), first(y)))
+    ℓ = zero(logdensityof(o.obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
-        ℓ += logpdf(o.obs(μ[t], θ), y[t])
+        ℓ += logdensityof(o.obs(μ[t], θ), y[t])
     end
     return ℓ
 end

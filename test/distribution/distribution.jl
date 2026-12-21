@@ -57,3 +57,50 @@
     @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), y)
     @test_throws ArgumentError logpdf(counts(θc), yc)
 end
+
+@testitem "Noise and observations need only DensityInterface" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, observe, link, RandomWalk
+    using DensityInterface: DensityInterface, IsDensity, logdensityof
+    using Distributions: Distributions, Normal, Poisson, logpdf, quantile
+    using Random: Random, AbstractRNG
+    using StableRNGs: StableRNG
+
+    # A normal noise model with no Distributions.jl methods.
+    struct PlainNormal{T}
+        σ::T
+    end
+    DensityInterface.DensityKind(::PlainNormal) = IsDensity()
+    function DensityInterface.logdensityof(d::PlainNormal, x)
+        return -(x / d.σ)^2 / 2 - log(d.σ) - log(2π) / 2
+    end
+    function Random.rand(rng::AbstractRNG, d::PlainNormal, dims::Int...)
+        return d.σ .* randn(rng, dims...)
+    end
+
+    θ = (φ = [0.5], σ = 2.0)
+    plain = AR(1)(θ; length = 30, noise = θ -> PlainNormal(θ.σ))
+    normal = AR(1)(θ; length = 30, noise = θ -> Normal(0, θ.σ))
+    y = rand(StableRNG(1), plain)
+    @test length(y) == 30
+    @test logpdf(plain, y) ≈ logpdf(normal, y)
+
+    # An observation model with a density and a quantile only.
+    struct PlainPoisson{T}
+        λ::T
+    end
+    DensityInterface.DensityKind(::PlainPoisson) = IsDensity()
+    function DensityInterface.logdensityof(d::PlainPoisson, k)
+        return logpdf(Poisson(d.λ), k)
+    end
+    Distributions.quantile(d::PlainPoisson, u) = quantile(Poisson(d.λ), u)
+    ε = randn(StableRNG(2), 20)
+    obs = (μ, θ) -> PlainPoisson(μ)
+    plain_counts = observe(link(RandomWalk(), exp), obs)
+    counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
+    dp = plain_counts((; σ = 0.1); latent = ε, length = 20)
+    dc = counts((; σ = 0.1); latent = ε, length = 20)
+    k = rand(StableRNG(3), dp)
+    @test k == rand(StableRNG(3), dc)
+    @test logpdf(dp, k) ≈ logpdf(dc, k)
+end
