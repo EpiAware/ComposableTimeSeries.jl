@@ -22,6 +22,7 @@ It also gives the same models as latent processes, such as a growth rate or a se
 - ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are constructors over these blocks, and each can be simulated and scored.
 - A model with parameter values is a distribution over series, so any optimiser or sampler that takes a log density can fit it.
 - Every block runs on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
+- The same operators run many series at once on GPU arrays and across CPU threads.
 - Noise and observation models are any object with a `DensityInterface.logdensityof` method, so models are not tied to one distribution.
 
 ## Installation
@@ -85,6 +86,7 @@ The [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/ge
 - [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started): a first model, step by step.
 - [Composing models](https://composabletimeseries.epiaware.org/dev/tutorials/composing-models): building models from blocks with the verbs, and using one as a latent process.
 - [Multivariate models](https://composabletimeseries.epiaware.org/dev/tutorials/multivariate-models): several series that affect each other.
+- [GPUs and threads](https://composabletimeseries.epiaware.org/dev/tutorials/gpus-and-threads): many series at once on GPU arrays and across CPU threads.
 - [Using other packages](https://composabletimeseries.epiaware.org/dev/tutorials/using-other-packages): filtering and fitting with other packages.
 - [API reference](https://composabletimeseries.epiaware.org/dev/lib/public): every model, block and verb.
 - [Developer documentation](https://composabletimeseries.epiaware.org/dev/developer/): how to contribute.

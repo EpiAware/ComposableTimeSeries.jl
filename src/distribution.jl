@@ -201,9 +201,16 @@ function _logpdf(
     )
     isempty(y) && throw(ArgumentError("there are no observations to score"))
     μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
-    ℓ = zero(logdensityof(o.obs(first(μ), θ), first(y)))
+    return _observation_sum(o.obs, θ, μ, y)
+end
+
+# The log density of the observations, summed over the steps in a loop,
+# which Enzyme differentiates without runtime activity. The GPUArraysCore
+# extension sums device arrays in one reduction instead.
+function _observation_sum(obs, θ, μ, y)
+    ℓ = zero(logdensityof(obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
-        ℓ += logdensityof(o.obs(μ[t], θ), y[t])
+        ℓ += logdensityof(obs(μ[t], θ), y[t])
     end
     return ℓ
 end
