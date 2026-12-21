@@ -238,6 +238,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "ARIMAX(1,1,1,2; lags = 1) log likelihood", with_reference
         )
     )
+    for (name, model, data) in (
+            (
+                "link(ARIMAX(1,0,1,2), exp)", link(ARIMAX(1, 0, 1, 2), exp),
+                exp.(y),
+            ),
+            (
+                "replicate(ARIMAX(1,0,1,2), 2)",
+                replicate(ARIMAX(1, 0, 1, 2), 2), randn(rng, 2, T),
+            ),
+        )
+        push!(
+            out, _scenario(
+                (x, y, X) -> _regression_loglik(x, model, y, X),
+                0.3 .* randn(rng, dimension(as(parameters(model)))),
+                (Constant(data), Constant(covariates)),
+                "$name log likelihood", with_reference
+            )
+        )
+    end
     lagged = Covariates(2; lags = 2)
     push!(
         out, _scenario(

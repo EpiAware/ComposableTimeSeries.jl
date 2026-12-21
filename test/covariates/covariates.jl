@@ -1,6 +1,7 @@
 @testsnippet CovariateLoops begin
-    using ComposableTimeSeries: AR, ARIMA, ARIMAX, Covariates, regress,
-        simulate, innovations, loglik, parameters, build
+    using ComposableTimeSeries: AR, ARIMA, ARIMAX, Covariates, RandomWalk,
+        regress, add, link, replicate, simulate, innovations, loglik,
+        parameters, build
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -48,6 +49,32 @@ end
     @test simulate(r, θr, [1.0, 0.0]; input = [1.0 1.0]) ≈ [3.0, 2.5]
 end
 
+@testitem "regress composes with the other verbs" setup = [CovariateLoops] begin
+    rng = StableRNG(35)
+    x, ε = randn(rng, 2, 30), randn(rng, 30)
+    θ = (θ = [0.3], σ = 0.8, φ = [0.5], β = [1.0 0.5; -0.7 0.2])
+    m = ARIMAX(1, 0, 1, 2; lags = 1)
+    y = simulate(m, θ, ε; input = x)
+    positive = link(m, exp)
+    @test simulate(positive, θ, ε; input = x) ≈ exp.(y)
+    @test loglik(positive, θ, exp.(y); input = x) ≈
+        loglik(m, θ, y; input = x) - sum(y)
+    E = randn(rng, 2, 30)
+    r = replicate(m, 2)
+    Y = simulate(r, θ, E; input = x)
+    for i in 1:2
+        @test Y[i, :] ≈ simulate(m, θ, E[i, :]; input = x)
+    end
+    @test innovations(r, θ, Y; input = x) ≈ θ.σ .* E
+    s = regress(add(level = RandomWalk(), cycle = AR(1)), Covariates(2))
+    θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0), β = θ.β[:, 1:1])
+    εs = (level = ε, cycle = randn(rng, 30))
+    @test simulate(s, θs, εs; input = x) ≈
+        simulate(add(level = RandomWalk(), cycle = AR(1)), θs, εs) .+
+        effect_loop(θs.β, x, zeros(2, 0))
+    @test_throws ArgumentError add(reg = m, level = RandomWalk())
+end
+
 @testitem "Covariates fail visibly" setup = [CovariateLoops] begin
     θ = (θ = Float64[], σ = 1.0, φ = [0.5], β = ones(2, 1))
     m = ARIMAX(1, 0, 0, 2)
@@ -58,6 +85,14 @@ end
     @test_throws ArgumentError simulate(
         Covariates(2; lags = 1), (; β = ones(2, 2)), nothing;
         input = ones(2, 3), history = zeros(1, 1)
+    )
+    @test_throws ArgumentError simulate(m, θ, [1.0, 2.0]; input = ones(3, 2))
+    @test_throws ArgumentError simulate(m, θ, [1.0, 2.0]; input = ones(2, 3))
+    @test_throws ArgumentError simulate(
+        m, θ, [1.0]; input = ones(2, 1), history = zeros(1)
+    )
+    @test_throws ArgumentError simulate(
+        Covariates(1), (; β = ones(1, 1)), [1.0]; input = ones(1, 1)
     )
     @test_throws ArgumentError Covariates(0)
     @test_throws ArgumentError regress(Covariates(1), Covariates(1))

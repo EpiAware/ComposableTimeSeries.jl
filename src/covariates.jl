@@ -10,8 +10,8 @@ y_t = \sum_{j=1}^{k} \sum_{l=0}^{L} \beta_{j,l} x_{j,t-l},
 
 where ``L`` is `lags`.
 The input is a `k × T` matrix of covariates, and the output one series.
-It has no noise and no inverse, so it enters a model through
-[`regress`](@ref).
+It has no noise and no inverse, so on its own it has no likelihood; it
+enters a model through [`regress`](@ref).
 
 Parameters: `β`, a `k × (lags + 1)` matrix on the real line, lag 0 first.
 The history is the last `lags` values of each covariate, a `k × lags`
@@ -49,14 +49,29 @@ function build(c::Covariates, θ)
     size(θ.β) == (c.k, c.lags + 1) || throw(
         ArgumentError("`β` must be $(c.k) × $(c.lags + 1)")
     )
-    return (forward = _Effect(Convolution(PerStratum(θ.β))), inverse = nothing)
+    return (forward = Convolution(PerStratum(θ.β)), inverse = nothing)
 end
 
-# One lag convolution per covariate, then their sum over covariates.
-struct _Effect{C}
-    op::C
+# One lag convolution per covariate over `T` steps, then the sum over
+# covariates.
+function _covariate_effect(c::Covariates, x, history, op, T)
+    x === nothing && throw(
+        ArgumentError("covariates need the covariate matrix as the input")
+    )
+    x isa AbstractMatrix && size(x) == (c.k, T) || throw(
+        ArgumentError(
+            "the covariate input must be $(c.k) × $T, one row per covariate " *
+                "and one column per step, got $(size(x))"
+        )
+    )
+    return vec(sum(_run(op, x, _history(c, x, history)); dims = 1))
 end
-_run(e::_Effect, x, history) = vec(sum(_run(e.op, x, history); dims = 1))
+
+function _simulate(c::Covariates, θ, ε, input, history, operators)
+    _noise(c, θ, ε)
+    T = input === nothing ? 0 : size(input, 2)
+    return _covariate_effect(c, input, history, operators.forward, T)
+end
 
 function _history(c::Covariates, x, ::Nothing)
     return fill!(similar(x, c.k, c.lags), 0)
@@ -95,6 +110,17 @@ and [`loglik`](@ref) work when they work for `block`.
 The parameters are those of `block` and `β`, and the history is a tuple of
 the history of `block` and that of the covariates.
 
+Three differences from R's `arima(xreg = )`:
+
+  - [`loglik`](@ref) is conditional on the history, zeros by default, not
+    R's exact likelihood from the Kalman filter, so values and estimates
+    differ slightly in short series.
+  - R adds an intercept when `d = 0`; here a constant is a covariate of
+    ones.
+  - The history of `block` is that of the errors ``\eta``, not of ``y``:
+    to condition on observed values before the first step, subtract the
+    covariate effect from them first.
+
 # Arguments
 - `block`: the block for the errors.
 - `covariates`: a [`Covariates`](@ref) block.
@@ -131,29 +157,47 @@ nstate(r::Regression) = (nstate(r.block), nstate(r.covariates))
 nnoise(r::Regression) = nnoise(r.block)
 noise_scale(r::Regression, θ) = noise_scale(r.block, θ)
 _noise_model(r::Regression) = _noise_model(r.block)
+_default_noise(r::Regression) = _default_noise(r.block)
+# The block's own operators ride along whole, so the errors can be any
+# block, a sum included.
 function build(r::Regression, θ)
-    return (block = build(r.block, θ), covariates = build(r.covariates, θ))
+    ops = (errors = build(r.block, θ), effect = build(r.covariates, θ).forward)
+    return (forward = ops, inverse = ops)
 end
+
+_errors(ops) = ops.forward.errors
 
 _split(::Nothing) = (nothing, nothing)
 _split(history::Tuple{Any, Any}) = history
-
-function _effect(r::Regression, x, history, operators)
-    x === nothing && throw(
-        ArgumentError("a regression needs the covariates as its input")
+_split(history) = throw(
+    ArgumentError(
+        "the history of a regression is a tuple of the block's history " *
+            "and the covariates' history"
     )
-    h = _history(r.covariates, x, history)
-    return _run(operators.covariates.forward, x, h)
-end
+)
+
+# Shared covariates for each row of a matrix of series.
+_add_effect(η::AbstractVector, e) = η .+ e
+_add_effect(η::AbstractMatrix, e) = η .+ permutedims(e)
 
 function _simulate(r::Regression, θ, ε, input, history, operators)
     hb, hc = _split(history)
-    η = _simulate(r.block, θ, ε, nothing, hb, operators.block)
-    return η .+ _effect(r, input, hc, operators)
+    η = _simulate(r.block, θ, ε, nothing, hb, _errors(operators))
+    T = size(η, ndims(η))
+    e = _covariate_effect(r.covariates, input, hc, operators.forward.effect, T)
+    return _add_effect(η, e)
 end
 
 function _innovations(r::Regression, θ, y, input, history, operators)
     hb, hc = _split(history)
-    η = y .- _effect(r, input, hc, operators)
-    return _innovations(r.block, θ, η, nothing, hb, operators.block)
+    T = size(y, ndims(y))
+    e = _covariate_effect(r.covariates, input, hc, operators.forward.effect, T)
+    η = _add_effect(y, -e)
+    return _innovations(r.block, θ, η, nothing, hb, _errors(operators))
+end
+
+# A regression's covariate history is shared by replicated series, so only
+# the history of its errors has one row per series.
+function _check_history(r::Replicate{<:Regression}, history::Tuple)
+    return (_check_rows(r, first(history)), last(history))
 end
