@@ -131,12 +131,52 @@ end
     @test_throws ArgumentError forecast(
         counts(θc), k[1:12], ε[13:20], u[13:20]
     )
-    bsm = BasicStructuralModel(4)
-    θs = (
-        trend = (σ_level = 0.3, σ_slope = 0.1), season = (; σ = 0.2),
-        irregular = (; σ = 0.5),
+    # Draws for the filtered state belong to a model with a filter.
+    @test_throws ArgumentError forecast(
+        AR(1)((φ = [0.5], σ = 1.0)), [1.0, 2.0], zeros(2); ε0 = [0.0]
     )
-    cov = [i == j ? 1.0 : 0.0 for i in 1:6, j in 1:6]
-    filtered = bsm(θs; filter = KalmanFilter(), cov)
-    @test_throws ArgumentError forecast(filtered, ε, zeros(2))
+end
+
+@testitem "A filtered forecast has the Kalman forecast moments" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: forecast, simulate, statespace,
+        linear_gaussian
+    using GeneralisedFilters: GeneralisedFilters, KalmanFilter
+    using LinearAlgebra: I, dot
+    using Statistics: mean, var
+    using StableRNGs: StableRNG
+
+    rng = StableRNG(3)
+    m = LocalLinearTrendModel()
+    θ = (trend = (σ_level = 0.5, σ_slope = 0.1), irregular = (; σ = 0.8))
+    ss = statespace(m, θ)
+    k, n, h = size(ss.T, 1), size(ss.Q, 1), 5
+    ε = (trend = randn(rng, 2, 30), irregular = randn(rng, 30))
+    y = simulate(m, θ, ε)
+    cov = Matrix(10.0I, k, k)
+    d = m(θ; filter = KalmanFilter(), cov)
+
+    # The Kalman forecast moments from the filtered state; the irregular
+    # term is observed exactly, so that state's covariance is singular.
+    ssm = linear_gaussian(m, θ; cov)
+    state, _ = GeneralisedFilters.filter(ssm, KalmanFilter(), [[v] for v in y])
+    function moments(x, P)
+        μs, vs = Float64[], Float64[]
+        for _ in 1:h
+            x = ss.T * x
+            P = ss.T * P * permutedims(ss.T) + ss.R * ss.Q * permutedims(ss.R)
+            push!(μs, dot(ss.Z, x))
+            push!(vs, dot(ss.Z, P * ss.Z))
+        end
+        return μs, vs
+    end
+    μs, vs = moments(state.μ, state.Σ)
+
+    @test forecast(d, y, zeros(n, h)) ≈ μs
+    N = 20_000
+    path() = forecast(d, y, randn(rng, n, h); ε0 = randn(rng, k))
+    draws = reduce(hcat, [path() for _ in 1:N])
+    @test all(abs.(vec(mean(draws; dims = 2)) .- μs) .< 4 .* sqrt.(vs ./ N))
+    @test all(abs.(vec(var(draws; dims = 2)) ./ vs .- 1) .< 0.05)
+    @test_throws ArgumentError forecast(d, y, zeros(n, h); input = ones(1, h))
 end

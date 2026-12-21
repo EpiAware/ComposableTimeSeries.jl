@@ -1,5 +1,5 @@
 @doc raw"""
-    forecast(d, y, ε; input = nothing)
+    forecast(d, y, ε; input = nothing, ε0 = nothing)
 
 The steps after the series `y` under the bound model `d`, driven by the
 standard draws `ε`.
@@ -10,6 +10,13 @@ it, and the forecast continues from that state.
 Draws of zero give the forecast without further noise; draws from the
 noise model divided by [`noise_scale`](@ref) give a sample path.
 
+A model bound to a filter, `model(θ; filter = KalmanFilter(), cov)` with
+GeneralisedFilters.jl loaded, starts from its filtered state at the end of
+`y`, ``\mu + L \epsilon_0`` with ``L`` the lower Cholesky factor of its
+covariance, and steps its [`statespace`](@ref) form.
+Its draws `ε` are a matrix with one row per noise term of that form, and
+standard normal `ε` and `ε0` give draws from the forecast distribution.
+
 # Arguments
 - `d`: a model bound to its parameter values, `model(θ; ...)`.
 - `y`: the observed series, as for `logpdf(d, y)`.
@@ -18,6 +25,8 @@ noise model divided by [`noise_scale`](@ref) give a sample path.
 # Keyword Arguments
 - `input`: the input for the steps ahead, such as covariates, or
   `nothing`.
+- `ε0`: for a model bound to a filter, standard draws for the filtered
+  state, one per state; zeros, the filtered mean, when `nothing`.
 
 # Examples
 
@@ -33,15 +42,19 @@ forecast(d, [1.0, 2.0], zeros(2))
  0.5
 ```
 """
-function forecast(d::BoundModel, y, ε; input = nothing)
+function forecast(d::BoundModel, y, ε; input = nothing, ε0 = nothing)
     return _forecast(
-        d.filter, d.model, d.θ, y, ε, d.input, d.history, d.operators, input
+        d.filter, d.model, d.θ, y, ε, d.input, d.history, d.operators, input,
+        ε0, d.cov, d.mean
     )
 end
 
 function _forecast(
         ::Nothing, model::AbstractBlock, θ, y, ε, input, history, operators,
-        future
+        future, ε0, cov, mean
+    )
+    ε0 === nothing || throw(
+        ArgumentError("`ε0` draws a filtered state; bind a filter to use it")
     )
     e, _ = _innovations(model, θ, y, input, history, operators)
     z = _standard(model, θ, e)
@@ -126,9 +139,91 @@ end
 function _forecast(filter, model, args...)
     throw(
         ArgumentError(
-            "forecasting a model bound to a filter is not supported yet"
+            "a filter needs GeneralisedFilters.jl: run " *
+                "`using GeneralisedFilters` first"
         )
     )
+end
+
+# The steps of a state-space form from the state `μ + chol(Σ) ε0`, driven
+# by the standard draws `ε`, one row per noise term: the state steps by
+# `x_t = T x_{t-1} + R chol(Q) ε_t` and the output is `Z' x_t`.
+function _statespace_forecast(ss, μ, Σ, ε, ε0)
+    m = size(ss.T, 1)
+    n = size(ss.Q, 1)
+    ε isa AbstractMatrix && size(ε, 1) == n || throw(
+        ArgumentError(
+            "the draws need a matrix with $(_rows_text(n)), one per noise " *
+                "term of the state-space form"
+        )
+    )
+    x0 = _start(μ, Σ, ε0)
+    drive = _mix(ss.R * _psd_cholesky(ss.Q), ε)
+    r = Recurrence(Pairwise(reshape(ss.T, m, m, 1)))
+    x = r(; add = drive, history = x0)
+    return _output(ss.Z, x)
+end
+# The starting state as a one-column matrix: the filtered mean, or the
+# filtered mean plus the Cholesky factor of its covariance times `ε0`.
+_start(μ, Σ, ::Nothing) = _mix(_psd_cholesky(Σ), zeros(length(μ), 1), μ)
+function _start(μ, Σ, ε0)
+    m = length(μ)
+    length(ε0) == m ||
+        throw(ArgumentError("`ε0` needs $m values, one per state"))
+    return _mix(_psd_cholesky(Σ), [ε0[i] for i in 1:m, _ in 1:1], μ)
+end
+
+_output(Z::AbstractVector, x) = vec(_mix(permutedims(Z), x))
+_output(Z::AbstractMatrix, x) = _mix(permutedims(Z), x)
+
+# `b .+ L ε` for loadings `L`, filled by loops: the draws are an argument
+# rather than captured by a closure beside the loadings, as Enzyme needs
+# runtime activity for a closure that holds constant and active arrays.
+function _mix(L, ε, b = nothing)
+    m = size(L, 1)
+    x11 = _mix_entry(L, ε, b, 1, 1)
+    x = Matrix{typeof(x11)}(undef, m, size(ε, 2))
+    for t in axes(ε, 2), i in 1:m
+        x[i, t] = _mix_entry(L, ε, b, i, t)
+    end
+    return x
+end
+function _mix_entry(L, ε, b, i, t)
+    s = _offset(b, i) + L[i, 1] * ε[1, t]
+    for j in 2:size(L, 2)
+        s += L[i, j] * ε[j, t]
+    end
+    return s
+end
+_offset(::Nothing, i) = false
+_offset(b, i) = b[i]
+
+# The lower Cholesky factor of a positive semi-definite matrix, one column
+# at a time without mutation so that every AD backend can differentiate
+# it. A pivot at round-off level, as in the state of an exactly observed
+# output, gives a zero column.
+function _psd_cholesky(Q)
+    m = size(Q, 1)
+    tol = sqrt(eps(float(real(eltype(Q))))) * maximum(i -> abs(Q[i, i]), 1:m)
+    cols = foldl(1:m; init = Vector{eltype(Q)}[]) do cols, j
+        return vcat(cols, [_cholesky_column(Q, cols, j, tol)])
+    end
+    return [cols[j][i] for i in 1:m, j in 1:m]
+end
+function _dot_columns(cols, i, j, z)
+    return sum(k -> cols[k][i] * cols[k][j], 1:(j - 1); init = z)
+end
+function _cholesky_column(Q, cols, j, tol)
+    m = size(Q, 1)
+    z = zero(eltype(Q))
+    d = Q[j, j] - sum(k -> cols[k][j]^2, 1:(j - 1); init = z)
+    d <= tol && return fill(z, m)
+    l = sqrt(d)
+    return [
+        i < j ? z : i == j ? l :
+            (Q[i, j] - _dot_columns(cols, i, j, z)) / l
+            for i in 1:m
+    ]
 end
 
 # The standard draws behind the noise `e`; a block without noise has none.
