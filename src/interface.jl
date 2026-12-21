@@ -192,16 +192,15 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0, 0.0])
  0.25
 ```
 """
-@inline function simulate(
+function simulate(
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
         operators = build(block, θ)
     )
     return _simulate(block, θ, ε, input, history, operators)
 end
 
-# The keyword functions are inlined and forward to positional ones, so no
-# keyword named tuple holding constant data next to active values is ever
-# built in memory: Enzyme cannot analyse one without runtime activity.
+# The keyword functions forward to positional ones, which take the input,
+# history and operators as separate arguments.
 function _simulate(block, θ, ε, input, history, operators)
     u = _drive(_noise(block, θ, ε), input)
     return _forward(operators.forward, u, _history(block, u, history))
@@ -247,7 +246,7 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
  0.0
 ```
 """
-@inline function innovations(
+function innovations(
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = build(block, θ)
     )

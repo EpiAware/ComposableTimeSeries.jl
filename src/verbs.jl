@@ -181,7 +181,7 @@ function build(s::Sum, θ)
     return map(build, s.blocks, θ[keys(s.blocks)])
 end
 
-@inline function simulate(
+function simulate(
         s::Sum, θ, ε; input = nothing, history = nothing,
         operators = build(s, θ)
     )
@@ -439,7 +439,7 @@ function parameters(o::Observed)
     )
 end
 
-@inline function simulate(
+function simulate(
         o::Observed, θ, ε, u; input = nothing, history = nothing,
         operators = build(o.block, θ)
     )
