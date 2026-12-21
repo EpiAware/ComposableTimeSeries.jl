@@ -180,7 +180,7 @@ const README_EXECUTE = true
 # block is always stripped via its `<!-- badges:start/end -->` markers; this
 # list is the package-owned hook for omitting any other named section. Leave
 # empty to keep the whole README.
-const INDEX_STRIP_SECTIONS = String[]
+const INDEX_STRIP_SECTIONS = String["Installation"]
 
 # Whether the build generates the benchmark page
 # (`src/benchmarks/over-time.md`): the package-owned `docs/benchmarks.md`

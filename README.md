@@ -19,14 +19,18 @@
 - Every block runs on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
 - Noise and observation models are any object with a `Distributions.logpdf` method, so models are not tied to one distribution.
 
-## Getting started
+## Installation
 
-The package is not yet registered, so install it from GitHub:
+The package is not yet registered, so install it from GitHub.
+The example below also needs AlgebraOfGraphics and CairoMakie for the plot.
 
-```
+```julia
 using Pkg
 Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
+Pkg.add(["AlgebraOfGraphics", "CairoMakie"])
 ```
+
+## Getting started
 
 Simulate monthly series from a seasonal ARIMA model, plot them and score one:
 
@@ -57,7 +61,6 @@ The [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/ge
 ## Related packages
 
 - [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that every block runs on.
-- [ComposableTuringIDModels.jl](https://github.com/EpiAware/ComposableTuringIDModels.jl) builds infectious disease models that will be able to use these models as latent processes.
 
 ## Where to learn more
 
