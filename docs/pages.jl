@@ -42,6 +42,7 @@ pages = [
             "DistributionsInference" => "extensions/distributions-inference.md",
             "GeneralisedFilters" => "extensions/generalised-filters.md",
             "KernelFunctions" => "extensions/kernel-functions.md",
+            "KernelFunctions + TemporalGPs" => "extensions/temporal-gps.md",
         ],
     ],
     "Benchmarks" => [

@@ -5,7 +5,7 @@
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren and KernelFunctions.
+# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren, KernelFunctions and TemporalGPs.
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
@@ -146,6 +146,38 @@ chain_gp = Wren.nuts(
     adtype = AutoForwardDiff(), progress = false
 )
 inference_to_distribution(d_gp, chain_gp, mean).θ.ℓ
+
+# ## Gaussian process series with TemporalGPs
+#
+# With TemporalGPs and KernelFunctions loaded, `StateSpaceGP` gives a Matérn Gaussian process in its exact state-space form.
+# Added to white noise, the Kalman filter scores a series with the latent path integrated out, so Wren samples only the kernel and noise parameters.
+
+using ComposableTimeSeries: StateSpaceGP, WhiteNoise, add, statespace
+using KernelFunctions: Matern32Kernel
+using TemporalGPs: TemporalGPs
+
+gp = StateSpaceGP(Matern32Kernel())
+smooth = add(gp = gp, noise = WhiteNoise())
+θ_smooth = (gp = (σ = 1.0, ℓ = 8.0), noise = (; σ = 0.3))
+draws = (gp = randn(Xoshiro(8), 2, 80), noise = randn(Xoshiro(9), 80))
+z = simulate(smooth, θ_smooth, draws)
+
+# The process starts from its stationary covariance; the noise state needs none.
+
+P_gp = statespace(gp, θ_smooth.gp).P
+cov_smooth = [P_gp zeros(2); zeros(1, 3)]
+priors_smooth = (
+    gp = (σ = Exponential(1), ℓ = InverseGamma(5, 40)),
+    noise = (; σ = Exponential(1)),
+)
+d_smooth = smooth(
+    θ_smooth; filter = KalmanFilter(), cov = cov_smooth, priors = priors_smooth
+)
+chain_smooth = Wren.nuts(
+    Xoshiro(10), distribution_to_wren(d_smooth, [z]), 200, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+inference_to_distribution(d_smooth, chain_smooth, mean).θ.gp
 
 # ## Next steps
 #

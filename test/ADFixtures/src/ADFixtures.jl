@@ -21,8 +21,10 @@ using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
-using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP
-using KernelFunctions: Matern32Kernel
+using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP,
+    StateSpaceGP
+using KernelFunctions: Matern32Kernel, Matern52Kernel
+using TemporalGPs: TemporalGPs
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson, Exponential, InverseGamma, logpdf
@@ -482,6 +484,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "ARIMA(1, 1, 1) Wren log density", with_reference; prepare = true
         )
     )
+    for (name, gp) in (
+            ("StateSpaceGP(Matern32Kernel())", StateSpaceGP(Matern32Kernel())),
+            ("StateSpaceGP(Matern52Kernel())", StateSpaceGP(Matern52Kernel())),
+        )
+        p = size(statespace(gp, (σ = 1.0, ℓ = 1.0)).T, 1)
+        cov = [i == j ? 2.0 : 0.0 for i in 1:p, j in 1:p]
+        push!(
+            out, _scenario(
+                (x, ε) -> _simulate(x, gp, ε), log.([1.3, 2.5]),
+                (Constant(randn(rng, p, T)),), "$name simulate",
+                with_reference
+            ),
+            _scenario(
+                (x, y, cov) -> _kalman(x, gp, y, cov), log.([1.3, 2.5]),
+                (Constant(y), Constant(cov)), "$name Kalman log likelihood",
+                with_reference
+            )
+        )
+    end
     hsgp = HSGP(Matern32Kernel(); m = 12, n = T)
     hsgp_counts = observe(link(hsgp, exp), (μ, θ) -> Poisson(μ))
     hsgp_x = vcat(log(8.0), 0.0, 0.3 .* randn(rng, 12))
