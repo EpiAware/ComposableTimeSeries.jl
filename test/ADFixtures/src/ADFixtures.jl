@@ -17,7 +17,8 @@ using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations,
     forecast
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
-    SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk
+    SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk,
+    SeasonalAR, SeasonalMA, SeasonalVAR, VARIMA, regress, loadings
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
@@ -67,6 +68,13 @@ end
 function _driven(x, block, u)
     θ = transform(as(parameters(block)), x)
     return sum(abs2, simulate(block, θ, nothing; input = u))
+end
+
+# The log likelihood of a block given covariates `X`, with a Gaussian noise
+# model.
+function _regress_loglik(x, model, y, X)
+    θ, lj = transform_and_logjac(as(parameters(model)), x)
+    return logpdf(model(θ; input = X, noise = θ -> Normal(0, θ.σ)), y) + lj
 end
 
 # The log likelihood with a given input and history.
@@ -643,6 +651,62 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 Constant([i == j ? 10.0 : 0.0 for i in 1:3, j in 1:3]),
             ),
             "LocalLinearTrendModel Kalman forecast", with_reference
+        )
+    )
+    # Blocks otherwise reached only inside named models, with their own
+    # stream so the scenarios above keep their draws.
+    rng2 = StableRNG(2)
+    for (name, block) in (
+            ("SeasonalAR(2, 4)", SeasonalAR(2, 4)),
+            ("SeasonalMA(1, 4)", SeasonalMA(1, 4)),
+        )
+        x = 0.3 .* randn(rng2, dimension(as(parameters(block))))
+        push!(
+            out, _scenario(
+                (x, y) -> _loglik(x, block, y), x, (Constant(y),),
+                "$name log likelihood", with_reference
+            ),
+            _scenario(
+                (x, ε) -> _simulate(x, block, ε), x, (Constant(ε),),
+                "$name simulate", with_reference
+            )
+        )
+    end
+    for (name, model) in (
+            ("SeasonalVAR(2, 1, 4)", SeasonalVAR(2, 1, 4)),
+            ("VARIMA(2, 1, 1, 1)", VARIMA(2, 1, 1, 1)),
+        )
+        x = 0.2 .* randn(rng2, dimension(as(parameters(model))))
+        push!(
+            out, _scenario(
+                (x, y) -> _model_loglik(x, model, y), x,
+                (Constant(cumsum(randn(rng2, 2, T); dims = 2)),),
+                "$name log likelihood", with_reference
+            ),
+            _scenario(
+                (x, ε) -> _simulate(x, model, ε), x,
+                (Constant(randn(rng2, 2, T)),), "$name simulate",
+                with_reference
+            )
+        )
+    end
+    regression = regress(MA(1), Covariates(2; lags = 1))
+    push!(
+        out, _scenario(
+            (x, y, X) -> _regress_loglik(x, regression, y, X),
+            0.3 .* randn(rng2, dimension(as(parameters(regression)))),
+            (Constant(y), Constant(randn(rng2, 2, T))),
+            "regress(MA(1), Covariates(2; lags = 1)) log likelihood",
+            with_reference
+        )
+    )
+    loaded = loadings(VAR(2, 1), 2, 3)
+    push!(
+        out, _scenario(
+            (x, ε) -> _simulate(x, loaded, ε),
+            0.2 .* randn(rng2, dimension(as(parameters(loaded)))),
+            (Constant(randn(rng2, 2, T)),),
+            "loadings(VAR(2, 1), 2, 3) simulate", with_reference
         )
     )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
