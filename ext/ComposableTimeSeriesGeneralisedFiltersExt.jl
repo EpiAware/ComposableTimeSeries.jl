@@ -29,7 +29,7 @@ function ComposableTimeSeries._linear_gaussian(
 end
 
 # The log density of a bound model with a GeneralisedFilters.jl filter.
-function ComposableTimeSeries._logpdf(
+@inline function ComposableTimeSeries._logpdf(
         filter::AbstractFilter, d::ComposableTimeSeries.BoundModel, y
     )
     d.cov === nothing && throw(
