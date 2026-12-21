@@ -28,6 +28,7 @@ The package is at an early stage and under active development, so its interface 
 
 ## Installation
 
+ComposableTimeSeries supports Julia 1.12 and later.
 On Julia 1.13 or later, install it from GitHub.
 The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
 

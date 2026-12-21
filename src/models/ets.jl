@@ -63,17 +63,13 @@ end
 
 function ETS(error::Symbol, trend::Symbol, season::Symbol; period::Integer = 0)
     error === :A || throw(
-        ArgumentError(
-            "only additive errors are supported; multiplicative forms are " *
-                "tracked in ComposableTimeSeries.jl#6"
-        )
+        ArgumentError("only additive errors are supported")
     )
     trend in (:N, :A, :Ad) ||
         throw(ArgumentError("the trend must be :N, :A or :Ad"))
     season in (:N, :A) || throw(
         ArgumentError(
-            "the season must be :N or :A; multiplicative seasons are " *
-                "tracked in ComposableTimeSeries.jl#6"
+            "the season must be :N or :A; only additive seasons are supported"
         )
     )
     if season === :A

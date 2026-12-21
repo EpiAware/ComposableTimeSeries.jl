@@ -105,7 +105,7 @@ end
 function ComposableTimeSeries._resume(
         ::_HSGP, θ, ε, input, history, operators
     )
-    throw(ArgumentError("forecasting an HSGP is not supported yet"))
+    throw(ArgumentError("forecasting an HSGP is not supported"))
 end
 
 function Base.show(io::IO, b::_HSGP)
