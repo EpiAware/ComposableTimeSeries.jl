@@ -12,17 +12,13 @@ A block from a user's own ComposableRecurrences operators.
 
 `forward(θ)` returns the operator from the input to the output, and
 `inverse(θ)`, if given, the operator back.
-Each is a `Recurrence` or a `Convolution`, so a user-written modifier or
-step joins a model this way, and the block then composes and
-differentiates like a built-in one.
+Each is a `Recurrence` or a `Convolution`, so a user-written operator
+joins a model this way.
+The inverse must undo the forward operator from the same history.
 Without an inverse, [`innovations`](@ref) and [`loglik`](@ref) raise an
 error.
-The inverse is trusted: nothing checks that it undoes the forward operator
-from the same history, and a mismatched one gives a wrong likelihood.
-For an operator with a vector kernel, `build` checks that `nstate` is the
-number of lags the kernel reads.
-A new type implementing the [`AbstractBlock`](@ref) interface is the other
-way to add a block.
+To add a block as a new type instead, implement the
+[`AbstractBlock`](@ref) interface.
 
 # Arguments
 - `forward`: a function from the parameter values to the forward operator.

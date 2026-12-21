@@ -2,7 +2,6 @@
 #
 # This page builds models from blocks with the verbs, one section per verb.
 # Each verb returns something that behaves as a block, so verbs nest.
-# The package is at an early stage, and these names may change.
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
@@ -98,7 +97,7 @@ draws_bsm = (
 simulate(bsm, θ_bsm, draws_bsm)
 size(statespace(bsm, θ_bsm).T)
 
-# A sum has no inverse, so its likelihood waits for the Kalman filter.
+# A sum has no inverse, so it has no `loglik`.
 #
 # ## `replicate`
 #

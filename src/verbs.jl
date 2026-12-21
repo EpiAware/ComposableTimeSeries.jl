@@ -141,7 +141,7 @@ The sum of named blocks, each run on the same input with its own noise.
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
 A sum has no inverse, so [`innovations`](@ref) and [`loglik`](@ref) raise
-an error for it until the Kalman filter arrives.
+an error for it.
 
 # Keyword Arguments
 - `blocks`: the blocks, each under its own name.
@@ -339,12 +339,10 @@ end
 
 The output of `block` passed through `f` at each step.
 
-The inverse applies `InverseFunctions.inverse(f)`, so `f` needs one, as
-`exp` and `log` have.
-The log likelihood is the density of the linked series itself, so it adds
-the log Jacobian of the inverse from
-`ChangesOfVariables.with_logabsdet_jacobian`, which the inverse needs a
-method of; `link` checks both when it is called.
+The inverse applies `InverseFunctions.inverse(f)`, and the log likelihood
+adds the log Jacobian of that inverse from
+`ChangesOfVariables.with_logabsdet_jacobian`, as `exp` and `log` have.
+`link` raises an error if `f` lacks either.
 
 # Arguments
 - `block`: the block.

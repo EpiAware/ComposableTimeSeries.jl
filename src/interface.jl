@@ -37,9 +37,6 @@ abstract type AbstractBlock end
 The parameters of `block`, as a named tuple of TransformVariables
 transformations from unconstrained values.
 
-Each transformation fixes its shape in its type, so the parameters are
-type stable when built inside a differentiated function.
-
 # Arguments
 - `block`: the block.
 
@@ -282,8 +279,6 @@ map from `y` to them, which is zero unless the block includes a
 - `noise`: a function from `θ` to the distribution of the noise at each
   step, a Distributions.jl distribution or any object with a
   `Distributions.logpdf` method.
-  A noise type from another package needs to extend `Distributions.logpdf`,
-  so that package depends on Distributions.
   Only named models such as [`ARIMA`](@ref) give a default.
 
 # Keyword Arguments
