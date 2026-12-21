@@ -5,6 +5,8 @@
 ## Scope
 
 The DistributionsInference.jl fit protocol for models with parameter values: one row per scalar parameter, with the priors given when the model is bound, so `distribution_to_logdensity` gives a LogDensityProblems.jl object.
+Through the same protocol, `distribution_to_turing` and `distribution_to_wren` give Turing and Wren models.
+[Fitting models](@ref fitting-models) shows each route.
 
 ## Public API
 
