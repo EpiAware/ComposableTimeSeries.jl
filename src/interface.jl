@@ -8,16 +8,18 @@ ComposableRecurrences operators, optionally adding its own noise to the
 input first.
 A block holds orders, periods and whether it has noise, never parameter
 values.
+A block runs on one series, a vector over time.
 
 # Interface
 
   - [`parameters`](@ref): the parameters as a named tuple of
-    TransformVariables transformations.
+    TransformVariables.jl transformations, which map unconstrained values to
+    the parameters and give the log Jacobian.
   - [`nstate`](@ref): the number of past values the block starts from.
   - [`nnoise`](@ref): the number of standard draws the block takes per step.
   - [`build`](@ref): the `forward` and `inverse` operators from parameter
     values.
-  - `_scale(block, θ)`: the scale on the standard draws, for a block with
+  - [`noise_scale`](@ref): the scale on the standard draws, for a block with
     noise.
 
 [`simulate`](@ref), [`innovations`](@ref) and [`loglik`](@ref) work for
@@ -97,6 +99,32 @@ using ComposableTimeSeries: AR, Difference, nnoise
 function nnoise end
 
 @doc raw"""
+    noise_scale(block, θ)
+
+The scale that `block` puts on its standard draws, for parameter values
+`θ`.
+
+Only a block with noise defines it.
+
+# Arguments
+- `block`: a block with noise.
+- `θ`: the parameter values, a named tuple with the keys of
+  [`parameters`](@ref).
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: AR, noise_scale
+noise_scale(AR(1), (φ = [0.5], σ = 2.0))
+
+# output
+
+2.0
+```
+"""
+function noise_scale end
+
+@doc raw"""
     build(block, θ)
 
 The ComposableRecurrences operators of `block` for parameter values `θ`, as
@@ -134,8 +162,8 @@ The block adds its noise, the standard draws `ε` times its scale, to
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
   [`parameters`](@ref).
-- `ε`: the standard draws, one per step, or `nothing` for a block without
-  noise, which then needs `input`.
+- `ε`: the standard draws, a vector with one per step, or `nothing`.
+  A block without noise takes `nothing` and needs `input`.
 
 # Keyword Arguments
 - `input`: a series added to the noise before the forward operator, or
@@ -232,6 +260,8 @@ The log likelihood of `y` conditional on `history` and `input`.
 - `noise`: a function from `θ` to the distribution of the noise at each
   step, a Distributions.jl distribution or any object with a
   `Distributions.logpdf` method.
+  A noise type from another package needs to extend `Distributions.logpdf`,
+  so that package depends on Distributions.
 
 # Keyword Arguments
 - `input`, `history`, `operators`: as for [`innovations`](@ref).
@@ -260,7 +290,12 @@ function loglik(
 end
 
 _noise(block, θ, ::Nothing) = nothing
-_noise(block, θ, ε) = _scale(block, θ) .* ε
+function _noise(block, θ, ε)
+    nnoise(block) > 0 || throw(
+        ArgumentError("this block has no noise: pass `nothing` for its draws")
+    )
+    return noise_scale(block, θ) .* ε
+end
 
 _drive(::Nothing, ::Nothing) = throw(
     ArgumentError("a block without noise needs an input series")
@@ -274,7 +309,15 @@ _undrive(u, input) = u .- input
 
 # The starting values: zeros of the series' type when no history is given.
 _history(block, x, ::Nothing) = fill!(similar(x, nstate(block)), 0)
-_history(block, x, history) = history
+function _history(block, x, history)
+    length(history) == nstate(block) || throw(
+        ArgumentError(
+            "the history has $(length(history)) values; " *
+                "the block needs $(nstate(block))"
+        )
+    )
+    return history
+end
 
 _run(op::Recurrence, x, history) = op(; add = x, history)
 _run(op::Convolution, x, history) = op(x; history)

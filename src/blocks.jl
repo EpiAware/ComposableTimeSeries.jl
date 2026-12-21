@@ -12,6 +12,7 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 Parameters: `φ`, a vector of length `p` on the real line, and, with noise,
 `σ` positive.
 The history is the last `p` outputs.
+The order `p` is at least 0; with `p = 0` the input passes through.
 
 # Examples
 
@@ -27,7 +28,7 @@ keys(parameters(AR(2)))
 struct AR{N} <: AbstractBlock
     p::Int
 end
-AR(p::Integer; noise::Bool = true) = AR{noise}(p)
+AR(p::Integer; noise::Bool = true) = AR{noise}(_order(p))
 
 @doc raw"""
     MA(q; noise = true)
@@ -43,6 +44,7 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 Parameters: `θ`, a vector of length `q` on the real line, and, with noise,
 `σ` positive.
 The history is the last `q` values of ``u``.
+The order `q` is at least 0; with `q = 0` the input passes through.
 
 # Examples
 
@@ -61,7 +63,7 @@ simulate(MA(1), (θ = [0.5], σ = 1.0), [1.0, 0.0, 0.0])
 struct MA{N} <: AbstractBlock
     q::Int
 end
-MA(q::Integer; noise::Bool = true) = MA{noise}(q)
+MA(q::Integer; noise::Bool = true) = MA{noise}(_order(q))
 
 @doc raw"""
     Difference(d)
@@ -77,6 +79,7 @@ differences its output `d` times:
 
 where ``B`` is the backshift operator.
 The history is the last `d` outputs.
+The order `d` is at least 0; with `d = 0` the input passes through.
 
 # Examples
 
@@ -94,6 +97,7 @@ simulate(Difference(1), (;), nothing; input = [1.0, 2.0, 3.0])
 """
 struct Difference <: AbstractBlock
     d::Int
+    Difference(d::Integer) = new(_order(d))
 end
 
 @doc raw"""
@@ -125,6 +129,18 @@ simulate(RandomWalk(), (; σ = 2.0), [1.0, -1.0]; history = [5.0])
 """
 struct RandomWalk <: AbstractBlock end
 
+function _order(n)
+    n >= 0 || throw(ArgumentError("an order must be at least 0, got $n"))
+    return Int(n)
+end
+
+function _check_length(x, n, name)
+    length(x) == n || throw(
+        ArgumentError("`$name` has length $(length(x)); the block needs $n")
+    )
+    return x
+end
+
 const _Noisy = Union{AR{true}, MA{true}, RandomWalk}
 
 parameters(b::AR{false}) = (; φ = as(Vector, asℝ, b.p))
@@ -142,27 +158,30 @@ nstate(::RandomWalk) = 1
 nnoise(::AbstractBlock) = 0
 nnoise(::_Noisy) = 1
 
-_scale(::_Noisy, θ) = θ.σ
+noise_scale(::_Noisy, θ) = θ.σ
 
-function build(::AR, θ)
+function build(b::AR, θ)
+    φ = _check_length(θ.φ, b.p, "φ")
     return (
-        forward = Recurrence(θ.φ),
-        inverse = Convolution(vcat(one(eltype(θ.φ)), -θ.φ)),
+        forward = Recurrence(φ),
+        inverse = Convolution(vcat(one(eltype(φ)), -φ)),
     )
 end
 
-function build(::MA, θ)
+function build(b::MA, θ)
+    c = _check_length(θ.θ, b.q, "θ")
     return (
-        forward = Convolution(vcat(one(eltype(θ.θ)), θ.θ)),
-        inverse = Recurrence(-θ.θ),
+        forward = Convolution(vcat(one(eltype(c)), c)),
+        inverse = Recurrence(-c),
     )
 end
 
 function build(b::Difference, θ)
-    c = [(-1)^k * binomial(b.d, k) for k in 0:(b.d)] .* 1.0
+    # Integer coefficients keep the element type of the series.
+    c = [(-1)^k * binomial(b.d, k) for k in 0:(b.d)]
     return (forward = Recurrence(-c[2:end]), inverse = Convolution(c))
 end
 
 function build(::RandomWalk, θ)
-    return (forward = Recurrence([1.0]), inverse = Convolution([1.0, -1.0]))
+    return (forward = Recurrence([1]), inverse = Convolution([1, -1]))
 end
