@@ -194,9 +194,7 @@ function _logpdf(
         latent, cov, mean
     )
     isempty(y) && throw(ArgumentError("there are no observations to score"))
-    latent === nothing &&
-        throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
-    μ = _simulate(o.block, θ, latent, input, history, operators)
+    μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
     ℓ = zero(logdensityof(o.obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
         ℓ += logdensityof(o.obs(μ[t], θ), y[t])
@@ -232,8 +230,23 @@ function Base.rand(
     n = _length(d)
     ε = d.latent === nothing ? _draws(rng, o.block, d.θ, nothing, n) :
         d.latent
-    μ = _simulate(o.block, d.θ, ε, d.input, d.history, d.operators)
-    return map(m -> quantile(o.obs(m, d.θ), rand(rng)), μ)
+    return _rand_observed(
+        rng, o.block, o.obs, d.θ, ε, n, d.input, d.history, d.operators
+    )
+end
+
+# Observations through the observation quantile at uniform draws; a
+# feedback block draws them in turn, each feeding the next mean.
+function _rand_observed(rng, block, obs, θ, ε, n, input, history, operators)
+    μ = _simulate(block, θ, ε, input, history, operators)
+    return map(m -> quantile(obs(m, θ), rand(rng)), μ)
+end
+function _rand_observed(
+        rng, b::_FeedbackBlock, obs, θ, ε, n, input, history, operators
+    )
+    return _simulate_observed(
+        b, obs, θ, ε, rand(rng, n), input, history, operators
+    )
 end
 
 # Standard draws in the shape the block takes, or, with a noise model, noise

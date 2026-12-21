@@ -49,7 +49,67 @@ function _forecast(
     return _simulate(model, θ, ε, future, state, operators)
 end
 function _forecast(::Nothing, ::Observed, args...)
-    throw(ArgumentError("forecasting an observed model is not supported yet"))
+    throw(
+        ArgumentError(
+            "an observed model forecasts from uniform draws: " *
+                "forecast(d, y, ε, u)"
+        )
+    )
+end
+
+@doc raw"""
+    forecast(d, y, ε, u; input = nothing)
+
+The observations after `y` under the bound observed model `d`, from the
+latent draws `ε` and the uniform draws `u`.
+
+The latent draws bound to `d` give the state of the observed block at the
+end of `y`, and the block continues from it with `ε`.
+Each step's observation is the quantile of its observation distribution at
+that step's uniform draw, as for `simulate(observed, θ, ε, u)`.
+
+# Arguments
+- `d`: an observed model bound to its parameter values and latent draws,
+  `observed(θ; latent)`.
+- `y`: the observations, as for `logpdf(d, y)`.
+- `ε`: the standard draws of the observed block for the steps ahead.
+- `u`: one uniform draw in ``(0, 1)`` per step ahead.
+
+# Keyword Arguments
+- `input`: the input for the steps ahead, or `nothing`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: observe, link, RandomWalk, forecast
+using Distributions: Poisson
+counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
+d = counts((; σ = 0.1); latent = zeros(3))
+forecast(d, [1, 0, 2], zeros(2), [0.5, 0.9])
+
+# output
+
+2-element Vector{Int64}:
+ 1
+ 2
+```
+"""
+function forecast(
+        d::BoundModel{V, <:Observed}, y, ε, u; input = nothing
+    ) where {V <: ArrayLikeVariate}
+    return _forecast_observed(
+        d.model, d.θ, ε, u, d.latent, d.input, d.history, d.operators, input
+    )
+end
+
+function _forecast_observed(
+        o, θ, ε, u, latent, input, history, operators, future
+    )
+    latent === nothing &&
+        throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
+    _, state = _resume(o.block, θ, latent, input, history, operators)
+    μ = _simulate(o.block, θ, ε, future, state, operators)
+    return map((m, v) -> quantile(o.obs(m, θ), v), μ, u)
 end
 function _forecast(filter, model, args...)
     throw(

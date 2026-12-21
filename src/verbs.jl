@@ -435,6 +435,13 @@ passed through the observation quantile.
 the output from the latent draws `ε`, for `logpdf` and `rand`.
 Both also take the keyword arguments of [`simulate`](@ref).
 
+A feedback block, such as [`INGARCH`](@ref) or [`GARCH`](@ref), takes the
+observations as its input, so its output follows them and it takes no
+latent draws.
+`observed(θ)` scores the observations at the output they give, and
+`simulate(observed, θ, nothing, u)` draws each observation in turn,
+feeding it into the next output.
+
 # Arguments
 - `block`: the block whose output is observed.
 - `obs`: a function from an output and the parameters to a distribution.
@@ -473,6 +480,20 @@ function simulate(
         o::Observed, θ, ε, u; input = nothing, history = nothing,
         operators = build(o.block, θ)
     )
-    μ = _simulate(o.block, θ, ε, input, history, operators)
-    return map((m, v) -> quantile(o.obs(m, θ), v), μ, u)
+    return _simulate_observed(
+        o.block, o.obs, θ, ε, u, input, history, operators
+    )
+end
+
+function _simulate_observed(block, obs, θ, ε, u, input, history, operators)
+    μ = _simulate(block, θ, ε, input, history, operators)
+    return map((m, v) -> quantile(obs(m, θ), v), μ, u)
+end
+
+# The output that the observations are scored at: from the latent draws,
+# or, for a feedback block, from the observations themselves.
+function _observed_mean(block, θ, y, latent, input, history, operators)
+    latent === nothing &&
+        throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
+    return _simulate(block, θ, latent, input, history, operators)
 end
