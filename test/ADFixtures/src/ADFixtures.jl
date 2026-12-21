@@ -20,6 +20,7 @@ using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
     SeasonalVMA, VSARIMA, DynamicFactorModel
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
+using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson, Exponential, logpdf
@@ -94,6 +95,11 @@ function _observed_loglik(x, model, y, ε)
     θ = transform(as(parameters(model)), x)
     return logpdf(model(θ; latent = ε), y)
 end
+
+# Observation models for the feedback blocks: counts at a mean and
+# residuals at a variance.
+_poisson(λ, θ) = Poisson(λ)
+_residual(v, θ) = Normal(0, sqrt(v))
 
 # A summary of a sum's path from fixed draws for each block.
 function _sum_simulate(x, model, ε1, ε2)
@@ -518,6 +524,45 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (Constant(Float64.(rand(rng, 0:5, T))), Constant(ε)),
             "observe(link(AR(1), exp), Poisson) log likelihood",
             with_reference
+        )
+    )
+    counts_y = Float64.(rand(rng, 0:8, T))
+    residuals = 0.5 .* randn(rng, T)
+    for (name, model, data) in (
+            (
+                "observe(INGARCH(2, 1), Poisson)",
+                observe(INGARCH(2, 1), _poisson), counts_y,
+            ),
+            (
+                "observe(INGARCH(1, 2; loglinear = true), Poisson)",
+                observe(INGARCH(1, 2; loglinear = true), _poisson), counts_y,
+            ),
+            (
+                "observe(GARCH(1, 1), Normal)", observe(GARCH(1, 1), _residual),
+                residuals,
+            ),
+        )
+        push!(
+            out, _scenario(
+                (x, y) -> _model_loglik(x, model, y),
+                0.3 .* randn(rng, dimension(as(parameters(model)))),
+                (Constant(data),), "$name log likelihood", with_reference
+            )
+        )
+    end
+    push!(
+        out, _scenario(
+            (x, u) -> _driven(x, INGARCH(1, 1), u),
+            0.3 .* randn(rng, 3), (Constant(counts_y),), "INGARCH(1, 1) mean",
+            with_reference
+        )
+    )
+    volatility = StochasticVolatility()
+    push!(
+        out, _scenario(
+            (x, y, ε) -> _observed_loglik(x, volatility, y, ε),
+            [0.5, -0.5, 0.2], (Constant(residuals), Constant(ε)),
+            "StochasticVolatility() log likelihood", with_reference
         )
     )
     return out
