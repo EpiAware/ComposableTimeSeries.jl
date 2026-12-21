@@ -32,9 +32,9 @@ module ComposableTimeSeries
 # the main module file, rather than scattered across included files.
 using ComposableRecurrences: Convolution, Pairwise, PerStratum, Recurrence,
     Resume, pressure
+using DensityInterface: logdensityof
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
-    Distribution, Matrixvariate, Multivariate, MvNormal, Normal, logpdf,
-    quantile
+    Distribution, Matrixvariate, Multivariate, MvNormal, Normal, quantile
 using Random: AbstractRNG
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
