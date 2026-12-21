@@ -136,7 +136,7 @@ end
 # Checks only, so the selections below stay type stable.
 function _check_keys(nt, K, what)
     for k in K
-        haskey(nt, k) || throw(ArgumentError("$what has no entry `$k`"))
+        haskey(nt, k) || throw(ArgumentError("no entry `$k` in $what"))
     end
     return nothing
 end
@@ -195,6 +195,11 @@ simulate(replicate(AR(1), 2), (φ = [0.5], σ = 1.0), [1.0 0.0; 2.0 0.0])
 function replicate(block::AbstractBlock, n::Integer)
     n >= 1 || throw(ArgumentError("replicate needs at least one series"))
     block isa Replicate && throw(ArgumentError("replicate takes one series"))
+    block isa Sum && throw(
+        ArgumentError(
+            "replicate cannot hold a sum of blocks, which has no inverse"
+        )
+    )
     return Replicate(block, Int(n))
 end
 
@@ -241,11 +246,14 @@ _run(m::_Map, x, history) = m.f.(x)
 # The log Jacobian of the elementwise map at `x`.
 _logjac(m::_Map, x) = sum(t -> _ladj(with_logabsdet_jacobian(m.f, t)), x)
 _ladj((_, l)::Tuple) = l
-_ladj(::NoLogAbsDetJacobian) = throw(
-    ArgumentError(
-        "the link's inverse needs a ChangesOfVariables log Jacobian"
-    )
-)
+
+# Whether ChangesOfVariables has a log Jacobian for `f` beyond its fallback,
+# which returns `NoLogAbsDetJacobian`.
+function _has_logjac(f)
+    fallback = which(with_logabsdet_jacobian, Tuple{Any, Any})
+    found = which(with_logabsdet_jacobian, Tuple{typeof(f), Float64})
+    return found !== fallback
+end
 
 @doc raw"""
     link(block, f)
@@ -256,7 +264,8 @@ The inverse applies `InverseFunctions.inverse(f)`, so `f` needs one, as
 `exp` and `log` have.
 The log likelihood is the density of the linked series itself, so it adds
 the log Jacobian of the inverse from
-`ChangesOfVariables.with_logabsdet_jacobian`.
+`ChangesOfVariables.with_logabsdet_jacobian`, which the inverse needs a
+method of; `link` checks both when it is called.
 
 # Arguments
 - `block`: the block.
@@ -279,6 +288,12 @@ function link(block::AbstractBlock, f)
     finv = inverse(f)
     finv isa NoInverse && throw(
         ArgumentError("link needs a function with an inverse, as `exp` has")
+    )
+    _has_logjac(finv) || throw(
+        ArgumentError(
+            "link needs a ChangesOfVariables log Jacobian for the inverse " *
+                "of its function, as `log` has"
+        )
     )
     return chain(block, Link(f, finv))
 end

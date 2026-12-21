@@ -99,3 +99,27 @@ end
         nstate = -1, noise = false
     )
 end
+
+@testitem "custom checks its operators" setup = [SmoothCapBlock] begin
+    bad_type = custom(
+        θ -> θ.φ; parameters = (; φ = as(Vector, asℝ, 1)), nstate = 1,
+        noise = false
+    )
+    @test_throws ArgumentError simulate(
+        bad_type, (; φ = [0.5]), nothing; input = [1.0]
+    )
+    short = custom(
+        θ -> Recurrence(θ.φ); parameters = (; φ = as(Vector, asℝ, 2)),
+        nstate = 1, noise = false
+    )
+    @test_throws ArgumentError simulate(
+        short, (; φ = [0.5, 0.1]), nothing; input = [1.0]
+    )
+    bad_inverse = custom(
+        θ -> Recurrence(θ.φ); inverse = θ -> Convolution([1.0]),
+        parameters = (; φ = as(Vector, asℝ, 1)), nstate = 1, noise = false
+    )
+    @test_throws ArgumentError innovations(bad_inverse, (; φ = [0.5]), [1.0])
+    @test sprint(show, capped) ==
+        "custom block with noise, parameters φ, σ, a, c, nstate 1"
+end

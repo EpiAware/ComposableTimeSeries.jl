@@ -22,8 +22,12 @@ A block runs on one series, a vector over time.
   - [`noise_scale`](@ref): the scale on the standard draws, for a block with
     noise.
 
+Every block implements `parameters`, `nstate`, `nnoise` and `build`; only a
+block with noise implements `noise_scale`, and `build` may give
+`inverse = nothing` for a block with no inverse.
 [`simulate`](@ref), [`innovations`](@ref) and [`loglik`](@ref) work for
 any block that implements these.
+[`custom`](@ref) builds a block from operators without a new type.
 """
 abstract type AbstractBlock end
 

@@ -131,7 +131,17 @@ end
     @test loglik(m, θ, y) ≈ loglik(ARIMA(1, 0, 0), θ, z) - sum(log.(y))
 end
 
-@testitem "Verbs fail visibly" setup = [VerbLoops] begin
+@testsnippet NoJacobian begin
+    import ComposableTimeSeries
+    struct Doubler end
+    struct Halver end
+    (::Doubler)(x) = 2x
+    (::Halver)(x) = x / 2
+    ComposableTimeSeries.inverse(::Doubler) = Halver()
+    ComposableTimeSeries.inverse(::Halver) = Doubler()
+end
+
+@testitem "Verbs fail visibly" setup = [VerbLoops, NoJacobian] begin
     @test_throws ArgumentError link(AR(1), x -> x^2 + 1)
     @test_throws ArgumentError chain(add(a = AR(1)), AR(1; noise = false))
     s = add(level = RandomWalk(), cycle = AR(1))
@@ -149,6 +159,9 @@ end
         r, θr, ones(2, 3); history = (zeros(3, 0), zeros(3, 1), zeros(3, 0))
     )
     @test_throws ArgumentError replicate(r, 2)
+    @test_throws ArgumentError replicate(s, 2)
+    # A function with an inverse but no log Jacobian is rejected by `link`.
+    @test_throws ArgumentError link(AR(1), Doubler())
     @test_throws ArgumentError chain(MA(1), AR(1))
     @test_throws ArgumentError parameters(chain(AR(1), AR(1; noise = false)))
     @test_throws ArgumentError loglik(AR(1), (φ = [0.5], σ = 1.0), [1.0])
