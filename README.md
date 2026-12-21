@@ -10,37 +10,49 @@
 
 # ComposableTimeSeries.jl <img src="docs/src/assets/logo.svg" width="150" alt="ComposableTimeSeries logo" align="right">
 
-Composable time series models in Julia.
-The package is at an early stage and under active development.
+*Time series models built from small, composable blocks*
 
-Each model can be simulated and scored on its own, and fitting and forecasting will follow.
-Each model will also be usable as part of a larger model, for example as the latent process in [ComposableTuringIDModels](https://github.com/EpiAware/ComposableTuringIDModels.jl).
+## Why ComposableTimeSeries.jl?
 
-## Why ComposableTimeSeries?
-
-- Many time series models are built from a few shared parts: autoregression, moving averages, differencing, trends, seasonality and covariates.
-- Instead of a separate implementation for each named model, the package provides these parts as small blocks and a few verbs to combine them.
-- Named models such as ARIMA and SARIMA are constructors that combine blocks in this way.
-- All computation runs through the operators in [ComposableRecurrences](https://github.com/EpiAware/ComposableRecurrences.jl), and every block and combination is tested on all modern automatic differentiation backends.
-- Distributions are passed in rather than fixed, so any object with a `Distributions.logpdf` method can be used.
+- Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them, so a new model is a new combination rather than a new implementation.
+- ARIMA, SARIMA, ARIMAX, exponential smoothing and structural models are constructors over these blocks, and each can be simulated and scored.
+- Every block runs on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
+- Noise and observation models are any object with a `Distributions.logpdf` method, so models are not tied to one distribution.
 
 ## Getting started
 
-The package is not yet registered.
-Install it, and its unregistered dependency ComposableRecurrences, from GitHub with the package manager:
+The package is not yet registered, so install it from GitHub:
 
 ```
-pkg> add https://github.com/EpiAware/ComposableTimeSeries.jl
+using Pkg
+Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 ```
 
-Simulate an ARIMA(1, 1, 1) series and score it:
+Simulate monthly series from a seasonal ARIMA model, plot them and score one:
 
 ```julia
-using ComposableTimeSeries: ARIMA, simulate, loglik
-θ = (θ = [0.3], σ = 1.0, φ = [0.6])
-y = simulate(ARIMA(1, 1, 1), θ, randn(100))
-loglik(ARIMA(1, 1, 1), θ, y)
+using ComposableTimeSeries
+using ComposableTimeSeries: simulate, loglik
+using AlgebraOfGraphics, CairoMakie
+using Random: Xoshiro
+
+model = SARIMA((1, 0, 1), (0, 1, 1), 12)
+θ = (θ = [0.3], σ = 1.0, Θ = [-0.4], φ = [0.5], Φ = Float64[])
+paths = [simulate(model, θ, randn(Xoshiro(i), 72)) for i in 1:3]
+
+draw(
+    data((
+        month = repeat(1:72, 3), y = reduce(vcat, paths),
+        series = repeat(string.(1:3), inner = 72),
+    )) * mapping(:month, :y, color = :series) * visual(Lines)
+)
 ```
+
+```julia
+loglik(model, θ, paths[1])
+```
+
+The [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started) page goes through these steps one at a time.
 
 ## Related packages
 
@@ -49,7 +61,10 @@ loglik(ARIMA(1, 1, 1), θ, y)
 
 ## Where to learn more
 
-The [roadmap](https://github.com/EpiAware/ComposableTimeSeries.jl/issues/14) sets out what is planned.
+- [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started): a first model, step by step.
+- [Composing models](https://composabletimeseries.epiaware.org/dev/tutorials/composing-models): building models from blocks with the verbs.
+- [API reference](https://composabletimeseries.epiaware.org/dev/lib/public): every model, block and verb.
+- [Developer documentation](https://composabletimeseries.epiaware.org/dev/developer/): how to contribute.
 
 <!-- standard-sections:start -->
 <!-- MANAGED by EpiAwarePackageTools.scaffold — do not edit between the
