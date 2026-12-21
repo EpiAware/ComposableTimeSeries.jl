@@ -16,7 +16,7 @@ import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
-    SeasonalVMA, VSARIMA, DynamicFactorModel
+    SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk, Matern
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
@@ -449,6 +449,34 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "DynamicFactorModel(4, 2) simulate", with_reference
         )
     )
+    spline = add(trend = IntegratedRandomWalk(2), irregular = WhiteNoise())
+    for (name, block, k, scored) in (
+            ("IntegratedRandomWalk(2)", IntegratedRandomWalk(2), 1, spline),
+            ("Matern(3/2)", Matern(3 / 2), 2, Matern(3 / 2)),
+            ("Matern(5/2)", Matern(5 / 2), 3, Matern(5 / 2)),
+        )
+        x = 0.2 .* randn(rng, dimension(as(parameters(block))))
+        push!(
+            out, _scenario(
+                (x, ε) -> _simulate(x, block, ε), x,
+                (Constant(randn(rng, k, T)),), "$name simulate", with_reference
+            )
+        )
+        # A bare integrated random walk has a deterministic first output from
+        # a fixed start, so its likelihood is scored with irregular noise.
+        m = k + (scored === spline ? 2 : 0)
+        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
+        spline_name = "add(IntegratedRandomWalk(2), WhiteNoise())"
+        label = scored === spline ? spline_name : name
+        push!(
+            out, _scenario(
+                (x, y, cov) -> _kalman(x, scored, y, cov),
+                0.2 .* randn(rng, dimension(as(parameters(scored)))),
+                (Constant(y), Constant(cov)),
+                "$label Kalman log likelihood", with_reference
+            )
+        )
+    end
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(

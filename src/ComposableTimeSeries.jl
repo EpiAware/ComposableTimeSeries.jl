@@ -57,7 +57,8 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
     TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
-    VARIMA, VSARIMA, loadings, DynamicFactorModel
+    VARIMA, VSARIMA, loadings, DynamicFactorModel, IntegratedRandomWalk,
+    Matern
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
@@ -83,6 +84,8 @@ include("models/dummy_seasonal.jl")
 include("models/local_trend.jl")
 include("models/cycle.jl")
 include("models/trig_seasonal.jl")
+include("models/integrated_random_walk.jl")
+include("models/matern.jl")
 include("models/ets.jl")
 include("models/covariates.jl")
 include("models/arima.jl")
