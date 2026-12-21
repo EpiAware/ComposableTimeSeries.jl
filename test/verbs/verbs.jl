@@ -1,7 +1,7 @@
 @testsnippet VerbLoops begin
     using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Difference,
-        ARIMA, SARIMA, chain, link, observe, simulate, innovations, loglik,
-        parameters
+        RandomWalk, ARIMA, SARIMA, chain, add, replicate, link, observe,
+        simulate, innovations, loglik, parameters
     using Distributions: Normal, Poisson, logpdf, quantile
     using StableRNGs: StableRNG
 
@@ -66,6 +66,40 @@ end
         arma_loop(vcat(1.0, -spread(θ.Φ, 4)), [1.0], ε)
     @test simulate(SeasonalMA(1, 4), (Θ = θ.Θ, σ = 1.0), ε) ≈
         arma_loop([1.0], vcat(1.0, spread(θ.Θ, 4)), ε)
+end
+
+@testitem "add sums its blocks" setup = [VerbLoops] begin
+    rng = StableRNG(13)
+    m = add(level = RandomWalk(), cycle = AR(2))
+    θ = (level = (; σ = 0.5), cycle = (φ = [0.5, -0.2], σ = 1.0))
+    ε = (level = randn(rng, 40), cycle = randn(rng, 40))
+    x = randn(rng, 40)
+    y = simulate(m, θ, ε; input = x)
+    @test y ≈ simulate(RandomWalk(), θ.level, ε.level; input = x) .+
+        simulate(AR(2), θ.cycle, ε.cycle; input = x)
+    @test y ≈ cumsum(0.5 .* ε.level .+ x) .+
+        arma_loop([1.0, -0.5, 0.2], [1.0], ε.cycle .+ x)
+    @test keys(parameters(m)) == (:level, :cycle)
+    @test_throws ArgumentError innovations(m, θ, y)
+    @test_throws ArgumentError loglik(m, θ, y, θ -> Normal(0, 1))
+    @test_throws ArgumentError add()
+end
+
+@testitem "replicate runs series as rows" setup = [VerbLoops] begin
+    rng = StableRNG(14)
+    m = ARIMA(1, 1, 1)
+    θ = (θ = [0.3], σ = 0.7, φ = [0.6])
+    E = randn(rng, 3, 30)
+    Y = simulate(replicate(m, 3), θ, E)
+    for i in 1:3
+        @test Y[i, :] ≈ simulate(m, θ, E[i, :])
+    end
+    @test innovations(replicate(m, 3), θ, Y) ≈ θ.σ .* E
+    ℓ = sum(logpdf.(Normal(0, θ.σ), θ.σ .* E))
+    @test loglik(replicate(m, 3), θ, Y) ≈ ℓ
+    @test_throws DimensionMismatch simulate(replicate(m, 2), θ, E)
+    @test_throws DimensionMismatch simulate(replicate(m, 3), θ, E[1, :])
+    @test_throws ArgumentError replicate(m, 0)
 end
 
 @testitem "link and observe" setup = [VerbLoops] begin

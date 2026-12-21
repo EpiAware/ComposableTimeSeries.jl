@@ -38,7 +38,7 @@ include("docstrings.jl")
 
 public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, loglik, AR, MA, SeasonalAR, SeasonalMA, Difference,
-    RandomWalk, chain, link, observe, ARIMA, SARIMA
+    RandomWalk, chain, add, replicate, link, observe, ARIMA, SARIMA
 
 include("interface.jl")
 include("blocks.jl")
