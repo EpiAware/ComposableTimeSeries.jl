@@ -55,7 +55,7 @@ function _transition(b::IntegratedRandomWalk, θ)
 end
 
 # The noise enters the last state only, through a `k × 1` loading.
-function _state_noise(b::IntegratedRandomWalk, θ, ε)
+function _noise_to_states(b::IntegratedRandomWalk, θ, ε)
     return _last_state(b) * _noise(b, θ, ε)
 end
 function _last_state(b::IntegratedRandomWalk)

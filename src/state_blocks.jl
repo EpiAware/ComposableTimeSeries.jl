@@ -1,7 +1,7 @@
 # A block whose state is a vector, stepped by one coupled recurrence over
 # the states; its output is `Z` times the state. By default each state has
 # its own noise term, scaled by `noise_scale`; a block with other state
-# noise sets `nnoise` and `_state_noise`. With more noise terms than outputs
+# noise sets `nnoise` and `_noise_to_states`. With more noise terms than outputs
 # it has no inverse.
 abstract type _StateBlock <: AbstractBlock end
 
@@ -9,7 +9,7 @@ nstate(::_StateBlock) = 1
 _vector_state(::_StateBlock) = true
 _nstates(b::_StateBlock) = length(_observation(b))
 nnoise(b::_StateBlock) = _nstates(b)
-_state_noise(b::_StateBlock, θ, ε) = _noise(b, θ, ε)
+_noise_to_states(b::_StateBlock, θ, ε) = _noise(b, θ, ε)
 function build(b::_StateBlock, θ)
     T = _transition(b, θ)
     m = size(T, 1)
@@ -17,7 +17,8 @@ function build(b::_StateBlock, θ)
     return (forward = Recurrence(kernel), inverse = nothing)
 end
 
-function _simulate(b::_StateBlock, θ, ε, input, history, operators)
+# The noise of each state and the states' history.
+function _state_noise(b::_StateBlock, θ, ε, input, history)
     input === nothing || throw(
         ArgumentError("a block with a vector state takes no input")
     )
@@ -28,9 +29,19 @@ function _simulate(b::_StateBlock, θ, ε, input, history, operators)
     _check_states(ε, nnoise(b), "the draws", per)
     history === nothing ||
         _check_states(history, _nstates(b), "the history")
-    u = _state_noise(b, θ, ε)
-    states = _forward(operators.forward, u, _history(b, u, history))
+    u = _noise_to_states(b, θ, ε)
+    return u, _history(b, u, history)
+end
+
+function _simulate(b::_StateBlock, θ, ε, input, history, operators)
+    u, h = _state_noise(b, θ, ε, input, history)
+    states = _forward(operators.forward, u, h)
     return vec(permutedims(_observation(b)) * states)
+end
+function _resume(b::_StateBlock, θ, ε, input, history, operators)
+    u, h = _state_noise(b, θ, ε, input, history)
+    states, state = _forward_resume(operators.forward, u, h)
+    return vec(permutedims(_observation(b)) * states), state
 end
 
 # The draws and history of a block with a vector state are matrices with

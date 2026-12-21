@@ -98,7 +98,7 @@ end
 
 # Correlated noise across the states: the lower Cholesky factor of its
 # covariance times standard draws.
-function _state_noise(b::Matern, θ, ε)
+function _noise_to_states(b::Matern, θ, ε)
     _, _, Q = _matern_arrays(b, θ)
     return _lower_cholesky(b, Q) * ε
 end

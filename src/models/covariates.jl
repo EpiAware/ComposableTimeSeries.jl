@@ -72,6 +72,10 @@ function _simulate(c::Covariates, θ, ε, input, history, operators)
     T = input === nothing ? 0 : size(input, 2)
     return _covariate_effect(c, input, history, operators.forward, T)
 end
+function _resume(c::Covariates, θ, ε, input, history, operators)
+    y = _simulate(c, θ, ε, input, history, operators)
+    return y, _last(input, _history(c, input, history))
+end
 
 function _history(c::Covariates, x, ::Nothing)
     return fill!(similar(x, c.k, c.lags), 0)

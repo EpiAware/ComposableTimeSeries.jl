@@ -76,6 +76,11 @@ function _simulate(l::Loaded, θ, ε, input, history, operators)
     x = _simulate(l.block, θ, ε, input, history, operators)
     return Λ * _as_rows(x)
 end
+function _resume(l::Loaded, θ, ε, input, history, operators)
+    Λ = _check_loadings(l, θ)
+    x, state = _resume(l.block, θ, ε, input, history, operators)
+    return Λ * _as_rows(x), state
+end
 
 # A block over one series gives a vector: one row of a matrix over time.
 _as_rows(x::AbstractVector) = permutedims(x)

@@ -116,6 +116,18 @@ function _simulate(c::Chain, θ, ε, input, history, operators)
     return _forward(Base.tail(operators.forward), y, h)
 end
 
+# The state of a chain has one history per block.
+function _resume(c::Chain, θ, ε, input, history, operators)
+    hs = _histories(c, history)
+    y, h1 = _resume(
+        first(c.blocks), θ, ε, input, first(hs), _first_operators(operators)
+    )
+    rest = Base.tail(c.blocks)
+    h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
+    z, hr = _forward_resume(Base.tail(operators.forward), y, h)
+    return z, (h1, hr...)
+end
+
 function _innovations(c::Chain, θ, y, input, history, operators)
     hs = _histories(c, history)
     rest = Base.tail(c.blocks)
@@ -183,9 +195,9 @@ end
 
 function simulate(
         s::Sum, θ, ε; input = nothing, history = nothing,
-        operators = build(s, θ)
+        operators = build(s, θ), record = nothing
     )
-    return _simulate(s, θ, ε, input, history, operators)
+    return _record(s, θ, ε, input, history, operators, record)
 end
 
 # Checks only, so the selections below stay type stable.
@@ -205,6 +217,18 @@ function _simulate(s::Sum, θ, ε, input, history, operators)
         s.blocks, θ[K], ε[K], hs, operators
     )
     return +(values(ys)...)
+end
+
+# The state of a sum has one history per block, under the block's key.
+function _resume(s::Sum, θ, ε, input, history, operators)
+    K = keys(s.blocks)
+    _check_keys(ε, K, "the draws")
+    hs = history === nothing ? map(_ -> nothing, s.blocks) : history[K]
+    rs = map(
+        (b, t, e, h, o) -> _resume(b, t, e, input, h, o),
+        s.blocks, θ[K], ε[K], hs, operators
+    )
+    return +(map(first, values(rs))...), map(last, rs)
 end
 
 function _innovations(::Sum, θ, y, input, history, operators)
@@ -302,6 +326,12 @@ _check_history(r::Replicate, history) = _check_rows(r, history)
 function _simulate(r::Replicate, θ, ε, input, history, operators)
     ε === nothing && _rows(r, input)
     return _simulate(
+        r.block, θ, _rows(r, ε), input, _check_history(r, history), operators
+    )
+end
+function _resume(r::Replicate, θ, ε, input, history, operators)
+    ε === nothing && _rows(r, input)
+    return _resume(
         r.block, θ, _rows(r, ε), input, _check_history(r, history), operators
     )
 end
