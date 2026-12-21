@@ -48,7 +48,7 @@ function SeasonalVMA(m::Integer, Q::Integer, s::Integer; noise::Bool = true)
     return SeasonalVMA{noise}(_series_count(m), _order(Q), _period(s))
 end
 
-parameters(b::SeasonalVMA) = _vector_parameters(b, :Θ, b.Q)
+parameters(b::SeasonalVMA) = _with_scales(b, (; Θ = _couplings(b, b.Q)))
 nstate(b::SeasonalVMA) = b.Q * b.s
 
 function build(b::SeasonalVMA, θ)
