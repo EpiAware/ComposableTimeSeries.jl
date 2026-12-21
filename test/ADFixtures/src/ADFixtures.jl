@@ -13,9 +13,9 @@ using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoEnzyme, AutoMooncake,
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
-using ComposableTimeSeries: AR, MA, Difference, RandomWalk, parameters,
-    simulate, innovations, loglik
-using Distributions: Normal
+using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, link,
+    observe, parameters, simulate, innovations, loglik
+using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
 using TransformVariables: as, dimension, transform, transform_and_logjac
 
@@ -65,6 +65,19 @@ end
 function _innovations(x, block, y)
     θ = transform(as(parameters(block)), x)
     return sum(abs2, innovations(block, θ, y))
+end
+
+# The log likelihood of a named model with its default noise, from
+# unconstrained values, plus the log Jacobian.
+function _model_loglik(x, model, y)
+    θ, lj = transform_and_logjac(as(parameters(model)), x)
+    return loglik(model, θ, y) + lj
+end
+
+# The log likelihood of observations `y` given the latent draws `ε`.
+function _observed_loglik(x, model, y, ε)
+    θ = transform(as(parameters(model)), x)
+    return loglik(model, θ, y, ε)
 end
 
 function _scenario(f, x, contexts, name, with_reference)
@@ -130,6 +143,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             (x, y) -> _innovations(x, MA(2), y), 0.3 .* randn(rng, 3),
             (Constant(y),), "MA(2) innovations", with_reference
+        )
+    )
+    for (name, model, data) in (
+            ("ARIMA(2,1,1)", ARIMA(2, 1, 1), y),
+        )
+        x = 0.3 .* randn(rng, dimension(as(parameters(model))))
+        push!(
+            out, _scenario(
+                (x, y) -> _model_loglik(x, model, y), x, (Constant(data),),
+                "$name log likelihood", with_reference
+            )
+        )
+    end
+    counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
+    push!(
+        out, _scenario(
+            (x, y, ε) -> _observed_loglik(x, counts, y, ε), [0.2, -0.5],
+            (Constant(Float64.(rand(rng, 0:5, T))), Constant(ε)),
+            "observe(link(AR(1), exp), Poisson) log likelihood",
+            with_reference
         )
     )
     return out

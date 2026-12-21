@@ -11,7 +11,7 @@
 # (`TUTORIAL_STUBS`, `FORCE_STUB_TUTORIALS`, `TUTORIAL_ENVIRONMENTS`) uses the
 # same relative path. Light tutorials emit `@example` blocks Documenter runs
 # in-process; keep cheap tutorials here.
-const LIGHT_TUTORIALS = String[]
+const LIGHT_TUTORIALS = String["composing-models.jl"]
 
 # Heavy tutorials (live MCMC fits, multi-backend AD, plotting) each run once
 # in a fresh subprocess so native/memory state cannot accumulate. The
@@ -219,7 +219,7 @@ const HISTORY_REGRESSION_THRESHOLD = 1.1
 # The getting-started sub-group is always placed first. A Literate page is
 # named by its rendered `.md`, and its source is registered above by the same
 # relative path (`"getting-started/first-fit.jl"`).
-const TUTORIALS = Pair{String, Any}[]
+const TUTORIALS = Pair{String, Any}["Composing models" => "composing-models.md"]
 
 # How-to guides: task pages and the FAQ, under `docs/src/how-to/`.
 const HOW_TO_GUIDES = Pair{String, Any}[]
