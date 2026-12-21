@@ -6,7 +6,7 @@
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
     statespace, ETS, linear_gaussian, simulate, innovations, parameters,
-    INGARCH, IntegratedRandomWalk, Matern, WhiteNoise
+    INGARCH, IntegratedRandomWalk, WhiteNoise
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson, logpdf
 using GeneralisedFilters: GeneralisedFilters, KalmanFilter
@@ -117,8 +117,8 @@ state, ll = GeneralisedFilters.filter(ssm, KalmanFilter(), [[v] for v in y_bsm])
 state.μ
 
 # Smooth trends are state-space blocks too.
-# An integrated random walk of order 2 is the discrete prior of a cubic smoothing spline, and a Matérn process of smoothness 1/2, 3/2 or 5/2 has an exact state-space form at unit steps.
-# Each adds to irregular noise like any other block.
+# An integrated random walk of order 2 is the discrete prior of a cubic smoothing spline.
+# It adds to irregular noise like any other block.
 
 smooth = add(trend = IntegratedRandomWalk(2), irregular = WhiteNoise())
 θ_smooth = (trend = (; σ = 0.05), irregular = (; σ = 0.3))
@@ -132,13 +132,6 @@ logpdf(
         filter = KalmanFilter()
     ), y_smooth
 )
-
-# The Matérn block gives its stationary covariance, the natural start for its filter.
-
-gp = Matern(3 / 2)
-θ_gp = (σ = 1.0, ℓ = 5.0)
-y_gp = simulate(gp, θ_gp, randn(Xoshiro(17), 2, 40))
-logpdf(gp(θ_gp; cov = statespace(gp, θ_gp).P, filter = KalmanFilter()), y_gp)
 
 # ## `replicate`
 #

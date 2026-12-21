@@ -1,17 +1,11 @@
 @testsnippet SmoothBlocks begin
-    using ComposableTimeSeries: IntegratedRandomWalk, Matern, RandomWalk,
+    using ComposableTimeSeries: IntegratedRandomWalk, RandomWalk,
         statespace, simulate, innovations, parameters
     using Distributions: MvNormal, logpdf
     using GeneralisedFilters: KalmanFilter
-    using LinearAlgebra: Symmetric, cholesky
+    using LinearAlgebra: Symmetric
     using StableRNGs: StableRNG
 
-    # The Matérn covariance at distance `r`.
-    function matern_kernel(ν, r, σ, ℓ)
-        ν == 1 / 2 && return σ^2 * exp(-r / ℓ)
-        ν == 3 / 2 && return σ^2 * (1 + √3 * r / ℓ) * exp(-√3 * r / ℓ)
-        return σ^2 * (1 + √5 * r / ℓ + 5r^2 / (3ℓ^2)) * exp(-√5 * r / ℓ)
-    end
     # The states from `x_t = A x_{t-1} + u_t`, by a loop over time.
     function state_loop(A, u)
         x = zero(u)
@@ -39,6 +33,7 @@ end
     @test simulate(IntegratedRandomWalk(1), (; σ = 0.7), ε) ≈
         simulate(RandomWalk(), (; σ = 0.7), vec(ε))
     @test keys(parameters(IntegratedRandomWalk(2))) == (:σ,)
+    @inferred parameters(IntegratedRandomWalk(2))
     @test_throws ArgumentError IntegratedRandomWalk(0)
     @test_throws ArgumentError simulate(
         IntegratedRandomWalk(2), (; σ = 1.0), randn(rng, 2, 5)
@@ -66,27 +61,4 @@ end
     d = b(θ; filter = KalmanFilter(), cov = [1.0 0.0; 0.0 1.0])
     Σ = Symmetric(L * permutedims(L) + H * permutedims(H))
     @test logpdf(d, y) ≈ logpdf(MvNormal(Σ), y)
-end
-
-@testitem "Matérn Kalman likelihood is the Gaussian process" setup =
-    [SmoothBlocks] begin
-    rng = StableRNG(383)
-    θ = (σ = 1.3, ℓ = 2.5)
-    for ν in (1 / 2, 3 / 2, 5 / 2)
-        b = Matern(ν)
-        ss = statespace(b, θ)
-        K = [matern_kernel(ν, abs(t - s), θ.σ, θ.ℓ) for t in 1:15, s in 1:15]
-        y = rand(rng, MvNormal(Symmetric(K)))
-        d = b(θ; filter = KalmanFilter(), cov = ss.P)
-        @test logpdf(d, y) ≈ logpdf(MvNormal(Symmetric(K)), y)
-        @test ss.T * ss.P * permutedims(ss.T) + ss.Q ≈ ss.P
-        k = Int(ν + 1 / 2)
-        ε = randn(rng, k, 20)
-        L = cholesky(Symmetric(ss.Q)).L
-        @test simulate(b, θ, ε) ≈ state_loop(ss.T, L * ε)[1, :]
-    end
-    @test statespace(Matern(1 / 2), θ).T[1, 1] ≈ exp(-1 / θ.ℓ)
-    @test keys(parameters(Matern(3 / 2))) == (:σ, :ℓ)
-    @test_throws ArgumentError Matern(1.0)
-    @inferred parameters(Matern(5 / 2))
 end

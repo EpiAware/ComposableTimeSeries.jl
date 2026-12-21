@@ -17,7 +17,7 @@ using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations,
     forecast
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
-    SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk, Matern
+    SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility
@@ -526,34 +526,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "DynamicFactorModel(4, 2) simulate", with_reference
         )
     )
-    spline = add(trend = IntegratedRandomWalk(2), irregular = WhiteNoise())
-    for (name, block, k, scored) in (
-            ("IntegratedRandomWalk(2)", IntegratedRandomWalk(2), 1, spline),
-            ("Matern(3/2)", Matern(3 / 2), 2, Matern(3 / 2)),
-            ("Matern(5/2)", Matern(5 / 2), 3, Matern(5 / 2)),
+    irw = IntegratedRandomWalk(2)
+    push!(
+        out, _scenario(
+            (x, ε) -> _simulate(x, irw, ε), [0.1],
+            (Constant(randn(rng, 1, T)),), "IntegratedRandomWalk(2) simulate",
+            with_reference
         )
-        x = 0.2 .* randn(rng, dimension(as(parameters(block))))
-        push!(
-            out, _scenario(
-                (x, ε) -> _simulate(x, block, ε), x,
-                (Constant(randn(rng, k, T)),), "$name simulate", with_reference
-            )
+    )
+    # A bare integrated random walk has a deterministic first output from a
+    # fixed start, so its likelihood is scored with irregular noise.
+    spline = add(trend = irw, irregular = WhiteNoise())
+    spline_cov = [i == j ? 2.0 : 0.0 for i in 1:3, j in 1:3]
+    push!(
+        out, _scenario(
+            (x, y, cov) -> _kalman(x, spline, y, cov), [0.1, -0.2],
+            (Constant(y), Constant(spline_cov)),
+            "add(IntegratedRandomWalk(2), WhiteNoise()) Kalman log likelihood",
+            with_reference
         )
-        # A bare integrated random walk has a deterministic first output from
-        # a fixed start, so its likelihood is scored with irregular noise.
-        m = k + (scored === spline ? 2 : 0)
-        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
-        spline_name = "add(IntegratedRandomWalk(2), WhiteNoise())"
-        label = scored === spline ? spline_name : name
-        push!(
-            out, _scenario(
-                (x, y, cov) -> _kalman(x, scored, y, cov),
-                0.2 .* randn(rng, dimension(as(parameters(scored)))),
-                (Constant(y), Constant(cov)),
-                "$label Kalman log likelihood", with_reference
-            )
-        )
-    end
+    )
     for (name, model, data, ahead) in (
             ("ARIMA(1, 1, 1)", ARIMA(1, 1, 1), cumsum(y), randn(rng, 10)),
             ("ETS(:A, :Ad, :A; period = 4)", seasonal, y, randn(rng, 10)),
