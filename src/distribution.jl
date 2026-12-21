@@ -31,10 +31,16 @@ end
 # The same distribution at new parameter values.
 function _rebind(d::BoundModel{V}, θ) where {V}
     return _bound(
-        V, d.model, θ, d.n, d.noise, d.input, d.history, d.filter, d.cov,
-        d.mean, _build(d.model, θ), d.latent, d.priors
+        V, d.model, θ, d.n, d.noise, _own(d.input), _own(d.history),
+        d.filter, _own(d.cov), _own(d.mean), _build(d.model, θ),
+        _own(d.latent), d.priors
     )
 end
+
+# The template's arrays are copied, so the rebound model owns its memory
+# rather than holding constant arrays next to the new parameter values.
+_own(x) = x
+_own(x::AbstractArray) = copy(x)
 _build(model, θ) = build(model, θ)
 _build(o::Observed, θ) = build(o.block, θ)
 
