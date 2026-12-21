@@ -1,15 +1,16 @@
 # # [Multivariate models](@id multivariate-models)
 #
-# This page builds a vector autoregression, a model for several series that affect each other, then a seasonal vector ARIMA model.
+# This page builds a vector autoregression, a model for several series that affect each other, then a seasonal vector ARIMA model and a dynamic factor model.
 # It simulates the series, recovers the noise and scores the series, as [Getting started](@ref getting-started) does for one series.
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, AlgebraOfGraphics and CairoMakie.
+# This page uses ComposableTimeSeries, Distributions, GeneralisedFilters, AlgebraOfGraphics and CairoMakie.
 
-using ComposableTimeSeries: VAR, VSARIMA, Difference, chain, parameters,
-    simulate, innovations
+using ComposableTimeSeries: VAR, VSARIMA, DynamicFactorModel, Difference,
+    chain, parameters, simulate, innovations
 using Distributions: MvNormal, logpdf
+using GeneralisedFilters: KalmanFilter
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
 
@@ -123,3 +124,38 @@ draw(
 # The log likelihood is that of the noise, as for the other models.
 
 logpdf(seasonal(θ_seasonal), monthly)
+
+# ## Dynamic factor models
+#
+# A dynamic factor model explains many series with a few latent factors.
+# `DynamicFactorModel(m, k)` loads `k` factors that follow a VAR onto `m` series, each with noise of its own.
+
+factor_model = DynamicFactorModel(6, 1)
+keys(parameters(factor_model))
+
+# Here one persistent factor drives six series, with loadings from 0.5 to 2.
+# The factor's noise scale is fixed at one, as the loadings already set the scale.
+
+θ_factor = (
+    factors = (
+        φ = fill(0.9, 1, 1, 1), σ = [1.0],
+        Λ = reshape(collect(range(0.5, 2.0; length = 6)), 6, 1),
+    ),
+    irregular = (φ = zeros(6, 6, 0), σ = fill(0.5, 6)),
+)
+draws = (
+    factors = randn(Xoshiro(4), 1, 100),
+    irregular = randn(Xoshiro(5), 6, 100),
+)
+panel = simulate(factor_model, θ_factor, draws)
+draw(
+    data(series_table(panel)) * mapping(:t, :y; color = :series) *
+        visual(Lines);
+    axis = (xlabel = "Time", ylabel = "y")
+)
+
+# The model has more noise terms than series, so the noise cannot be recovered from the series.
+# The Kalman filter from GeneralisedFilters.jl gives the log likelihood instead, from the covariance of the initial state, one factor and six irregular terms.
+
+cov = [i == j ? 1.0 : 0.0 for i in 1:7, j in 1:7]
+logpdf(factor_model(θ_factor; filter = KalmanFilter(), cov), panel)

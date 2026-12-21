@@ -17,10 +17,9 @@ function _series_count(m)
 end
 
 # The couplings, `m × m × k`, and with noise one scale per series.
-function _vector_parameters(b::_VectorBlock{N}, name, k) where {N}
-    c = NamedTuple{(name,)}((as(Array, asℝ, b.m, b.m, k),))
-    return N ? merge(c, (; σ = as(Vector, asℝ₊, b.m))) : c
-end
+_couplings(b::_VectorBlock, k) = as(Array, asℝ, b.m, b.m, k)
+_with_scales(b::_VectorBlock{false}, c) = c
+_with_scales(b::_VectorBlock{true}, c) = merge(c, (; σ = as(Vector, asℝ₊, b.m)))
 
 function _independent_normal_noise(θ)
     return MvNormal(Diagonal(θ.σ .^ 2))

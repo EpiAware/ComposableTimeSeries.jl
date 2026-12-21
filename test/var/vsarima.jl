@@ -92,3 +92,14 @@ end
         VMA(2, 1), (θ = zeros(2, 2, 2), σ = [1.0, 1.0]), randn(2, 5)
     )
 end
+
+@testitem "Vector block parameters are inferred" setup = [VectorSpread] begin
+    using Test: @inferred
+    for b in (
+            VAR(2, 1), VAR(2, 1; noise = false), VMA(2, 2),
+            SeasonalVAR(2, 1, 4), SeasonalVMA(2, 1, 4; noise = false),
+        )
+        @inferred parameters(b)
+    end
+    @inferred parameters(VSARIMA(2, (1, 1, 1), (1, 0, 1), 4))
+end

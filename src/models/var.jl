@@ -48,9 +48,31 @@ function VAR(m::Integer, p::Integer; noise::Bool = true)
     return VAR{noise}(_series_count(m), _order(p))
 end
 
-parameters(b::VAR) = _vector_parameters(b, :φ, b.p)
+parameters(b::VAR) = _with_scales(b, (; φ = _couplings(b, b.p)))
 nstate(b::VAR) = b.p
 
 function build(b::VAR, θ)
     return _vector_autoregression(_check_coupling(θ.φ, b.m, b.p, "φ"))
+end
+
+# The companion form: the state is the last `p` outputs, newest first, and
+# the output is the first `m` states. With `p = 0` the state is the noise of
+# the current step, as for `WhiteNoise`.
+function statespace(b::VAR{true}, θ)
+    m, k = b.m, max(b.p, 1)
+    φ = _check_coupling(θ.φ, b.m, b.p, "φ")
+    σ = noise_scale(b, θ)
+    z = zero(eltype(φ))
+    T = [_var_transition(φ, m, i, j, z) for i in 1:(m * k), j in 1:(m * k)]
+    R = [i == j ? one(z) : z for i in 1:(m * k), j in 1:m]
+    return (T = T, R = R, Q = Matrix(Diagonal(σ .^ 2)), Z = R)
+end
+
+# Block row 1 holds `φ_l` in block column `l`; the blocks below the diagonal
+# shift each past output down by one lag.
+function _var_transition(φ, m, i, j, z)
+    bi, ri = divrem(i - 1, m)
+    bj, rj = divrem(j - 1, m)
+    bi == 0 && return bj < size(φ, 3) ? φ[ri + 1, rj + 1, bj + 1] : z
+    return bi == bj + 1 && ri == rj ? one(z) : z
 end

@@ -16,7 +16,7 @@ import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
-    SeasonalVMA, VSARIMA
+    SeasonalVMA, VSARIMA, DynamicFactorModel
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
@@ -91,6 +91,13 @@ end
 function _sum_simulate(x, model, ε1, ε2)
     θ = transform(as(parameters(model)), x)
     return sum(abs2, simulate(model, θ, (level = ε1, cycle = ε2)))
+end
+
+# A summary of a factor model's path from fixed draws for the factors and
+# the irregular terms.
+function _factor_simulate(x, model, εf, εi)
+    θ = transform(as(parameters(model)), x)
+    return sum(abs2, simulate(model, θ, (factors = εf, irregular = εi)))
 end
 
 # A user's modifier: exponential smoothing then a soft cap.
@@ -419,6 +426,29 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
+    factor_model = DynamicFactorModel(4, 2)
+    for (name, model, data, m) in (
+            ("VAR(2, 1)", VAR(2, 1), randn(rng, 2, T), 2),
+            ("DynamicFactorModel(4, 2)", factor_model, randn(rng, 4, T), 6),
+        )
+        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
+        push!(
+            out, _scenario(
+                (x, y, cov) -> _kalman(x, model, y, cov),
+                0.2 .* randn(rng, dimension(as(parameters(model)))),
+                (Constant(data), Constant(cov)),
+                "$name Kalman log likelihood", with_reference
+            )
+        )
+    end
+    push!(
+        out, _scenario(
+            (x, εf, εi) -> _factor_simulate(x, factor_model, εf, εi),
+            0.2 .* randn(rng, dimension(as(parameters(factor_model)))),
+            (Constant(randn(rng, 2, T)), Constant(randn(rng, 4, T))),
+            "DynamicFactorModel(4, 2) simulate", with_reference
+        )
+    )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(

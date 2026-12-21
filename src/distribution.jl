@@ -114,6 +114,8 @@ _variate(::Replicate) = Matrixvariate
 _variate(::_VectorBlock) = Matrixvariate
 _variate(c::Chain) = _variate(first(c.blocks))
 _variate(r::Regression) = _variate(r.block)
+_variate(::Loaded) = Matrixvariate
+_variate(s::Sum) = _variate(first(s.blocks))
 
 function _length(d::BoundModel)
     d.n === nothing && throw(
@@ -130,6 +132,8 @@ _nseries(b::_VectorBlock) = b.m
 _nseries(c::Chain) = _nseries(first(c.blocks))
 _nseries(r::Regression) = _nseries(r.block)
 _nseries(o::Observed) = _nseries(o.block)
+_nseries(l::Loaded) = l.m
+_nseries(s::Sum) = _nseries(first(s.blocks))
 
 function Base.show(io::IO, d::BoundModel)
     return print(io, "distribution of ", nameof(typeof(d.model)), " series")
@@ -245,3 +249,4 @@ _draw_size(r::Replicate, n) = (r.n, n)
 _draw_size(b::_VectorBlock, n) = (b.m, n)
 _draw_size(c::Chain, n) = _draw_size(first(c.blocks), n)
 _draw_size(r::Regression, n) = _draw_size(r.block, n)
+_draw_size(l::Loaded, n) = _draw_size(l.block, n)
