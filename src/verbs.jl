@@ -425,7 +425,7 @@ Observations of the output of `block`.
 
 `obs(μ, θ)` gives the distribution of the observation at a step whose
 output is `μ`: a Distributions.jl distribution or any object with
-`Distributions.logpdf` and `Distributions.quantile` methods.
+`DensityInterface.logdensityof` and `Distributions.quantile` methods.
 The observed model's parameters are those of `block` merged with
 `parameters`, the observation model's own transformations.
 
