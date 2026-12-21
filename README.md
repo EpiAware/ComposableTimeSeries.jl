@@ -16,8 +16,6 @@ ComposableTimeSeries.jl has two uses.
 It fits and forecasts time series models such as ARIMA and exponential smoothing.
 It also gives the same models as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
 
-The package is at an early stage and under active development, so its interface may change.
-
 ## Why ComposableTimeSeries.jl?
 
 - Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them, so a new model is a new combination rather than a new implementation.
@@ -28,7 +26,7 @@ The package is at an early stage and under active development, so its interface 
 
 ## Installation
 
-ComposableTimeSeries supports Julia 1.12 and later.
+ComposableTimeSeries works on Julia 1.12, 1.13 and later.
 On Julia 1.13 or later, install it from GitHub.
 The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
 
@@ -38,7 +36,7 @@ Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
 ```
 
-On Julia 1.12, clone the repository and instantiate its environment instead:
+The package pins ComposableRecurrences.jl to a git commit, and the package manager in Julia 1.12 does not follow such pins in a dependency, so on Julia 1.12 clone the repository and instantiate its environment instead:
 
 ```sh
 git clone https://github.com/EpiAware/ComposableTimeSeries.jl
