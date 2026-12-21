@@ -17,7 +17,8 @@ using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations, loglik
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
-    BasicStructuralModel, statespace, ETS
+    BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
+using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
@@ -135,6 +136,13 @@ end
 function _statespace(x, model)
     ss = statespace(model, transform(as(parameters(model)), x))
     return sum(abs2, ss.T) + sum(abs2, ss.R) + sum(abs2, ss.Q)
+end
+
+# The Kalman filter log likelihood of `y`, from unconstrained values `x`,
+# plus the log Jacobian, with a fixed initial state covariance.
+function _kalman(x, model, y, cov)
+    θ, lj = transform_and_logjac(as(parameters(model)), x)
+    return loglik(model, θ, y, KalmanFilter(); cov) + lj
 end
 
 function _scenario(f, x, contexts, name, with_reference)
@@ -347,6 +355,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             with_reference
         )
     )
+    for (name, model, m) in (
+            ("LocalLevelModel", LocalLevelModel(), 2),
+            ("BasicStructuralModel(4)", bsm, 6),
+            (
+                "add(ar = AR(2), irregular = WhiteNoise())",
+                add(ar = AR(2), irregular = WhiteNoise()), 3,
+            ),
+        )
+        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
+        n = dimension(as(parameters(model)))
+        push!(
+            out, _scenario(
+                (x, y, cov) -> _kalman(x, model, y, cov),
+                0.3 .* randn(rng, n), (Constant(y), Constant(cov)),
+                "$name Kalman log likelihood", with_reference
+            )
+        )
+    end
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     push!(
         out, _scenario(

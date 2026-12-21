@@ -5,9 +5,11 @@
 
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, ETS, simulate, innovations, loglik, parameters
+    statespace, ETS, linear_gaussian, simulate, innovations, loglik, parameters
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson
+using GeneralisedFilters: GeneralisedFilters, KalmanFilter
+using LinearAlgebra: Diagonal
 using Random: Xoshiro
 using TransformVariables: as, asℝ, asℝ₊, as𝕀
 
@@ -97,8 +99,20 @@ draws_bsm = (
 simulate(bsm, θ_bsm, draws_bsm)
 size(statespace(bsm, θ_bsm).T)
 
-# A sum has no inverse, so it has no `loglik`.
-#
+# A sum has no inverse, so its likelihood comes from a Kalman filter in
+# GeneralisedFilters.jl, given the covariance of the initial state.
+
+initial = Matrix(Diagonal(vcat(fill(10.0, 5), 0.0)))
+y_bsm = simulate(bsm, θ_bsm, draws_bsm)
+loglik(bsm, θ_bsm, y_bsm, KalmanFilter(); cov = initial)
+
+# `linear_gaussian` gives the GeneralisedFilters.jl model itself, for its
+# filters and smoothers.
+
+ssm = linear_gaussian(bsm, θ_bsm; cov = initial)
+state, ll = GeneralisedFilters.filter(ssm, KalmanFilter(), [[v] for v in y_bsm])
+state.μ
+
 # ## `replicate`
 #
 # `replicate` runs several series with shared parameters in one call.
