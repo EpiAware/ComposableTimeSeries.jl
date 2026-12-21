@@ -15,9 +15,12 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations, loglik
+using ComposableTimeSeries: custom, chain
+using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson
 using StableRNGs: StableRNG
-using TransformVariables: as, dimension, transform, transform_and_logjac
+using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
+    transform_and_logjac
 
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios
@@ -85,6 +88,27 @@ function _sum_simulate(x, model, ε1, ε2)
     θ = transform(as(parameters(model)), x)
     return sum(abs2, simulate(model, θ, (level = ε1, cycle = ε2)))
 end
+
+# A user's modifier: exponential smoothing then a soft cap.
+struct SmoothCap{A, C}
+    a::A
+    c::C
+end
+ComposableRecurrences.init(::SmoothCap, θ, history) = last(history)
+function ComposableRecurrences.step(::SmoothCap, θ, v, s)
+    s′ = θ.a * s + (1 - θ.a) * v
+    return θ.c * tanh(s′ / θ.c), s′
+end
+
+const _capped = custom(
+    θ -> Recurrence(θ.φ; modifiers = (SmoothCap(θ.a, θ.c),));
+    parameters = (φ = as(Vector, asℝ, 1), σ = asℝ₊, a = as𝕀, c = asℝ₊),
+    nstate = 1
+)
+const _custom_ar = custom(
+    θ -> Recurrence(θ.φ); inverse = θ -> Convolution(vcat(1.0, -θ.φ)),
+    parameters = (φ = as(Vector, asℝ, 2), σ = asℝ₊), nstate = 2
+)
 
 function _scenario(f, x, contexts, name, with_reference)
     return DIT.Scenario{:gradient, :out}(
@@ -175,6 +199,21 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             0.3 .* randn(rng, dimension(as(parameters(sum_model)))),
             (Constant(ε), Constant(randn(rng, T))),
             "add(level, cycle) simulate", with_reference
+        )
+    )
+    push!(
+        out, _scenario(
+            (x, ε) -> _simulate(x, chain(_capped, Difference(1)), ε),
+            [0.4, -0.3, 0.2, 0.3], (Constant(ε),),
+            "chain(custom smooth-cap AR(1), Difference(1)) simulate",
+            with_reference
+        )
+    )
+    push!(
+        out, _scenario(
+            (x, y) -> _loglik(x, _custom_ar, y), 0.3 .* randn(rng, 3),
+            (Constant(y),), "custom AR(2) with inverse log likelihood",
+            with_reference
         )
     )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
