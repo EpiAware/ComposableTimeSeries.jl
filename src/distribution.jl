@@ -107,9 +107,11 @@ _steps(n::Integer, input) = Int(n)
 _steps(::Nothing, ::Nothing) = nothing
 _steps(::Nothing, input) = size(input, ndims(input))
 
-# Series are vectors, except for a replicated model with one row per series.
+# Series are vectors, except for a replicated model or a VAR, with one row
+# per series.
 _variate(block) = Multivariate
 _variate(::Replicate) = Matrixvariate
+_variate(::VAR) = Matrixvariate
 _variate(c::Chain) = _variate(first(c.blocks))
 _variate(r::Regression) = _variate(r.block)
 
@@ -124,6 +126,7 @@ Base.length(d::BoundModel{Multivariate}) = _length(d)
 Base.size(d::BoundModel{Matrixvariate}) = (_nseries(d.model), _length(d))
 
 _nseries(r::Replicate) = r.n
+_nseries(b::VAR) = b.m
 _nseries(c::Chain) = _nseries(first(c.blocks))
 _nseries(r::Regression) = _nseries(r.block)
 _nseries(o::Observed) = _nseries(o.block)
@@ -160,7 +163,7 @@ function _logpdf(
     n = noise === nothing ? _noise_model(model) : noise
     e, lj = _innovations(model, θ, y, input, history, operators)
     dist = n(θ)
-    return sum(x -> logpdf(dist, x), e) + lj
+    return sum(x -> logpdf(dist, x), _noise_terms(model, e)) + lj
 end
 
 function _logpdf(
@@ -215,17 +218,30 @@ end
 function _draws(rng, block, θ, noise, n)
     nnoise(block) == 0 && return nothing
     noise === nothing && return randn(rng, _draw_size(block, n)...)
-    return rand(rng, noise(θ), _draw_size(block, n)...) ./
-        noise_scale(block, θ)
+    return _noise_draws(rng, block, noise(θ), n) ./ noise_scale(block, θ)
 end
+
 function _draws(rng, s::Sum, θ, noise, n)
     return map(
         (b, t) -> _draws(rng, b, t, nothing, n), s.blocks, θ[keys(s.blocks)]
     )
 end
 
+# The noise at each step is a number, or, for a block with vector noise
+# such as a VAR, a vector scored and drawn by a multivariate noise model.
+_vector_noise(block) = false
+_vector_noise(::VAR{true}) = true
+_vector_noise(c::Chain) = _vector_noise(first(c.blocks))
+_vector_noise(r::Regression) = _vector_noise(r.block)
+_noise_terms(model, e) = _vector_noise(model) ? eachcol(e) : e
+function _noise_draws(rng, block, dist, n)
+    _vector_noise(block) && return rand(rng, dist, n)
+    return rand(rng, dist, _draw_size(block, n)...)
+end
+
 _draw_size(block, n) = (n,)
 _draw_size(b::_StateBlock, n) = (nnoise(b), n)
 _draw_size(r::Replicate, n) = (r.n, n)
+_draw_size(b::VAR, n) = (b.m, n)
 _draw_size(c::Chain, n) = _draw_size(first(c.blocks), n)
 _draw_size(r::Regression, n) = _draw_size(r.block, n)
