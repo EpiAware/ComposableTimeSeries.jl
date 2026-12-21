@@ -31,6 +31,9 @@ The model has one noise term per output, so it has an inverse and its
 likelihood needs no Kalman filter.
 The draws and output are vectors; the history is the state before the
 first step, a `k × 1` matrix with `k` states.
+The likelihood is conditional on that state, which is zero unless
+`history` is given, so centre the series or pass a history that starts the
+level near the first value.
 It cannot be replicated.
 [`statespace`](@ref) gives its arrays, with the noise as an extra first
 state.
@@ -38,6 +41,8 @@ state.
 Parameters: `α`, then `β` with a trend, `φ` with a damped trend and `γ`
 with a season, each in ``(0, 1)``, and `σ` positive.
 The usual extra limits, such as ``\beta < \alpha``, are not imposed.
+The type is `ETS{trend, season}`: the error code, always `:A`, is not part
+of it.
 
 # Examples
 
@@ -173,7 +178,9 @@ function _check_ets(b::ETS, input, history)
     k = _last_state(b)
     history === nothing ||
         history isa AbstractMatrix && size(history, 1) == k || throw(
-        ArgumentError("the history needs a matrix with $k rows, one per state")
+        ArgumentError(
+            "the history needs a matrix with $(_rows_text(k)), one per state"
+        )
     )
     return nothing
 end

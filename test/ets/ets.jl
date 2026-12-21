@@ -118,4 +118,10 @@ end
     @test_throws ArgumentError innovations(b, θ, ones(1, 3))
     @test_throws ArgumentError simulate(b, θ, ones(3); history = zeros(2, 1))
     @test_throws ArgumentError innovations(b, θ, ones(3); history = zeros(1))
+    err = try
+        simulate(b, θ, ones(3); history = zeros(2, 1))
+    catch e
+        e
+    end
+    @test occursin("a matrix with 1 row, one per state", sprint(showerror, err))
 end

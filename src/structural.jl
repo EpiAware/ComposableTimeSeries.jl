@@ -178,7 +178,8 @@ end
 function _check_states(x, m, what)
     x isa AbstractMatrix && size(x, 1) == m || throw(
         ArgumentError(
-            "expected a matrix with $m rows, one per state, for $what"
+            "expected a matrix with $(_rows_text(m)), one per state, " *
+                "for $what"
         )
     )
     return nothing

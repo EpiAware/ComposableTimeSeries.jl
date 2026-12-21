@@ -267,6 +267,8 @@ end
         operators = build(block, θ))
 
 The log likelihood of `y` conditional on `history` and `input`.
+The history is zeros unless given, so for a series that does not start
+near zero, centre it or pass a history.
 
 It is the noise density of the innovations, plus the log Jacobian of the
 map from `y` to them, which is zero unless the block includes a
@@ -309,6 +311,8 @@ true
     d = noise(θ)
     return sum(x -> logpdf(d, x), e) + lj
 end
+
+_rows_text(k) = k == 1 ? "1 row" : "$k rows"
 
 function _noise_model(block)
     throw(ArgumentError("pass a noise model: this block has no default"))

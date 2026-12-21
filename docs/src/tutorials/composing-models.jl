@@ -59,6 +59,17 @@ holt = chain(ETS(:A, :A, :N), Difference(1))
 level = simulate(holt, θ_holt, randn(Xoshiro(3), 60))
 loglik(holt, θ_holt, level)
 
+# The likelihood is conditional on the starting state, which is zero unless
+# `history` is given.
+# A series that starts near 100 needs its starting level passed in, or it
+# looks very unlikely.
+
+ses = ETS(:A, :N, :N)
+θ_ses = (α = 0.4, σ = 1.0)
+start = fill(100.0, 1, 1)
+sales = simulate(ses, θ_ses, randn(Xoshiro(4), 40); history = start)
+loglik(ses, θ_ses, sales), loglik(ses, θ_ses, sales; history = start)
+
 # ## `add`
 #
 # `add` sums named blocks, each with its own noise.
