@@ -176,6 +176,18 @@ end
         e
     end
     @test occursin("MA", sprint(showerror, err))
+    err = try
+        statespace(AR(1; noise = false), (; φ = [0.3]))
+    catch e
+        e
+    end
+    @test occursin("AR without noise", sprint(showerror, err))
+    err = try
+        simulate(b, θ, zeros(3, 4))
+    catch e
+        e
+    end
+    @test occursin("rows, one per state, for the draws", sprint(showerror, err))
     for m in (b, LocalLevelModel())
         θm = m === b ? θ : (level = (; σ = 0.3), irregular = (; σ = 0.5))
         err = try
