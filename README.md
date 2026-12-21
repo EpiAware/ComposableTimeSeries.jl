@@ -12,10 +12,17 @@
 
 *Time series models built from small, composable blocks*
 
+ComposableTimeSeries.jl has two uses.
+It fits and forecasts time series models such as ARIMA and exponential smoothing.
+It also gives the same models as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
+
+The package is at an early stage and under active development, so its interface may change.
+
 ## Why ComposableTimeSeries.jl?
 
 - Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them, so a new model is a new combination rather than a new implementation.
-- ARIMA, SARIMA, ARIMAX, exponential smoothing and structural models are constructors over these blocks, and each can be simulated and scored.
+- ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are constructors over these blocks, and each can be simulated and scored.
+- A model with parameter values is a distribution over series, so any optimiser or sampler that takes a log density can fit it.
 - Every block runs on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
 - Noise and observation models are any object with a `DensityInterface.logdensityof` method, so models are not tied to one distribution.
 
@@ -71,11 +78,15 @@ The [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/ge
 ## Related packages
 
 - [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that every block runs on.
+- [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) gives the Kalman filter and smoother for models without an inverse, such as structural models.
+- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns a model with priors into a log density for fitting.
 
 ## Where to learn more
 
 - [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started): a first model, step by step.
-- [Composing models](https://composabletimeseries.epiaware.org/dev/tutorials/composing-models): building models from blocks with the verbs.
+- [Composing models](https://composabletimeseries.epiaware.org/dev/tutorials/composing-models): building models from blocks with the verbs, and using one as a latent process.
+- [Multivariate models](https://composabletimeseries.epiaware.org/dev/tutorials/multivariate-models): several series that affect each other.
+- [Using other packages](https://composabletimeseries.epiaware.org/dev/tutorials/using-other-packages): filtering and fitting with other packages.
 - [API reference](https://composabletimeseries.epiaware.org/dev/lib/public): every model, block and verb.
 - [Developer documentation](https://composabletimeseries.epiaware.org/dev/developer/): how to contribute.
 

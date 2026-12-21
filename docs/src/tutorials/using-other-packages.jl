@@ -1,21 +1,42 @@
-# # [Fitting models](@id fitting-models)
+# # [Using other packages](@id using-other-packages)
 #
-# This page fits models to a series: by maximum likelihood, with priors through DistributionsInference, and inside Turing and Wren models.
-# The core package does no fitting itself; a bound model is a distribution with a log density, so any optimiser or sampler that takes one can fit it.
+# This page uses other packages to filter and fit models: GeneralisedFilters for the Kalman filter, Optim for maximum likelihood, DistributionsInference for priors, and Turing and Wren for sampling.
+# The core package does no filtering or fitting itself; a model with parameter values is a distribution with a log density, which these packages take.
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, TransformVariables, Optim, ADTypes, ForwardDiff, GeneralisedFilters, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL and Wren.
+# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL and Wren.
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: LocalLevelModel, parameters, simulate
+using ComposableTimeSeries: LocalLevelModel, linear_gaussian, parameters,
+    simulate
 using Distributions: Exponential, Normal, logpdf
 using TransformVariables: as, dimension, transform
-using Optim: Optim, LBFGS
-using ADTypes: AutoForwardDiff
-using ForwardDiff: ForwardDiff
 using Random: Xoshiro
+
+# ## Filtering with GeneralisedFilters
+#
+# A local level model is a random walk plus noise.
+# It has more noise terms than series, so the noise cannot be recovered from the series, and its likelihood comes from a Kalman filter.
+# With GeneralisedFilters loaded, binding a filter and the initial state gives the exact log likelihood.
+
+using GeneralisedFilters: GeneralisedFilters, KalmanFilter
+level = LocalLevelModel()
+θ_level = (level = (; σ = 0.3), irregular = (; σ = 0.6))
+z = simulate(
+    level, θ_level,
+    (level = randn(Xoshiro(2), 200), irregular = randn(Xoshiro(3), 200))
+)
+P, μ = [1.0e6 0.0; 0.0 0.0], [z[1], 0.0]
+logpdf(level(θ_level; filter = KalmanFilter(), cov = P, mean = μ), z)
+
+# `linear_gaussian` gives the GeneralisedFilters model itself, for its own filters and smoothers.
+# Here the filter gives the state after the last step, the level and the noise.
+
+ssm = linear_gaussian(level, θ_level; cov = P, mean = μ)
+state, ll = GeneralisedFilters.filter(ssm, KalmanFilter(), [[v] for v in z])
+state.μ
 
 # ## A series to fit
 #
@@ -25,10 +46,14 @@ model = ARIMA(1, 0, 0)
 truth = (θ = Float64[], σ = 0.5, φ = [0.6])
 y = simulate(model, truth, randn(Xoshiro(1), 300))
 
-# ## Maximum likelihood
+# ## Maximum likelihood with Optim
 #
 # `logpdf(model(θ), y)` is the likelihood conditional on the history, zeros by default.
 # The parameter transformations map unconstrained values to parameter values, so an optimiser can search over the real line.
+
+using Optim: Optim, LBFGS
+using ADTypes: AutoForwardDiff
+using ForwardDiff: ForwardDiff
 
 t = as(parameters(model))
 function maximise(loglik, t)
@@ -40,16 +65,8 @@ function maximise(loglik, t)
 end
 maximise(θ -> logpdf(model(θ), y), t)
 
-# The same works for the exact likelihood of a model without an inverse, through a Kalman filter.
-# Here a local level model is fitted with the filter from GeneralisedFilters.jl, starting from a diffuse level.
+# The same works for the exact likelihood of the local level model from the Kalman filter.
 
-using GeneralisedFilters: KalmanFilter
-level = LocalLevelModel()
-z = simulate(
-    level, (level = (; σ = 0.3), irregular = (; σ = 0.6)),
-    (level = randn(Xoshiro(2), 200), irregular = randn(Xoshiro(3), 200))
-)
-P, μ = [1.0e6 0.0; 0.0 0.0], [z[1], 0.0]
 exact(θ) = logpdf(level(θ; filter = KalmanFilter(), cov = P, mean = μ), z)
 maximise(exact, as(parameters(level)))
 
@@ -111,4 +128,4 @@ inference_to_distribution(d, chain, mean).θ
 
 # ## Next steps
 #
-# [Composing models](@ref composing-models) builds the models fitted here from blocks.
+# The [API reference](@ref public-api) lists every model, block and verb, and the extension pages under it describe what each extension adds.
