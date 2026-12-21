@@ -11,7 +11,9 @@
             :LocalLinearTrendModel, :BasicStructuralModel,
         ]
     )
-    for name in (:chain, :add, :simulate, :innovations, :statespace, :AR)
+    for name in (
+            :chain, :add, :simulate, :innovations, :statespace, :AR, :VAR,
+        )
         @test Base.ispublic(ComposableTimeSeries, name)
         @test !Base.isexported(ComposableTimeSeries, name)
     end
