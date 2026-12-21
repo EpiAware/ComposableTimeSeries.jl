@@ -9,7 +9,7 @@ y_t = \eta_t + \sum_{j=1}^{k} \sum_{l=0}^{L} \beta_{j,l} x_{j,t-l},
 
 where ``\eta_t`` follows `ARIMA(p, d, q)` and ``L`` is `lags`.
 This is `regress(ARIMA(p, d, q), Covariates(k; lags))`, with `Normal(0, σ)`
-as the default noise model for [`loglik`](@ref).
+as the default noise model for its distribution.
 The input is the `k × T` covariate matrix.
 
 Parameters: `θ`, `σ`, `φ` and `β`.

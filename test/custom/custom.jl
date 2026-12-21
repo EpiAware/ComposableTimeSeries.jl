@@ -1,6 +1,6 @@
 @testsnippet SmoothCapBlock begin
     using ComposableTimeSeries: AR, Difference, custom, chain, add, simulate,
-        innovations, loglik, parameters, nnoise
+        innovations, parameters, nnoise
     using ComposableRecurrences: ComposableRecurrences, Recurrence,
         Convolution
     using Distributions: Normal, logpdf
@@ -78,8 +78,8 @@ end
     y = simulate(ar, θ, ε)
     @test y ≈ simulate(AR(2), θ, ε)
     @test innovations(ar, θ, y) ≈ θ.σ .* ε
-    @test loglik(ar, θ, y, θ -> Normal(0, θ.σ)) ≈
-        loglik(AR(2), θ, y, θ -> Normal(0, θ.σ))
+    @test logpdf(ar(θ; noise = θ -> Normal(0, θ.σ)), y) ≈
+        logpdf(AR(2)(θ; noise = θ -> Normal(0, θ.σ)), y)
 end
 
 @testitem "custom checks its arguments" setup = [SmoothCapBlock] begin

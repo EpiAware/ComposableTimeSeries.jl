@@ -13,8 +13,8 @@ Its arrays come from [`statespace`](@ref), with the initial state
 noise.
 GeneralisedFilters.jl predicts the state and then observes it, the same
 timing as [`statespace`](@ref).
-For the log likelihood alone, pass the filter to [`loglik`](@ref):
-`loglik(block, θ, y, KalmanFilter(); cov)`.
+For the log likelihood alone, bind the filter:
+`logpdf(block(θ; filter = KalmanFilter(), cov), y)`.
 
 # Arguments
 - `block`: a block with a state-space form.

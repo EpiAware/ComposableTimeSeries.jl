@@ -1,7 +1,7 @@
 @testsnippet VerbLoops begin
     using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Difference,
         RandomWalk, ARIMA, SARIMA, chain, add, replicate, link, observe,
-        simulate, innovations, loglik, parameters
+        simulate, innovations, parameters
     using Distributions: Normal, Poisson, logpdf, quantile
     using StableRNGs: StableRNG
 
@@ -42,8 +42,8 @@ end
     a = polymul(vcat(1.0, -θ.φ), difference_poly(1, 1))
     @test y ≈ arma_loop(a, vcat(1.0, θ.θ), θ.σ .* ε)
     @test innovations(m, θ, y) ≈ θ.σ .* ε
-    @test loglik(m, θ, y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
-    @test loglik(m, θ, y) ≈ loglik(m, θ, y, θ -> Normal(0, θ.σ))
+    @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
+    @test logpdf(m(θ), y) ≈ logpdf(m(θ; noise = θ -> Normal(0, θ.σ)), y)
     hand = chain(MA(2), AR(2; noise = false), Difference(1))
     @test simulate(hand, θ, ε) == y
     @test parameters(hand) == parameters(m)
@@ -81,7 +81,7 @@ end
         arma_loop([1.0, -0.5, 0.2], [1.0], ε.cycle .+ x)
     @test keys(parameters(m)) == (:level, :cycle)
     @test_throws ArgumentError innovations(m, θ, y)
-    @test_throws ArgumentError loglik(m, θ, y, θ -> Normal(0, 1))
+    @test_throws ArgumentError logpdf(m(θ; noise = θ -> Normal(0, 1)), y)
     @test_throws ArgumentError add()
 end
 
@@ -96,7 +96,7 @@ end
     end
     @test innovations(replicate(m, 3), θ, Y) ≈ θ.σ .* E
     ℓ = sum(logpdf.(Normal(0, θ.σ), θ.σ .* E))
-    @test loglik(replicate(m, 3), θ, Y) ≈ ℓ
+    @test logpdf(replicate(m, 3)(θ), Y) ≈ ℓ
     @test_throws DimensionMismatch simulate(replicate(m, 2), θ, E)
     @test_throws DimensionMismatch simulate(replicate(m, 3), θ, E[1, :])
     @test_throws ArgumentError replicate(m, 0)
@@ -113,8 +113,8 @@ end
     o = observe(m, (μ, θ) -> Poisson(μ))
     y = simulate(o, θ, ε, u)
     @test y == quantile.(Poisson.(μ), u)
-    @test loglik(o, θ, y; latent = ε) ≈ sum(logpdf.(Poisson.(μ), y))
-    @test_throws ArgumentError loglik(o, θ, Int[]; latent = ε)
+    @test logpdf(o(θ; latent = ε), y) ≈ sum(logpdf.(Poisson.(μ), y))
+    @test_throws ArgumentError logpdf(o(θ; latent = ε), Int[])
     @test keys(parameters(o)) == (:φ, :σ)
 end
 
@@ -127,8 +127,8 @@ end
     y = simulate(m, θ, randn(rng, 30))
     z = log.(y)
     e = z .- vcat(0.0, 0.6 .* z[1:(end - 1)])
-    @test loglik(m, θ, y) ≈ sum(logpdf.(Normal(0, 0.5), e)) - sum(z)
-    @test loglik(m, θ, y) ≈ loglik(ARIMA(1, 0, 0), θ, z) - sum(log.(y))
+    @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal(0, 0.5), e)) - sum(z)
+    @test logpdf(m(θ), y) ≈ logpdf(ARIMA(1, 0, 0)(θ), z) - sum(log.(y))
 end
 
 @testsnippet NoJacobian begin
@@ -164,7 +164,7 @@ end
     @test_throws ArgumentError link(AR(1), Doubler())
     @test_throws ArgumentError chain(MA(1), AR(1))
     @test_throws ArgumentError parameters(chain(AR(1), AR(1; noise = false)))
-    @test_throws ArgumentError loglik(AR(1), (φ = [0.5], σ = 1.0), [1.0])
+    @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), [1.0])
     @test_throws ArgumentError chain()
     @test_throws ArgumentError SeasonalAR(1, 0)
     @test_throws ArgumentError Difference(1; period = 0)
@@ -184,7 +184,7 @@ end
     y = randn(rng, 40)
     function objective(model, x, y)
         θ, lj = transform_and_logjac(as(parameters(model)), x)
-        return loglik(model, θ, y) + lj
+        return logpdf(model(θ), y) + lj
     end
     for model in (
             ARIMA(2, 1, 1), SARIMA((1, 0, 1), (1, 1, 0), 4),

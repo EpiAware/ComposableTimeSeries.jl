@@ -1,0 +1,217 @@
+struct BoundModel{V <: ArrayLikeVariate, M, P, L, N, I, H, F, C, U, O, X} <:
+    Distribution{V, Continuous}
+    model::M
+    θ::P
+    n::L
+    noise::N
+    input::I
+    history::H
+    filter::F
+    cov::C
+    mean::U
+    operators::O
+    latent::X
+end
+
+@inline function _bound(
+        V, model, θ, n, noise, input, history, filter, cov, mean, ops, latent
+    )
+    return BoundModel{
+        V, typeof(model), typeof(θ), typeof(n), typeof(noise),
+        typeof(input), typeof(history), typeof(filter), typeof(cov),
+        typeof(mean), typeof(ops), typeof(latent),
+    }(model, θ, n, noise, input, history, filter, cov, mean, ops, latent)
+end
+
+@doc raw"""
+    (model::AbstractBlock)(θ; length = nothing, input = nothing,
+        history = nothing, noise = default, filter = nothing, cov = nothing,
+        mean = nothing, operators = build(model, θ))
+
+The distribution of the series under `model` with parameter values `θ`.
+
+The result works with Distributions.jl: `logpdf(d, y)` and
+`loglikelihood(d, y)` score a series, and `rand(d)` draws one.
+The log density is that of the noise at each step, from the inverse of the
+model, plus the log Jacobian of the map from the series to the noise,
+which is zero unless the model includes a [`link`](@ref).
+It is conditional on `history`, zeros by default, so for a series that does
+not start near zero, centre it or pass a history.
+A [`replicate`](@ref) model is a distribution over a matrix with one row
+per series.
+
+A model without an inverse, such as a sum of blocks, is scored by a filter:
+with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()` and the
+covariance `cov` of the initial state, and optionally its `mean`.
+
+# Arguments
+- `θ`: the parameter values, a named tuple with the keys of
+  [`parameters`](@ref).
+
+# Keyword Arguments
+- `length`: the number of steps, needed for `rand` without an input.
+- `input`, `history`, `operators`: as for [`simulate`](@ref).
+- `noise`: a function from `θ` to the distribution of the noise at each
+  step, a Distributions.jl distribution or any object with
+  `Distributions.logpdf` and `rand` methods.
+  Named models such as [`ARIMA`](@ref) give a default.
+- `filter`, `cov`, `mean`: a filter and the initial state, for a model
+  without an inverse.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMA
+using Distributions: logpdf
+d = ARIMA(1, 0, 0)((θ = Float64[], σ = 1.0, φ = [0.5]))
+logpdf(d, [1.0, 0.5, 0.25]) ≈ -3 * log(2π) / 2 - 1 / 2
+
+# output
+
+true
+```
+"""
+@inline function (model::AbstractBlock)(
+        θ; length = nothing, input = nothing, history = nothing,
+        noise = _default_noise(model), filter = nothing, cov = nothing,
+        mean = nothing, operators = build(model, θ)
+    )
+    return _bound(
+        _variate(model), model, θ, _steps(length, input), noise, input,
+        history, filter, cov, mean, operators, nothing
+    )
+end
+
+@doc raw"""
+    (observed::Observed)(θ; latent = nothing, length = nothing,
+        input = nothing, history = nothing)
+
+The distribution of the observations under an [`observe`](@ref) model,
+conditional on the latent draws `latent`.
+
+`logpdf(d, y)` is the log density of `y` given the output from `latent`,
+and `rand(d)` draws observations through the observation quantile, with
+fresh latent draws when `latent` is `nothing`.
+"""
+@inline function (o::Observed)(
+        θ; latent = nothing, length = nothing, input = nothing,
+        history = nothing, operators = build(o.block, θ)
+    )
+    return _bound(
+        _variate(o.block), o, θ, _steps(length, input), nothing, input,
+        history, nothing, nothing, nothing, operators, latent
+    )
+end
+
+_steps(n::Integer, input) = Int(n)
+_steps(::Nothing, ::Nothing) = nothing
+_steps(::Nothing, input) = size(input, ndims(input))
+
+# Series are vectors, except for a replicated model with one row per series.
+_variate(block) = Multivariate
+_variate(::Replicate) = Matrixvariate
+_variate(c::Chain) = _variate(first(c.blocks))
+_variate(r::Regression) = _variate(r.block)
+
+function _length(d::BoundModel)
+    d.n === nothing && throw(
+        ArgumentError("bind the number of steps, model(θ; length), to draw")
+    )
+    return d.n
+end
+
+Base.length(d::BoundModel{Multivariate}) = _length(d)
+Base.size(d::BoundModel{Matrixvariate}) = (_nseries(d.model), _length(d))
+
+_nseries(r::Replicate) = r.n
+_nseries(c::Chain) = _nseries(first(c.blocks))
+_nseries(r::Regression) = _nseries(r.block)
+_nseries(o::Observed) = _nseries(o.block)
+
+function Base.show(io::IO, d::BoundModel)
+    return print(io, "distribution of ", nameof(typeof(d.model)), " series")
+end
+
+# == log density ==
+
+@inline function Distributions.logpdf(
+        d::BoundModel{Multivariate}, y::AbstractVector{<:Real}
+    )
+    return _logpdf(d.filter, d, y)
+end
+@inline function Distributions.logpdf(
+        d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:Real}
+    )
+    return _logpdf(d.filter, d, y)
+end
+
+@inline function _logpdf(::Nothing, d::BoundModel, y)
+    noise = d.noise === nothing ? _noise_model(d.model) : d.noise
+    e, lj = _innovations(d.model, d.θ, y, d.input, d.history, d.operators)
+    dist = noise(d.θ)
+    return sum(x -> logpdf(dist, x), e) + lj
+end
+
+@inline function _logpdf(
+        ::Nothing, d::BoundModel{V, <:Observed}, y
+    ) where {V <: ArrayLikeVariate}
+    o = d.model
+    isempty(y) && throw(ArgumentError("there are no observations to score"))
+    d.latent === nothing &&
+        throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
+    μ = _simulate(o.block, d.θ, d.latent, d.input, d.history, d.operators)
+    ℓ = zero(logpdf(o.obs(first(μ), d.θ), first(y)))
+    for t in eachindex(y, μ)
+        ℓ += logpdf(o.obs(μ[t], d.θ), y[t])
+    end
+    return ℓ
+end
+
+# Defined for GeneralisedFilters.jl filters by its extension.
+function _logpdf(filter, d::BoundModel, y)
+    throw(
+        ArgumentError(
+            "a filter needs GeneralisedFilters.jl: run " *
+                "`using GeneralisedFilters` first"
+        )
+    )
+end
+
+# == draws ==
+
+function Base.rand(rng::AbstractRNG, d::BoundModel)
+    n = _length(d)
+    ε = _draws(rng, d.model, d.θ, d.noise, n)
+    return _simulate(d.model, d.θ, ε, d.input, d.history, d.operators)
+end
+
+function Base.rand(
+        rng::AbstractRNG, d::BoundModel{V, <:Observed}
+    ) where {V <: ArrayLikeVariate}
+    o = d.model
+    n = _length(d)
+    ε = d.latent === nothing ? _draws(rng, o.block, d.θ, nothing, n) :
+        d.latent
+    μ = _simulate(o.block, d.θ, ε, d.input, d.history, d.operators)
+    return map(m -> quantile(o.obs(m, d.θ), rand(rng)), μ)
+end
+
+# Standard draws in the shape the block takes, or, with a noise model, noise
+# drawn from it and divided by the scale, so `simulate` gives it back.
+function _draws(rng, block, θ, noise, n)
+    nnoise(block) == 0 && return nothing
+    noise === nothing && return randn(rng, _draw_size(block, n)...)
+    return rand(rng, noise(θ), _draw_size(block, n)...) ./
+        noise_scale(block, θ)
+end
+function _draws(rng, s::Sum, θ, noise, n)
+    return map(
+        (b, t) -> _draws(rng, b, t, nothing, n), s.blocks, θ[keys(s.blocks)]
+    )
+end
+
+_draw_size(block, n) = (n,)
+_draw_size(b::_StateBlock, n) = (nnoise(b), n)
+_draw_size(r::Replicate, n) = (r.n, n)
+_draw_size(c::Chain, n) = _draw_size(first(c.blocks), n)
+_draw_size(r::Regression, n) = _draw_size(r.block, n)

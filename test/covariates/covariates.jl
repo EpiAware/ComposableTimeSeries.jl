@@ -1,6 +1,6 @@
 @testsnippet CovariateLoops begin
     using ComposableTimeSeries: AR, ARIMA, ARIMAX, Covariates, RandomWalk,
-        regress, add, chain, link, replicate, simulate, innovations, loglik,
+        regress, add, chain, link, replicate, simulate, innovations,
         parameters, build
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
@@ -39,7 +39,7 @@ end
     η = simulate(ARIMA(1, 1, 1), θ, ε)
     @test y ≈ η .+ effect_loop(θ.β, x, zeros(2, 1))
     @test innovations(m, θ, y; input = x) ≈ θ.σ .* ε
-    @test loglik(m, θ, y; input = x) ≈ loglik(ARIMA(1, 1, 1), θ, η)
+    @test logpdf(m(θ; input = x), y) ≈ logpdf(ARIMA(1, 1, 1)(θ), η)
     h = (nothing, randn(rng, 2, 1))
     yh = simulate(m, θ, ε; input = x, history = h)
     @test yh ≈ η .+ effect_loop(θ.β, x, h[2])
@@ -57,8 +57,8 @@ end
     y = simulate(m, θ, ε; input = x)
     positive = link(m, exp)
     @test simulate(positive, θ, ε; input = x) ≈ exp.(y)
-    @test loglik(positive, θ, exp.(y); input = x) ≈
-        loglik(m, θ, y; input = x) - sum(y)
+    @test logpdf(positive(θ; input = x), exp.(y)) ≈
+        logpdf(m(θ; input = x), y) - sum(y)
     E = randn(rng, 2, 30)
     r = replicate(m, 2)
     Y = simulate(r, θ, E; input = x)
@@ -114,7 +114,7 @@ end
     m = ARIMAX(1, 1, 1, 2; lags = 1)
     function objective(m, z, y, x)
         θ, lj = transform_and_logjac(as(parameters(m)), z)
-        return loglik(m, θ, y; input = x) + lj
+        return logpdf(m(θ; input = x), y) + lj
     end
     z = randn(rng, dimension(as(parameters(m))))
     @test (@inferred objective(m, z, y, x)) isa Float64

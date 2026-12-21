@@ -140,9 +140,9 @@ The sum of named blocks, each run on the same input with its own noise.
 
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
-A sum has no inverse, so [`innovations`](@ref) and [`loglik`](@ref) raise
-an error for it; with GeneralisedFilters.jl loaded,
-`loglik(block, θ, y, KalmanFilter(); cov)` gives its exact likelihood.
+A sum has no inverse, so [`innovations`](@ref) raises an error for it;
+with GeneralisedFilters.jl loaded,
+`logpdf(model(θ; filter = KalmanFilter(), cov), y)` gives its likelihood.
 
 # Keyword Arguments
 - `blocks`: the blocks, each under its own name.
@@ -400,9 +400,9 @@ The observed model's parameters are those of `block` merged with
 `parameters`, the observation model's own transformations.
 
 Simulate with `simulate(observed, θ, ε, u)`, where `u` are uniform draws
-passed through the observation quantile, and score with
-`loglik(observed, θ, y; latent = ε)`, the log density of `y` given the
-output from the latent draws `ε`.
+passed through the observation quantile.
+`observed(θ; latent = ε)` is the distribution of the observations given
+the output from the latent draws `ε`, for `logpdf` and `rand`.
 Both also take the keyword arguments of [`simulate`](@ref).
 
 # Arguments
@@ -445,17 +445,4 @@ end
     )
     μ = _simulate(o.block, θ, ε, input, history, operators)
     return map((m, v) -> quantile(o.obs(m, θ), v), μ, u)
-end
-
-@inline function loglik(
-        o::Observed, θ, y; latent, input = nothing, history = nothing,
-        operators = build(o.block, θ)
-    )
-    isempty(y) && throw(ArgumentError("there are no observations to score"))
-    μ = _simulate(o.block, θ, latent, input, history, operators)
-    ℓ = zero(logpdf(o.obs(first(μ), θ), first(y)))
-    for t in eachindex(y, μ)
-        ℓ += logpdf(o.obs(μ[t], θ), y[t])
-    end
-    return ℓ
 end

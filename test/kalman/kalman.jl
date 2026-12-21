@@ -1,10 +1,10 @@
 @testsnippet KalmanLoops begin
     using ComposableTimeSeries: AR, ETS, WhiteNoise, LocalTrend, Cycle,
         LocalLevelModel, BasicStructuralModel, add, statespace, simulate,
-        loglik, linear_gaussian
+        linear_gaussian
     using GeneralisedFilters: GeneralisedFilters, KalmanFilter,
         KalmanSmoother, marginal_loglikelihood
-    using Distributions: Normal
+    using Distributions: Normal, logpdf
     using LinearAlgebra: I
     using StableRNGs: StableRNG
 
@@ -26,7 +26,7 @@
     end
 end
 
-@testitem "Kalman loglik matches a hand Kalman filter" setup = [
+@testitem "Kalman logpdf matches a hand Kalman filter" setup = [
     KalmanLoops,
 ] begin
     y = randn(StableRNG(61), 40)
@@ -57,15 +57,16 @@ end
         m = size(ss.T, 1)
         μ = randn(StableRNG(62), m)
         P = Matrix(2.0I, m, m)
-        ℓ = loglik(block, θ, y, KalmanFilter(); cov = P, mean = μ)
+        kf = KalmanFilter()
+        ℓ = logpdf(block(θ; cov = P, mean = μ, filter = kf), y)
         @test ℓ ≈ kalman_loop(ss, μ, P, y)
-        @test loglik(block, θ, y, KalmanFilter(); cov = P) ≈
+        @test logpdf(block(θ; cov = P, filter = kf), y) ≈
             kalman_loop(ss, zeros(m), P, y)
         model = linear_gaussian(block, θ; cov = P, mean = μ)
         observations = [[yt] for yt in y]
         @test marginal_loglikelihood(model, KalmanFilter(), observations) ≈ ℓ
-        @test (@inferred loglik(block, θ, y, KalmanFilter(); cov = P)) isa
-            Float64
+        d = block(θ; cov = P, filter = kf)
+        @test (@inferred logpdf(d, y)) isa Float64
         smoothed, ℓs = GeneralisedFilters.smooth(
             model, KalmanSmoother(), observations
         )
@@ -74,34 +75,37 @@ end
     end
 end
 
-@testitem "Kalman loglik matches loglik from a known state" setup = [
+@testitem "Kalman logpdf matches the innovations logpdf" setup = [
     KalmanLoops,
 ] begin
     # With the initial state known, the Kalman filter's one-step errors are
     # the innovations, so both paths give the same likelihood.
     y = randn(StableRNG(63), 30)
     θ = (φ = [0.5, -0.2], σ = 0.4)
-    @test loglik(AR(2), θ, y, KalmanFilter(); cov = zeros(2, 2)) ≈
-        loglik(AR(2), θ, y, θ -> Normal(0, θ.σ))
+    @test logpdf(AR(2)(θ; cov = zeros(2, 2), filter = KalmanFilter()), y) ≈
+        logpdf(AR(2)(θ; noise = θ -> Normal(0, θ.σ)), y)
     block = ETS(:A, :Ad, :A; period = 4)
     θ = (α = 0.3, β = 0.1, φ = 0.9, γ = 0.2, σ = 0.5)
     h = randn(StableRNG(64), 6, 1)
-    @test loglik(
-        block, θ, y, KalmanFilter(); cov = zeros(7, 7),
-        mean = vcat(0.0, vec(h))
-    ) ≈ loglik(block, θ, y; history = h)
+    known = block(
+        θ; cov = zeros(7, 7), mean = vcat(0.0, vec(h)),
+        filter = KalmanFilter()
+    )
+    @test logpdf(known, y) ≈ logpdf(block(θ; history = h), y)
 end
 
-@testitem "loglik with a filter fails visibly" setup = [KalmanLoops] begin
+@testitem "logpdf with a filter fails visibly" setup = [KalmanLoops] begin
     θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
     m = LocalLevelModel()
     kf = KalmanFilter()
-    @test_throws ArgumentError loglik(m, θ, ones(3), kf; cov = zeros(3, 3))
-    @test_throws ArgumentError loglik(
-        m, θ, ones(3), kf; cov = zeros(2, 2), mean = zeros(3)
+    y = ones(3)
+    @test_throws ArgumentError logpdf(m(θ; cov = zeros(3, 3), filter = kf), y)
+    @test_throws ArgumentError logpdf(
+        m(θ; cov = zeros(2, 2), mean = zeros(3), filter = kf), y
     )
+    @test_throws ArgumentError logpdf(m(θ; filter = kf), y)
     err = try
-        loglik(m, θ, ones(3))
+        logpdf(m(θ), ones(3))
     catch e
         e
     end

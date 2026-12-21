@@ -1,6 +1,6 @@
 @testsnippet ETSLoops begin
     using ComposableTimeSeries: ETS, statespace, simulate, innovations,
-        loglik, parameters, replicate, chain, Difference
+        parameters, replicate, chain, Difference
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -53,8 +53,8 @@ end
         @test y ≈ ets_loop(θ, θ.σ .* ε, m)
         @test statespace_loop(statespace(block, θ), θ.σ .* ε) ≈ y
         @test innovations(block, θ, y) ≈ θ.σ .* ε
-        @test loglik(block, θ, y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
-        @test (@inferred loglik(block, θ, y)) isa Float64
+        @test logpdf(block(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
+        @test (@inferred logpdf(block(θ), y)) isa Float64
         h = randn(StableRNG(52), 1 + (haskey(θ, :β) ? 1 : 0) + m, 1)
         y = simulate(block, θ, ε; history = h)
         @test innovations(block, θ, y; history = h) ≈ θ.σ .* ε
@@ -67,7 +67,7 @@ end
     m = chain(ETS(:A, :A, :N), Difference(1))
     y = simulate(m, θ, ε)
     @test diff(vcat(0.0, y)) ≈ simulate(ETS(:A, :A, :N), θ, ε)
-    @test loglik(m, θ, y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
+    @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
 end
 
 @testitem "ETS state-space forms match StateSpaceModels.jl" setup = [

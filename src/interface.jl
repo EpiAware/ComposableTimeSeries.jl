@@ -25,8 +25,9 @@ A block runs on one series, a vector over time.
 Every block implements `parameters`, `nstate`, `nnoise` and `build`; only a
 block with noise implements `noise_scale`, and `build` may give
 `inverse = nothing` for a block with no inverse.
-[`simulate`](@ref), [`innovations`](@ref) and [`loglik`](@ref) work for
-any block that implements these.
+[`simulate`](@ref), [`innovations`](@ref) and the distribution
+`block(θ)`, with `logpdf` and `rand`, work for any block that implements
+these.
 [`custom`](@ref) builds a block from operators without a new type.
 """
 abstract type AbstractBlock end
@@ -259,54 +260,6 @@ function _innovations(block, θ, y, input, history, operators)
     return _undrive(u, input), lj
 end
 
-@doc raw"""
-    loglik(block, θ, y[, noise]; input = nothing, history = nothing,
-        operators = build(block, θ))
-
-The log likelihood of `y` conditional on `history` and `input`.
-The history is zeros unless given, so for a series that does not start
-near zero, centre it or pass a history.
-
-It is the noise density of the innovations, plus the log Jacobian of the
-map from `y` to them, which is zero unless the block includes a
-[`link`](@ref).
-
-# Arguments
-- `block`: a block with noise.
-- `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
-- `y`: the output series.
-- `noise`: a function from `θ` to the distribution of the noise at each
-  step, a Distributions.jl distribution or any object with a
-  `Distributions.logpdf` method.
-  Only named models such as [`ARIMA`](@ref) give a default.
-
-# Keyword Arguments
-- `input`, `history`, `operators`: as for [`innovations`](@ref).
-
-# Examples
-
-```jldoctest
-using ComposableTimeSeries: AR, loglik
-using Distributions: Normal
-y = [1.0, 0.5, 0.25]
-loglik(AR(1), (φ = [0.5], σ = 1.0), y, θ -> Normal(0, θ.σ)) ≈
-    sum(e -> -e^2 / 2 - log(2π) / 2, [1.0, 0.0, 0.0])
-
-# output
-
-true
-```
-"""
-@inline function loglik(
-        block::AbstractBlock, θ, y, noise = _noise_model(block);
-        input = nothing, history = nothing, operators = build(block, θ)
-    )
-    e, lj = _innovations(block, θ, y, input, history, operators)
-    d = noise(θ)
-    return sum(x -> logpdf(d, x), e) + lj
-end
-
 _rows_text(k) = k == 1 ? "1 row" : "$k rows"
 
 function _noise_model(block)
@@ -314,13 +267,13 @@ function _noise_model(block)
 end
 
 # A block with more noise terms than outputs has no inverse, so its
-# likelihood needs a filter; `loglik` reports this before asking for a
+# likelihood needs a filter; `logpdf` reports this before asking for a
 # noise model.
 function _needs_kalman(what)
     throw(
         ArgumentError(
-            "$what has no inverse; pass a filter, e.g. " *
-                "loglik(block, θ, y, KalmanFilter(); cov), after loading " *
+            "$what has no inverse; bind a filter, e.g. " *
+                "model(θ; filter = KalmanFilter(), cov), after loading " *
                 "GeneralisedFilters"
         )
     )

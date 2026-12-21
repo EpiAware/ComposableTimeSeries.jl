@@ -15,8 +15,7 @@ A block from a user's own ComposableRecurrences operators.
 Each is a `Recurrence` or a `Convolution`, so a user-written operator
 joins a model this way.
 The inverse must undo the forward operator from the same history.
-Without an inverse, [`innovations`](@ref) and [`loglik`](@ref) raise an
-error.
+Without an inverse, [`innovations`](@ref) and `logpdf` raise an error.
 To add a block as a new type instead, implement the
 [`AbstractBlock`](@ref) interface.
 
