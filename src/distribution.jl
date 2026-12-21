@@ -14,7 +14,7 @@ struct BoundModel{V <: ArrayLikeVariate, M, P, L, N, I, H, F, C, U, O, X, R} <:
     priors::R
 end
 
-@inline function _bound(
+function _bound(
         V, model, θ, n, noise, input, history, filter, cov, mean, ops, latent,
         priors
     )
@@ -29,7 +29,7 @@ end
 end
 
 # The same distribution at new parameter values.
-@inline function _rebind(d::BoundModel{V}, θ) where {V}
+function _rebind(d::BoundModel{V}, θ) where {V}
     return _bound(
         V, d.model, θ, d.n, d.noise, d.input, d.history, d.filter, d.cov,
         d.mean, _build(d.model, θ), d.latent, d.priors
@@ -90,7 +90,7 @@ logpdf(d, [1.0, 0.5, 0.25]) ≈ -3 * log(2π) / 2 - 1 / 2
 true
 ```
 """
-@inline function (model::AbstractBlock)(
+function (model::AbstractBlock)(
         θ; length = nothing, input = nothing, history = nothing,
         noise = _default_noise(model), filter = nothing, cov = nothing,
         mean = nothing, operators = build(model, θ), priors = nothing
@@ -112,7 +112,7 @@ conditional on the latent draws `latent`.
 and `rand(d)` draws observations through the observation quantile, with
 fresh latent draws when `latent` is `nothing`.
 """
-@inline function (o::Observed)(
+function (o::Observed)(
         θ; latent = nothing, length = nothing, input = nothing,
         history = nothing, operators = build(o.block, θ), priors = nothing
     )
@@ -153,41 +153,55 @@ end
 
 # == log density ==
 
-@inline function Distributions.logpdf(
+# The fields go to the kernel as separate arguments, so the bound model,
+# which holds constant data next to the parameters, is not passed on.
+function Distributions.logpdf(
         d::BoundModel{Multivariate}, y::AbstractVector{<:Real}
     )
-    return _logpdf(d.filter, d, y)
+    return _logpdf(
+        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
+        d.operators, d.latent, d.cov, d.mean
+    )
 end
-@inline function Distributions.logpdf(
+function Distributions.logpdf(
         d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:Real}
     )
-    return _logpdf(d.filter, d, y)
+    return _logpdf(
+        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
+        d.operators, d.latent, d.cov, d.mean
+    )
 end
 
-@inline function _logpdf(::Nothing, d::BoundModel, y)
-    noise = d.noise === nothing ? _noise_model(d.model) : d.noise
-    e, lj = _innovations(d.model, d.θ, y, d.input, d.history, d.operators)
-    dist = noise(d.θ)
+function _logpdf(
+        ::Nothing, model, θ, y, noise, input, history, operators, latent,
+        cov, mean
+    )
+    n = noise === nothing ? _noise_model(model) : noise
+    e, lj = _innovations(model, θ, y, input, history, operators)
+    dist = n(θ)
     return sum(x -> logpdf(dist, x), e) + lj
 end
 
-@inline function _logpdf(
-        ::Nothing, d::BoundModel{V, <:Observed}, y
-    ) where {V <: ArrayLikeVariate}
-    o = d.model
+function _logpdf(
+        ::Nothing, o::Observed, θ, y, noise, input, history, operators,
+        latent, cov, mean
+    )
     isempty(y) && throw(ArgumentError("there are no observations to score"))
-    d.latent === nothing &&
+    latent === nothing &&
         throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
-    μ = _simulate(o.block, d.θ, d.latent, d.input, d.history, d.operators)
-    ℓ = zero(logpdf(o.obs(first(μ), d.θ), first(y)))
+    μ = _simulate(o.block, θ, latent, input, history, operators)
+    ℓ = zero(logpdf(o.obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
-        ℓ += logpdf(o.obs(μ[t], d.θ), y[t])
+        ℓ += logpdf(o.obs(μ[t], θ), y[t])
     end
     return ℓ
 end
 
 # Defined for GeneralisedFilters.jl filters by its extension.
-function _logpdf(filter, d::BoundModel, y)
+function _logpdf(
+        filter, model, θ, y, noise, input, history, operators, latent, cov,
+        mean
+    )
     throw(
         ArgumentError(
             "a filter needs GeneralisedFilters.jl: run " *

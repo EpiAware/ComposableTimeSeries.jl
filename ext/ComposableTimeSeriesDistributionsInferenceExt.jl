@@ -95,7 +95,7 @@ function _take(θ::AbstractArray, ::Val{true}, x, j)
     return reshape(x[j:(j + n - 1)], size(θ)), j + n
 end
 
-@inline function reconstruct(d::BoundModel, x::AbstractVector)
+function reconstruct(d::BoundModel, x::AbstractVector)
     θ, _ = _take(d.θ, _estimated(d.θ, d.priors), x, 1)
     return ComposableTimeSeries._rebind(d, θ)
 end
