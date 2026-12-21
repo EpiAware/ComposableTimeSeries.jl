@@ -113,9 +113,17 @@ end
     @test forecast(AR(1)((φ = [0.5], σ = 1.0)), [1.0, 2.0], zeros(2)) ≈
         [1.0, 0.5]
 
+    # Counts continue from the latent state through the observation
+    # quantile at the uniform draws.
     counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
+    θc = (; σ = 0.1)
+    u = rand(rng, 20)
+    k = simulate(counts, θc, ε, u)
+    dc = counts(θc; latent = ε[1:12])
+    @test forecast(dc, k[1:12], ε[13:20], u[13:20]) == k[13:20]
+    @test_throws ArgumentError forecast(dc, k[1:12], ε[13:20])
     @test_throws ArgumentError forecast(
-        counts((; σ = 0.1); latent = ε), ones(20), zeros(2)
+        counts(θc), k[1:12], ε[13:20], u[13:20]
     )
     bsm = BasicStructuralModel(4)
     θs = (
