@@ -1,0 +1,41 @@
+_normal_noise(θ) = Normal(0, θ.σ)
+
+@doc raw"""
+    ARIMA(p, d, q)
+
+An ARIMA model: a moving average of order `q`, then an autoregression of
+order `p`, then `d` sums.
+
+```math
+\phi(B) (1 - B)^d y_t = \theta(B) \sigma \epsilon_t,
+```
+
+where ``\phi(B) = 1 - \sum_l \phi_l B^l`` and
+``\theta(B) = 1 + \sum_l \theta_l B^l``.
+This is `chain(MA(q), AR(p; noise = false), Difference(d))`, with
+`Normal(0, σ)` as the default noise model for [`loglik`](@ref).
+
+Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
+
+# Arguments
+- `p`: the order of the autoregression.
+- `d`: the order of differencing.
+- `q`: the order of the moving average.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMA, simulate, loglik
+θ = (θ = [0.3], σ = 1.0, φ = [0.5])
+y = simulate(ARIMA(1, 1, 1), θ, [1.0, 0.0, 0.0])
+loglik(ARIMA(1, 1, 1), θ, y) ≈ -1 / 2 - 3 * log(2π) / 2
+
+# output
+
+true
+```
+"""
+function ARIMA(p::Integer, d::Integer, q::Integer)
+    blocks = (MA(q), AR(p; noise = false), Difference(d))
+    return Chain(blocks, _normal_noise)
+end

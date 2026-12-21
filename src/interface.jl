@@ -195,7 +195,7 @@ function simulate(
         operators = build(block, θ)
     )
     u = _drive(_noise(block, θ, ε), input)
-    return _run(operators.forward, u, _history(block, u, history))
+    return _forward(operators.forward, u, _history(block, u, history))
 end
 
 @doc raw"""
@@ -242,12 +242,12 @@ function innovations(
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = build(block, θ)
     )
-    u = _run(operators.inverse, y, _history(block, y, history))
+    u = _inverse(operators.inverse, y, _history(block, y, history))
     return _undrive(u, input)
 end
 
 @doc raw"""
-    loglik(block, θ, y, noise; input = nothing, history = nothing,
+    loglik(block, θ, y[, noise]; input = nothing, history = nothing,
         operators = build(block, θ))
 
 The log likelihood of `y` conditional on `history` and `input`.
@@ -262,6 +262,7 @@ The log likelihood of `y` conditional on `history` and `input`.
   `Distributions.logpdf` method.
   A noise type from another package needs to extend `Distributions.logpdf`,
   so that package depends on Distributions.
+  Only named models such as [`ARIMA`](@ref) give a default.
 
 # Keyword Arguments
 - `input`, `history`, `operators`: as for [`innovations`](@ref).
@@ -281,12 +282,16 @@ true
 ```
 """
 function loglik(
-        block::AbstractBlock, θ, y, noise; input = nothing, history = nothing,
-        operators = build(block, θ)
+        block::AbstractBlock, θ, y, noise = _noise_model(block);
+        input = nothing, history = nothing, operators = build(block, θ)
     )
     e = innovations(block, θ, y; input, history, operators)
     d = noise(θ)
     return sum(x -> logpdf(d, x), e)
+end
+
+function _noise_model(block)
+    throw(ArgumentError("pass a noise model: this block has no default"))
 end
 
 _noise(block, θ, ::Nothing) = nothing
@@ -317,6 +322,21 @@ function _history(block, x, history)
         )
     )
     return history
+end
+
+# Operators run in order forwards and in reverse order backwards, each with
+# its own history; a single operator is a chain of one.
+_forward(op, x, history) = _run(op, x, history)
+_forward(::Tuple{}, x, ::Tuple{}) = x
+function _forward(ops::Tuple, x, history::Tuple)
+    y = _forward(first(ops), x, first(history))
+    return _forward(Base.tail(ops), y, Base.tail(history))
+end
+_inverse(op, y, history) = _run(op, y, history)
+_inverse(::Tuple{}, y, ::Tuple{}) = y
+function _inverse(ops::Tuple, y, history::Tuple)
+    x = _inverse(Base.tail(ops), y, Base.tail(history))
+    return _inverse(first(ops), x, first(history))
 end
 
 _run(op::Recurrence, x, history) = op(; add = x, history)

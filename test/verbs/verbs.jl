@@ -1,0 +1,113 @@
+@testsnippet VerbLoops begin
+    using ComposableTimeSeries: AR, MA, Difference, ARIMA, chain, link,
+        observe, simulate, innovations, loglik, parameters
+    using Distributions: Normal, Poisson, logpdf, quantile
+    using StableRNGs: StableRNG
+
+    # The product of two lag polynomials, as coefficient vectors from lag 0.
+    function polymul(a, b)
+        c = zeros(length(a) + length(b) - 1)
+        for i in eachindex(a), j in eachindex(b)
+            c[i + j - 1] += a[i] * b[j]
+        end
+        return c
+    end
+    spread(c, s) = [l % s == 0 ? c[l ÷ s] : 0.0 for l in 1:(length(c) * s)]
+
+    # a(B) y_t = m(B) u_t from zero starting values, by a loop over time.
+    function arma_loop(a, m, u)
+        y = zero(u)
+        for t in eachindex(u)
+            ma = sum(m[k + 1] * u[t - k] for k in 0:min(t - 1, length(m) - 1))
+            ar = sum(
+                a[k + 1] * y[t - k] for k in 1:min(t - 1, length(a) - 1);
+                init = 0.0
+            )
+            y[t] = ma - ar
+        end
+        return y
+    end
+    difference_poly(d, s) = foldl(
+        (p, _) -> polymul(p, vcat(1.0, spread([-1.0], s))), 1:d; init = [1.0]
+    )
+end
+
+@testitem "ARIMA matches a hand loop" setup = [VerbLoops] begin
+    rng = StableRNG(11)
+    θ = (θ = [0.4, -0.1], σ = 0.8, φ = [0.5, -0.2])
+    ε = randn(rng, 60)
+    m = ARIMA(2, 1, 2)
+    y = simulate(m, θ, ε)
+    a = polymul(vcat(1.0, -θ.φ), difference_poly(1, 1))
+    @test y ≈ arma_loop(a, vcat(1.0, θ.θ), θ.σ .* ε)
+    @test innovations(m, θ, y) ≈ θ.σ .* ε
+    @test loglik(m, θ, y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
+    @test loglik(m, θ, y) ≈ loglik(m, θ, y, θ -> Normal(0, θ.σ))
+    hand = chain(MA(2), AR(2; noise = false), Difference(1))
+    @test simulate(hand, θ, ε) == y
+    @test parameters(hand) == parameters(m)
+end
+
+@testitem "link and observe" setup = [VerbLoops] begin
+    rng = StableRNG(15)
+    θ = (φ = [0.6], σ = 0.4)
+    ε, u = randn(rng, 30), rand(rng, 30)
+    m = link(AR(1), exp)
+    μ = simulate(m, θ, ε)
+    @test μ ≈ exp.(arma_loop([1.0, -0.6], [1.0], 0.4 .* ε))
+    @test innovations(m, θ, μ) ≈ 0.4 .* ε
+    o = observe(m, (μ, θ) -> Poisson(μ))
+    y = simulate(o, θ, ε, u)
+    @test y == quantile.(Poisson.(μ), u)
+    @test loglik(o, θ, y, ε) ≈ sum(logpdf.(Poisson.(μ), y))
+    @test keys(parameters(o)) == (:φ, :σ)
+end
+
+@testitem "Verbs fail visibly" setup = [VerbLoops] begin
+    @test_throws ArgumentError chain(MA(1), AR(1))
+    @test_throws ArgumentError parameters(chain(AR(1), AR(1; noise = false)))
+    @test_throws ArgumentError loglik(AR(1), (φ = [0.5], σ = 1.0), [1.0])
+    @test_throws ArgumentError chain()
+    m = ARIMA(1, 1, 0)
+    θ = (θ = Float64[], σ = 1.0, φ = [0.5])
+    @test_throws ArgumentError simulate(m, θ, [1.0]; history = ([0.0],))
+    # The AR step gives 0.5 * 2 + 1 = 2, and the sum adds it to 3.
+    h = (Float64[], [2.0], [3.0])
+    @test simulate(m, θ, [1.0]; history = h) ≈ [5.0]
+end
+
+@testitem "Models are type stable from unconstrained values" setup = [
+    VerbLoops,
+] begin
+    using TransformVariables: as, dimension, transform_and_logjac
+    rng = StableRNG(16)
+    y = randn(rng, 40)
+    function objective(model, x, y)
+        θ, lj = transform_and_logjac(as(parameters(model)), x)
+        return loglik(model, θ, y) + lj
+    end
+    for model in (
+            ARIMA(2, 1, 1), link(ARIMA(1, 0, 0), identity),
+        )
+        x = randn(rng, dimension(as(parameters(model))))
+        @test (@inferred objective(model, x, y)) isa Float64
+    end
+end
+
+@testitem "Models run on device arrays" setup = [VerbLoops] begin
+    using Adapt: adapt
+    using ComposableTimeSeries: build
+    using JLArrays: JLArray
+    rng = StableRNG(17)
+    ε = randn(rng, 30)
+    for (model, θ) in (
+            (ARIMA(2, 1, 1), (θ = [0.3], σ = 0.7, φ = [0.5, -0.2])),
+        )
+        ops = adapt(JLArray, build(model, θ))
+        y = simulate(model, θ, ε)
+        yd = simulate(model, θ, JLArray(ε); operators = ops)
+        @test yd isa JLArray
+        @test Array(yd) ≈ y
+        @test Array(innovations(model, θ, yd; operators = ops)) ≈ θ.σ .* ε
+    end
+end

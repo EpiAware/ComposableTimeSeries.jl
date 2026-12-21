@@ -26,7 +26,8 @@ module ComposableTimeSeries
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
 using ComposableRecurrences: Convolution, Recurrence
-using Distributions: logpdf
+using Distributions: Normal, logpdf, quantile
+using InverseFunctions: inverse
 using TransformVariables: as, asℝ, asℝ₊
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
@@ -36,9 +37,12 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
 include("docstrings.jl")
 
 public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
-    innovations, loglik, AR, MA, Difference, RandomWalk
+    innovations, loglik, AR, MA, Difference, RandomWalk, chain, link,
+    observe, ARIMA
 
 include("interface.jl")
 include("blocks.jl")
+include("verbs.jl")
+include("models.jl")
 
 end # module ComposableTimeSeries
