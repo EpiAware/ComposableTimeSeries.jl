@@ -36,6 +36,11 @@ function chain(blocks::AbstractBlock...)
     any(b -> nnoise(b) > 0, Base.tail(blocks)) && throw(
         ArgumentError("only the first block in a chain may have noise")
     )
+    any(b -> b isa Sum, blocks) && throw(
+        ArgumentError(
+            "a chain cannot hold a sum of blocks, which has no inverse"
+        )
+    )
     return Chain(blocks, _default_noise(first(blocks)))
 end
 
@@ -46,10 +51,10 @@ _noise_model(c::Chain) = _noise_model(c, c.noise)
 _noise_model(c::Chain, ::Nothing) = invoke(_noise_model, Tuple{Any}, c)
 _noise_model(::Chain, noise) = noise
 
-function _merge(nts::Tuple)
+function _merge(nts::Tuple, what = "blocks in a chain")
     merged = merge(nts...)
     length(merged) == sum(length, nts) || throw(
-        ArgumentError("blocks in a chain share a parameter name")
+        ArgumentError("$what share a parameter name")
     )
     return merged
 end
@@ -116,7 +121,10 @@ end
 parameters(s::Sum) = map(b -> as(parameters(b)), s.blocks)
 nstate(s::Sum) = map(nstate, s.blocks)
 nnoise(s::Sum) = sum(nnoise, s.blocks)
-build(s::Sum, θ) = map(build, s.blocks, θ[keys(s.blocks)])
+function build(s::Sum, θ)
+    _check_keys(θ, keys(s.blocks), "the parameter values")
+    return map(build, s.blocks, θ[keys(s.blocks)])
+end
 
 @inline function simulate(
         s::Sum, θ, ε; input = nothing, history = nothing,
@@ -125,8 +133,17 @@ build(s::Sum, θ) = map(build, s.blocks, θ[keys(s.blocks)])
     return _simulate(s, θ, ε, input, history, operators)
 end
 
+# Checks only, so the selections below stay type stable.
+function _check_keys(nt, K, what)
+    for k in K
+        haskey(nt, k) || throw(ArgumentError("$what has no entry `$k`"))
+    end
+    return nothing
+end
+
 function _simulate(s::Sum, θ, ε, input, history, operators)
     K = keys(s.blocks)
+    _check_keys(ε, K, "the draws")
     hs = history === nothing ? map(_ -> nothing, s.blocks) : history[K]
     ys = map(
         (b, t, e, h, o) -> _simulate(b, t, e, input, h, o),
@@ -177,6 +194,7 @@ simulate(replicate(AR(1), 2), (φ = [0.5], σ = 1.0), [1.0 0.0; 2.0 0.0])
 """
 function replicate(block::AbstractBlock, n::Integer)
     n >= 1 || throw(ArgumentError("replicate needs at least one series"))
+    block isa Replicate && throw(ArgumentError("replicate takes one series"))
     return Replicate(block, Int(n))
 end
 
@@ -194,7 +212,19 @@ function _rows(r::Replicate, x)
     return x
 end
 _history(r::Replicate, x, ::Nothing) = _history(r.block, _rows(r, x), nothing)
-_history(r::Replicate, x, history) = _history(r.block, _rows(r, x), history)
+function _history(r::Replicate, x, history)
+    _check_rows(r, history)
+    return _history(r.block, _rows(r, x), history)
+end
+function _check_rows(r::Replicate, history::Tuple)
+    return foreach(h -> _check_rows(r, h), history)
+end
+function _check_rows(r::Replicate, history)
+    size(history, 1) == r.n || throw(
+        ArgumentError("the history needs one row for each of $(r.n) series")
+    )
+    return nothing
+end
 
 # == link ==
 
@@ -208,6 +238,15 @@ struct _Map{F}
 end
 _run(m::_Map, x, history) = m.f.(x)
 
+# The log Jacobian of the elementwise map at `x`.
+_logjac(m::_Map, x) = sum(t -> _ladj(with_logabsdet_jacobian(m.f, t)), x)
+_ladj((_, l)::Tuple) = l
+_ladj(::NoLogAbsDetJacobian) = throw(
+    ArgumentError(
+        "the link's inverse needs a ChangesOfVariables log Jacobian"
+    )
+)
+
 @doc raw"""
     link(block, f)
 
@@ -215,6 +254,9 @@ The output of `block` passed through `f` at each step.
 
 The inverse applies `InverseFunctions.inverse(f)`, so `f` needs one, as
 `exp` and `log` have.
+The log likelihood is the density of the linked series itself, so it adds
+the log Jacobian of the inverse from
+`ChangesOfVariables.with_logabsdet_jacobian`.
 
 # Arguments
 - `block`: the block.
@@ -233,7 +275,13 @@ simulate(link(RandomWalk(), exp), (; σ = 1.0), [0.0, 1.0])
  2.718281828459045
 ```
 """
-link(block::AbstractBlock, f) = chain(block, Link(f, inverse(f)))
+function link(block::AbstractBlock, f)
+    finv = inverse(f)
+    finv isa NoInverse && throw(
+        ArgumentError("link needs a function with an inverse, as `exp` has")
+    )
+    return chain(block, Link(f, finv))
+end
 
 parameters(::Link) = (;)
 nstate(::Link) = 0
@@ -260,9 +308,9 @@ The observed model's parameters are those of `block` merged with
 
 Simulate with `simulate(observed, θ, ε, u)`, where `u` are uniform draws
 passed through the observation quantile, and score with
-`loglik(observed, θ, y, ε)`, the log density of `y` given the output from
-draws `ε`.
-Both take the keyword arguments of [`simulate`](@ref).
+`loglik(observed, θ, y; latent = ε)`, the log density of `y` given the
+output from the latent draws `ε`.
+Both also take the keyword arguments of [`simulate`](@ref).
 
 # Arguments
 - `block`: the block whose output is observed.
@@ -292,7 +340,10 @@ function observe(block::AbstractBlock, obs; parameters::NamedTuple = (;))
 end
 
 function parameters(o::Observed)
-    return _merge((ComposableTimeSeries.parameters(o.block), o.parameters))
+    return _merge(
+        (ComposableTimeSeries.parameters(o.block), o.parameters),
+        "the observed block and the observation model"
+    )
 end
 
 @inline function simulate(
@@ -304,10 +355,11 @@ end
 end
 
 @inline function loglik(
-        o::Observed, θ, y, ε; input = nothing, history = nothing,
+        o::Observed, θ, y; latent, input = nothing, history = nothing,
         operators = build(o.block, θ)
     )
-    μ = _simulate(o.block, θ, ε, input, history, operators)
+    isempty(y) && throw(ArgumentError("there are no observations to score"))
+    μ = _simulate(o.block, θ, latent, input, history, operators)
     ℓ = zero(logpdf(o.obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
         ℓ += logpdf(o.obs(μ[t], θ), y[t])

@@ -113,11 +113,42 @@ end
     o = observe(m, (μ, θ) -> Poisson(μ))
     y = simulate(o, θ, ε, u)
     @test y == quantile.(Poisson.(μ), u)
-    @test loglik(o, θ, y, ε) ≈ sum(logpdf.(Poisson.(μ), y))
+    @test loglik(o, θ, y; latent = ε) ≈ sum(logpdf.(Poisson.(μ), y))
+    @test_throws ArgumentError loglik(o, θ, Int[]; latent = ε)
     @test keys(parameters(o)) == (:φ, :σ)
 end
 
+@testitem "A linked log likelihood is the density of the series" setup = [
+    VerbLoops,
+] begin
+    rng = StableRNG(18)
+    θ = (θ = Float64[], σ = 0.5, φ = [0.6])
+    m = link(ARIMA(1, 0, 0), exp)
+    y = simulate(m, θ, randn(rng, 30))
+    z = log.(y)
+    e = z .- vcat(0.0, 0.6 .* z[1:(end - 1)])
+    @test loglik(m, θ, y) ≈ sum(logpdf.(Normal(0, 0.5), e)) - sum(z)
+    @test loglik(m, θ, y) ≈ loglik(ARIMA(1, 0, 0), θ, z) - sum(log.(y))
+end
+
 @testitem "Verbs fail visibly" setup = [VerbLoops] begin
+    @test_throws ArgumentError link(AR(1), x -> x^2 + 1)
+    @test_throws ArgumentError chain(add(a = AR(1)), AR(1; noise = false))
+    s = add(level = RandomWalk(), cycle = AR(1))
+    θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))
+    @test_throws ArgumentError simulate(s, θs, (; level = [1.0]))
+    @test_throws ArgumentError simulate(s, (; level = θs.level), θs)
+    clash = observe(
+        AR(1), (μ, θ) -> Normal(μ, 1.0);
+        parameters = (; σ = parameters(AR(1)).σ)
+    )
+    @test_throws ArgumentError parameters(clash)
+    r = replicate(ARIMA(1, 0, 0), 2)
+    θr = (θ = Float64[], σ = 1.0, φ = [0.5])
+    @test_throws ArgumentError simulate(
+        r, θr, ones(2, 3); history = (zeros(3, 0), zeros(3, 1), zeros(3, 0))
+    )
+    @test_throws ArgumentError replicate(r, 2)
     @test_throws ArgumentError chain(MA(1), AR(1))
     @test_throws ArgumentError parameters(chain(AR(1), AR(1; noise = false)))
     @test_throws ArgumentError loglik(AR(1), (φ = [0.5], σ = 1.0), [1.0])
@@ -149,6 +180,13 @@ end
         x = randn(rng, dimension(as(parameters(model))))
         @test (@inferred objective(model, x, y)) isa Float64
     end
+    positive = link(ARIMA(1, 0, 0), exp)
+    x = randn(rng, dimension(as(parameters(positive))))
+    @test (@inferred objective(positive, x, exp.(y))) isa Float64
+    s = add(level = RandomWalk(), cycle = AR(1))
+    θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))
+    εs = (level = y, cycle = y)
+    @test (@inferred simulate(s, θs, εs)) isa Vector{Float64}
 end
 
 @testitem "Models run on device arrays" setup = [VerbLoops] begin

@@ -43,7 +43,9 @@ loglik(ARIMA(1, 1, 1), θ, y) ≈ loglik(model, θ, y, θ -> Normal(0, θ.σ))
 # is how `SARIMA` is defined.
 
 seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
-keys(parameters(seasonal))
+θ_seasonal = (θ = [0.3], σ = 1.0, Θ = Float64[], φ = [0.5], Φ = [0.4])
+monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(9), 48))
+loglik(seasonal, θ_seasonal, monthly)
 
 # ## `add`
 #
@@ -88,6 +90,6 @@ cases = simulate(counts, (; σ = 0.1), ε, u)
 
 # `loglik` scores observed counts given the draws of the latent path.
 
-loglik(counts, (; σ = 0.1), cases, ε)
+loglik(counts, (; σ = 0.1), cases; latent = ε)
 
 # The API reference lists every block and verb.
