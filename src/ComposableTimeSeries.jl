@@ -30,14 +30,19 @@ module ComposableTimeSeries
 
 # All genuine module-scope `using`/`import` statements live here, in
 # the main module file, rather than scattered across included files.
-using ComposableRecurrences: Convolution, Pairwise, PerStratum, Recurrence
+using ComposableRecurrences: Convolution, Pairwise, PerStratum, Recurrence,
+    pressure
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
-    Distribution, Matrixvariate, Multivariate, Normal, logpdf, quantile
+    Distribution, Matrixvariate, Multivariate, MvNormal, Normal, logpdf,
+    quantile
 using Random: AbstractRNG
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
-using TransformVariables: as, asℝ, asℝ₊, as𝕀
+using TransformVariables: LogJacFlag, NoLogJac, VectorTransform, as, asℝ,
+    asℝ₊, as𝕀
+import TransformVariables: dimension, inverse_at!, inverse_eltype,
+    transform_with
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 
@@ -54,17 +59,24 @@ public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
     innovations, AR, MA, SeasonalAR, SeasonalMA, Difference,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
-    TrigSeasonal, linear_gaussian
+    TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
+    VARIMA, VSARIMA, loadings, DynamicFactorModel
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("interface.jl")
 include("lags.jl")
+include("partial_autocorrelations.jl")
 include("verbs.jl")
 include("statespace.jl")
 include("state_blocks.jl")
+include("vector_blocks.jl")
 
 # One file per model or block.
 include("models/ar.jl")
+include("models/var.jl")
+include("models/vma.jl")
+include("models/seasonal_var.jl")
+include("models/seasonal_vma.jl")
 include("models/ma.jl")
 include("models/seasonal_ar.jl")
 include("models/seasonal_ma.jl")
@@ -79,12 +91,15 @@ include("models/ets.jl")
 include("models/covariates.jl")
 include("models/arima.jl")
 include("models/sarima.jl")
+include("models/vsarima.jl")
+include("models/dynamic_factor_model.jl")
 include("models/arimax.jl")
 include("models/local_level_model.jl")
 include("models/local_linear_trend_model.jl")
 include("models/basic_structural_model.jl")
 
 include("regress.jl")
+include("loadings.jl")
 include("custom.jl")
 include("kalman.jl")
 include("distribution.jl")

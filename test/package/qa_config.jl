@@ -26,7 +26,12 @@ const QA_CONFIG = (
     # non-publicly. Tuple of Symbols, e.g. (:_internal_helper,). Package
     # extensions are handled automatically, so their import lists do not
     # need listing here.
-    ei_ignore = (),
+    # TransformVariables.jl does not mark its custom-transform interface
+    # public; the partial autocorrelation transform extends it.
+    ei_ignore = (
+        :LogJacFlag, :NoLogJac, :VectorTransform, :inverse_at!,
+        :transform_with,
+    ),
 
     # Docstring `crossref_ignore`: upstream names docstrings link to via
     # `[`name`](@ref)`, e.g. (:pdf, :cdf, :logpdf).

@@ -14,7 +14,7 @@
 # The other functions have generic names, so import them by name.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: parameters, simulate, innovations
+using ComposableTimeSeries: AR, parameters, simulate, innovations
 using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
@@ -76,10 +76,16 @@ draw(
 # Samplers and optimisers work on unconstrained values.
 # The parameter transformations map such a vector to parameter values, with the log Jacobian of the map.
 
-using TransformVariables: as, transform_and_logjac
+using TransformVariables: as, transform, transform_and_logjac
 t = as(parameters(model))
 θ_x, logjac = transform_and_logjac(t, [0.3, 0.0, 0.6])
 logpdf(model(θ_x), y) + logjac
+
+# The coefficients of `ARIMA` are unbounded on this scale.
+# `AR(p; stationary = true)` maps its unconstrained values through partial autocorrelations instead, so any value gives a stationary autoregression, and `MA(q; invertible = true)` does the same for an invertible moving average.
+
+stationary = as(parameters(AR(2; stationary = true, noise = false)))
+transform(stationary, [3.0, -3.0])
 
 # ## Fit with DistributionsInference
 #

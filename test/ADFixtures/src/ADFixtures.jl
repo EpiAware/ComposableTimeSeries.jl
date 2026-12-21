@@ -15,7 +15,8 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameters, simulate, innovations
-using ComposableTimeSeries: custom, chain, ARIMAX, Covariates
+using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
+    SeasonalVMA, VSARIMA, DynamicFactorModel
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise
 using GeneralisedFilters: KalmanFilter
@@ -91,6 +92,13 @@ end
 function _sum_simulate(x, model, ε1, ε2)
     θ = transform(as(parameters(model)), x)
     return sum(abs2, simulate(model, θ, (level = ε1, cycle = ε2)))
+end
+
+# A summary of a factor model's path from fixed draws for the factors and
+# the irregular terms.
+function _factor_simulate(x, model, εf, εi)
+    θ = transform(as(parameters(model)), x)
+    return sum(abs2, simulate(model, θ, (factors = εf, irregular = εi)))
 end
 
 # A user's modifier: exponential smoothing then a soft cap.
@@ -187,6 +195,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     out = DIT.Scenario{:gradient, :out}[]
     for (name, block) in (
             ("AR(2)", AR(2)), ("MA(2)", MA(2)), ("RandomWalk", RandomWalk()),
+            ("AR(3; stationary = true)", AR(3; stationary = true)),
+            ("MA(2; invertible = true)", MA(2; invertible = true)),
         )
         x = 0.3 .* randn(rng, dimension(as(parameters(block))))
         push!(
@@ -410,6 +420,74 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             _fit_logdensity, [1.1, 0.4], (Constant(prob),),
             "ARIMA(1, 1, 1) DistributionsInference log density",
             with_reference; prepare = true
+        )
+    )
+    var = VAR(3, 2)
+    var_x = 0.2 .* randn(rng, dimension(as(parameters(var))))
+    push!(
+        out, _scenario(
+            (x, y) -> _model_loglik(x, var, y), var_x,
+            (Constant(randn(rng, 3, T)),), "VAR(3, 2) log likelihood",
+            with_reference
+        ),
+        _scenario(
+            (x, ε) -> _simulate(x, var, ε), var_x,
+            (Constant(randn(rng, 3, T)),), "VAR(3, 2) simulate",
+            with_reference
+        )
+    )
+    integrated_var = chain(VAR(2, 1), Difference(1))
+    levels = cumsum(randn(rng, 2, T); dims = 2)
+    push!(
+        out, _scenario(
+            (x, y) -> _model_loglik(x, integrated_var, y),
+            0.2 .* randn(rng, 6), (Constant(levels),),
+            "chain(VAR(2, 1), Difference(1)) log likelihood", with_reference
+        )
+    )
+    for (name, model) in (
+            ("VMA(2, 2)", VMA(2, 2)),
+            ("SeasonalVMA(2, 1, 4)", SeasonalVMA(2, 1, 4)),
+            (
+                "VSARIMA(2, (1, 1, 1), (1, 0, 1), 4)",
+                VSARIMA(2, (1, 1, 1), (1, 0, 1), 4),
+            ),
+        )
+        x = 0.2 .* randn(rng, dimension(as(parameters(model))))
+        push!(
+            out, _scenario(
+                (x, y) -> _model_loglik(x, model, y), x,
+                (Constant(cumsum(randn(rng, 2, T); dims = 2)),),
+                "$name log likelihood", with_reference
+            ),
+            _scenario(
+                (x, ε) -> _simulate(x, model, ε), x,
+                (Constant(randn(rng, 2, T)),), "$name simulate",
+                with_reference
+            )
+        )
+    end
+    factor_model = DynamicFactorModel(4, 2)
+    for (name, model, data, m) in (
+            ("VAR(2, 1)", VAR(2, 1), randn(rng, 2, T), 2),
+            ("DynamicFactorModel(4, 2)", factor_model, randn(rng, 4, T), 6),
+        )
+        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
+        push!(
+            out, _scenario(
+                (x, y, cov) -> _kalman(x, model, y, cov),
+                0.2 .* randn(rng, dimension(as(parameters(model)))),
+                (Constant(data), Constant(cov)),
+                "$name Kalman log likelihood", with_reference
+            )
+        )
+    end
+    push!(
+        out, _scenario(
+            (x, εf, εi) -> _factor_simulate(x, factor_model, εf, εi),
+            0.2 .* randn(rng, dimension(as(parameters(factor_model)))),
+            (Constant(randn(rng, 2, T)), Constant(randn(rng, 4, T))),
+            "DynamicFactorModel(4, 2) simulate", with_reference
         )
     )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
