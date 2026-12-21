@@ -21,12 +21,19 @@ function ComposableTimeSeries._linear_gaussian(
     T = eltype(ss.T)
     m = size(ss.T, 1)
     Q = ss.R * ss.Q * permutedims(ss.R)
+    # One row per output: `Z` is a vector for one output, or a matrix with a
+    # column per output.
     H = permutedims(ss.Z) .* one(T)
+    k = size(H, 1)
     return create_homogeneous_linear_gaussian_model(
-        copy(mean), copy(cov), ss.T, zeros(T, m), Q, H, zeros(T, 1),
-        zeros(T, 1, 1)
+        copy(mean), copy(cov), ss.T, zeros(T, m), Q, H, zeros(T, k),
+        zeros(T, k, k)
     )
 end
+
+# The observations as one vector per step.
+_observations(y::AbstractVector) = [[yt] for yt in y]
+_observations(y::AbstractMatrix) = [y[:, t] for t in axes(y, 2)]
 
 # The log density of a bound model with a GeneralisedFilters.jl filter.
 function ComposableTimeSeries._logpdf(
@@ -37,7 +44,7 @@ function ComposableTimeSeries._logpdf(
         ArgumentError("a filter needs the initial covariance: bind `cov`")
     )
     ssm = linear_gaussian(model, θ; cov, mean)
-    return marginal_loglikelihood(ssm, filter, [[yt] for yt in y])
+    return marginal_loglikelihood(ssm, filter, _observations(y))
 end
 
 end
