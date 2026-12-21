@@ -25,6 +25,7 @@ using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson, Exponential, logpdf
 using DistributionsInference: DistributionsInference
+using Wren: Wren
 using StableRNGs: StableRNG
 using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
@@ -168,6 +169,9 @@ _fit_logdensity(x, prob) = DistributionsInference.logdensity(prob, x)
 function _fit_logpdf(x, y, model)
     return logpdf(DistributionsInference.reconstruct_rows(model(), x), y)
 end
+
+# The log density of a Wren model at unconstrained values `x`.
+_wren_lp(x, model) = Wren.lp(model, x)
 
 function _arima_fit()
     θ = (θ = [0.3], σ = 1.0, φ = [0.5])
@@ -456,6 +460,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             _fit_logdensity, [1.1, 0.4], (Constant(prob),),
             "ARIMA(1, 1, 1) DistributionsInference log density",
             with_reference; prepare = true
+        )
+    )
+    wren = Wren.VecModel(
+        DistributionsInference.distribution_to_wren(_arima_fit(), [cumsum(y)]),
+        nothing
+    )
+    push!(
+        out, _scenario(
+            _wren_lp, [0.1, 0.4], (Constant(wren),),
+            "ARIMA(1, 1, 1) Wren log density", with_reference; prepare = true
         )
     )
     var = VAR(3, 2)

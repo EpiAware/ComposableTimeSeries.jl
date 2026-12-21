@@ -33,6 +33,7 @@ pages = [
         "Getting started" => "tutorials/getting-started.md",
         "Composing models" => "tutorials/composing-models.md",
         "Multivariate models" => "tutorials/multivariate-models.md",
+        "Fitting models" => "tutorials/fitting-models.md",
     ],
     "Reference" => [
         "Public API" => "lib/public.md",

@@ -32,7 +32,7 @@ ComposableTimeSeriesGeneralisedFiltersExt = "GeneralisedFilters"
 [compat]
 ChangesOfVariables = "0.1"
 ComposableRecurrences = "0.3"
-DensityInterface = "1"
+DensityInterface = "0.4, 1"
 Distributions = "0.25"
 DistributionsInference = "0.2"
 DocStringExtensions = "0.9.5"
