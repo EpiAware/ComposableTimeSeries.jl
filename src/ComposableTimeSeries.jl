@@ -4,9 +4,10 @@
 Composable time series models built from small blocks.
 
 Each block is a light specification of one part of a model, such as
-autoregression or differencing. Verbs combine blocks into larger models, and
-named models such as ARIMA are constructors over blocks and verbs. All
-computation runs through the operators in ComposableRecurrences.
+autoregression or differencing.
+Verbs combine blocks into larger models, and named models such as ARIMA are
+constructors over blocks and verbs.
+All computation runs through the operators in ComposableRecurrences.
 
 The named models are exported.
 The blocks, verbs and interface functions have generic names, so they are
