@@ -178,6 +178,19 @@ function _arima_fit()
     priors = (σ = Exponential(1), φ = Normal(0, 0.5))
     return ARIMA(1, 1, 1)(θ; priors)
 end
+function _bsm_fit()
+    θ = (
+        trend = (σ_level = 0.3, σ_slope = 0.1), season = (; σ = 0.2),
+        irregular = (; σ = 0.5),
+    )
+    σ = (; σ = Exponential(1))
+    priors = (
+        trend = (σ_level = Exponential(1), σ_slope = Exponential(1)),
+        season = σ, irregular = σ,
+    )
+    cov = [i == j ? 2.0 : 0.0 for i in 1:6, j in 1:6]
+    return BasicStructuralModel(4)(θ; filter = KalmanFilter(), cov, priors)
+end
 # The Kalman filter log likelihood of `y`, from unconstrained values `x`,
 # plus the log Jacobian, with a fixed initial state covariance.
 function _kalman(x, model, y, cov)
@@ -426,6 +439,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4],
             (Constant(cumsum(y)),),
             "ARIMA(1, 1, 1) DistributionsInference reconstruct",
+            with_reference
+        )
+    )
+    # The structural scales enter on the log scale, so that the zeros the
+    # test preparation uses stay valid for the Kalman filter.
+    push!(
+        out, _scenario(
+            (x, y) -> _fit_logpdf(exp.(x), y, _bsm_fit),
+            log.([0.4, 0.2, 0.3, 0.6]), (Constant(cumsum(y)),),
+            "BasicStructuralModel(4) Kalman DistributionsInference reconstruct",
             with_reference
         )
     )

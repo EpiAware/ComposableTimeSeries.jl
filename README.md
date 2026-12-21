@@ -17,17 +17,25 @@
 - Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them, so a new model is a new combination rather than a new implementation.
 - ARIMA, SARIMA, ARIMAX, exponential smoothing and structural models are constructors over these blocks, and each can be simulated and scored.
 - Every block runs on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
-- Noise and observation models are any object with a `Distributions.logpdf` method, so models are not tied to one distribution.
+- Noise and observation models are any object with a `DensityInterface.logdensityof` method, so models are not tied to one distribution.
 
 ## Installation
 
-The package is not yet registered, so install it from GitHub.
+On Julia 1.13 or later, install it from GitHub.
 The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
 
 ```julia
 using Pkg
 Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
+```
+
+On Julia 1.12, clone the repository and instantiate its environment instead:
+
+```sh
+git clone https://github.com/EpiAware/ComposableTimeSeries.jl
+cd ComposableTimeSeries.jl
+julia --project -e 'using Pkg; Pkg.instantiate()'
 ```
 
 ## Getting started
