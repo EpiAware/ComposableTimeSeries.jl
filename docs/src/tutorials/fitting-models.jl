@@ -1,0 +1,114 @@
+# # [Fitting models](@id fitting-models)
+#
+# This page fits models to a series: by maximum likelihood, with priors through DistributionsInference, and inside Turing and Wren models.
+# The core package does no fitting itself; a bound model is a distribution with a log density, so any optimiser or sampler that takes one can fit it.
+#
+# ## Packages
+#
+# This page uses ComposableTimeSeries, Distributions, TransformVariables, Optim, ADTypes, ForwardDiff, GeneralisedFilters, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL and Wren.
+# DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
+
+using ComposableTimeSeries
+using ComposableTimeSeries: LocalLevelModel, parameters, simulate
+using Distributions: Exponential, Normal, logpdf
+using TransformVariables: as, dimension, transform
+using Optim: Optim, LBFGS
+using ADTypes: AutoForwardDiff
+using ForwardDiff: ForwardDiff
+using Random: Xoshiro
+
+# ## A series to fit
+#
+# The series comes from an ARIMA(1, 0, 0) model with known values.
+
+model = ARIMA(1, 0, 0)
+truth = (θ = Float64[], σ = 0.5, φ = [0.6])
+y = simulate(model, truth, randn(Xoshiro(1), 300))
+
+# ## Maximum likelihood
+#
+# `logpdf(model(θ), y)` is the likelihood conditional on the history, zeros by default.
+# The parameter transformations map unconstrained values to parameter values, so an optimiser can search over the real line.
+
+t = as(parameters(model))
+function maximise(loglik, t)
+    res = Optim.optimize(
+        x -> -loglik(transform(t, x)), zeros(dimension(t)), LBFGS();
+        autodiff = AutoForwardDiff()
+    )
+    return transform(t, Optim.minimizer(res))
+end
+maximise(θ -> logpdf(model(θ), y), t)
+
+# The same works for the exact likelihood of a model without an inverse, through a Kalman filter.
+# Here a local level model is fitted with the filter from GeneralisedFilters.jl, starting from a diffuse level.
+
+using GeneralisedFilters: KalmanFilter
+level = LocalLevelModel()
+z = simulate(
+    level, (level = (; σ = 0.3), irregular = (; σ = 0.6)),
+    (level = randn(Xoshiro(2), 200), irregular = randn(Xoshiro(3), 200))
+)
+P, μ = [1.0e6 0.0; 0.0 0.0], [z[1], 0.0]
+exact(θ) = logpdf(level(θ; filter = KalmanFilter(), cov = P, mean = μ), z)
+maximise(exact, as(parameters(level)))
+
+# ## Priors with DistributionsInference
+#
+# Priors given when the model is bound mark the parameters to estimate.
+# `distribution_to_logdensity` turns the model and the data into a log density over those parameters, on the unconstrained scale with `unconstrained = true` and Bijectors loaded.
+# `objective_to_distribution` rebuilds the model at the optimiser's answer, here the posterior mode.
+
+using DistributionsInference: DistributionsInference as DI,
+    distribution_to_logdensity, objective_to_distribution
+using LogDensityProblems: LogDensityProblems
+import Bijectors
+
+priors = (σ = Exponential(1), φ = Normal(0, 1))
+d = model((θ = Float64[], σ = 1.0, φ = [0.0]); priors)
+prob = distribution_to_logdensity(d, [y]; unconstrained = true)
+res = Optim.optimize(
+    x -> -LogDensityProblems.logdensity(prob, x), DI.to_unconstrained(prob),
+    LBFGS(); autodiff = AutoForwardDiff()
+)
+objective_to_distribution(prob, Optim.minimizer(res)).θ
+
+# ## Turing
+#
+# `distribution_to_turing` gives a DynamicPPL model over the estimated parameters, scored by the bound model.
+# It joins a larger model as a submodel, so a time series can be one part of a joint model.
+# Sample it with Turing's own tools.
+
+using DistributionsInference: distribution_to_turing
+import DynamicPPL
+
+DynamicPPL.@model function joint(series)
+    fit ~ DynamicPPL.to_submodel(series)
+    return fit
+end
+turing = joint(distribution_to_turing(d, [y]))
+sites = collect(keys(DynamicPPL.VarInfo(turing)))
+
+# Its log joint at a point is the log density of DistributionsInference at the same point.
+
+DynamicPPL.logjoint(turing, Dict(sites .=> [0.5, 0.6])) ≈
+    DI.logdensity(distribution_to_logdensity(d, [y]), [0.5, 0.6])
+
+# ## Wren
+#
+# `distribution_to_wren` gives a Wren model over the same parameters.
+# Wren samples it with NUTS, and `inference_to_distribution` reads the draws back onto the model, here at their posterior mean.
+
+using DistributionsInference: distribution_to_wren, inference_to_distribution
+using Wren: Wren
+using Statistics: mean
+
+wren = distribution_to_wren(d, [y])
+chain = Wren.nuts(
+    Xoshiro(4), wren, 300, 1; adtype = AutoForwardDiff(), progress = false
+)
+inference_to_distribution(d, chain, mean).θ
+
+# ## Next steps
+#
+# [Composing models](@ref composing-models) builds the models fitted here from blocks.
