@@ -71,12 +71,48 @@ function build(c::Chain, θ)
     )
 end
 
-_history(c::Chain, x, ::Nothing) = map(b -> _history(b, x, nothing), c.blocks)
-function _history(c::Chain, x, history::Tuple)
+# The first block runs through its own `_simulate` and `_innovations`, so
+# any block can lead a chain; the blocks after it have no noise and run
+# their operators on the previous output.
+_histories(c::Chain, ::Nothing) = map(_ -> nothing, c.blocks)
+function _histories(c::Chain, history::Tuple)
     length(history) == length(c.blocks) || throw(
         ArgumentError("a chain needs one history per block")
     )
-    return map((b, h) -> _history(b, x, h), c.blocks, history)
+    return history
+end
+_histories(::Chain, history) = throw(
+    ArgumentError("the history of a chain is a tuple with one per block")
+)
+
+_history(c::Chain, x, ::Nothing) = map(b -> _history(b, x, nothing), c.blocks)
+function _history(c::Chain, x, history::Tuple)
+    return map((b, h) -> _history(b, x, h), c.blocks, _histories(c, history))
+end
+
+function _first_operators(ops)
+    return (forward = first(ops.forward), inverse = first(ops.inverse))
+end
+
+function _simulate(c::Chain, θ, ε, input, history, operators)
+    hs = _histories(c, history)
+    y = _simulate(
+        first(c.blocks), θ, ε, input, first(hs), _first_operators(operators)
+    )
+    rest = Base.tail(c.blocks)
+    h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
+    return _forward(Base.tail(operators.forward), y, h)
+end
+
+function _innovations(c::Chain, θ, y, input, history, operators)
+    hs = _histories(c, history)
+    rest = Base.tail(c.blocks)
+    h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
+    x, lj = _inverse(Base.tail(operators.inverse), y, h)
+    e, lj1 = _innovations(
+        first(c.blocks), θ, x, input, first(hs), _first_operators(operators)
+    )
+    return e, lj + lj1
 end
 
 # == add ==
@@ -115,6 +151,12 @@ simulate(m, θ, (level = [1.0, 0.0], cycle = [1.0, 0.0]))
 """
 function add(; blocks...)
     isempty(blocks) && throw(ArgumentError("a sum needs at least one block"))
+    any(b -> b isa Regression, values(blocks)) && throw(
+        ArgumentError(
+            "a sum shares its input, so put a regression around the sum: " *
+                "regress(add(...), covariates)"
+        )
+    )
     return Sum(NamedTuple(blocks))
 end
 
@@ -209,26 +251,41 @@ nnoise(r::Replicate) = nnoise(r.block)
 noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
 build(r::Replicate, θ) = build(r.block, θ)
 _noise_model(r::Replicate) = _noise_model(r.block)
+_default_noise(r::Replicate) = _default_noise(r.block)
 
+_rows(r::Replicate, ::Nothing) = nothing
 function _rows(r::Replicate, x)
     x isa AbstractMatrix && size(x, 1) == r.n || throw(
         DimensionMismatch("$(r.n) series need a matrix with $(r.n) rows")
     )
     return x
 end
-_history(r::Replicate, x, ::Nothing) = _history(r.block, _rows(r, x), nothing)
-function _history(r::Replicate, x, history)
-    _check_rows(r, history)
-    return _history(r.block, _rows(r, x), history)
-end
+_check_rows(r::Replicate, ::Nothing) = nothing
 function _check_rows(r::Replicate, history::Tuple)
-    return foreach(h -> _check_rows(r, h), history)
+    foreach(h -> _check_rows(r, h), history)
+    return history
 end
 function _check_rows(r::Replicate, history)
     size(history, 1) == r.n || throw(
         ArgumentError("the history needs one row for each of $(r.n) series")
     )
-    return nothing
+    return history
+end
+
+# The replicated block runs as itself on the rows; a covariate input is
+# shared by the series, so only the draws and outputs are checked here.
+_check_history(r::Replicate, history) = _check_rows(r, history)
+
+function _simulate(r::Replicate, θ, ε, input, history, operators)
+    ε === nothing && _rows(r, input)
+    return _simulate(
+        r.block, θ, _rows(r, ε), input, _check_history(r, history), operators
+    )
+end
+function _innovations(r::Replicate, θ, y, input, history, operators)
+    return _innovations(
+        r.block, θ, _rows(r, y), input, _check_history(r, history), operators
+    )
 end
 
 # == link ==
