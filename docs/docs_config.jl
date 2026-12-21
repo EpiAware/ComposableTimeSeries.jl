@@ -13,7 +13,7 @@
 # in-process; keep cheap tutorials here.
 const LIGHT_TUTORIALS = String[
     "getting-started.jl", "composing-models.jl", "multivariate-models.jl",
-    "using-other-packages.jl",
+    "gpus-and-threads.jl", "using-other-packages.jl",
 ]
 
 # Heavy tutorials (live MCMC fits, multi-backend AD, plotting) each run once
@@ -234,6 +234,7 @@ const TUTORIALS = Pair{String, Any}[
     "Getting started" => "getting-started.md",
     "Composing models" => "composing-models.md",
     "Multivariate models" => "multivariate-models.md",
+    "GPUs and threads" => "gpus-and-threads.md",
     "Using other packages" => "using-other-packages.md",
 ]
 
