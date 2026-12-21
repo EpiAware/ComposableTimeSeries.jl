@@ -5,7 +5,7 @@
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL and Wren.
+# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren and KernelFunctions.
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
@@ -125,6 +125,27 @@ chain = Wren.nuts(
     Xoshiro(4), wren, 300, 1; adtype = AutoForwardDiff(), progress = false
 )
 inference_to_distribution(d, chain, mean).θ
+
+# ## Gaussian process counts with KernelFunctions
+#
+# With KernelFunctions loaded, `HSGP` gives a Gaussian process over a fixed number of steps in the Hilbert space approximation, from a kernel.
+# Its basis weights `β` are parameters with standard normal priors, so Wren samples the latent path of a count model.
+
+using ComposableTimeSeries: HSGP, observe, link
+using KernelFunctions: Matern32Kernel
+using Distributions: Poisson, InverseGamma
+
+gp = HSGP(Matern32Kernel(); m = 10, n = 60)
+counts = observe(link(gp, exp), (μ, θ) -> Poisson(μ))
+θ_gp = (ℓ = 10.0, σ = 0.8, β = randn(Xoshiro(5), 10))
+k = rand(Xoshiro(6), counts(θ_gp; length = 60))
+priors_gp = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
+d_gp = counts(θ_gp; priors = priors_gp)
+chain_gp = Wren.nuts(
+    Xoshiro(7), distribution_to_wren(d_gp, [k]), 200, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+inference_to_distribution(d_gp, chain_gp, mean).θ.ℓ
 
 # ## Next steps
 #

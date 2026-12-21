@@ -41,6 +41,7 @@ pages = [
         "Extensions" => [
             "DistributionsInference" => "extensions/distributions-inference.md",
             "GeneralisedFilters" => "extensions/generalised-filters.md",
+            "KernelFunctions" => "extensions/kernel-functions.md",
         ],
     ],
     "Benchmarks" => [
