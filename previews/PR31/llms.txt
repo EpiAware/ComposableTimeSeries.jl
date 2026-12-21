@@ -1,0 +1,59 @@
+# ComposableTimeSeries.jl
+
+> Composable time series models in Julia.
+
+Base URL: https://composabletimeseries.epiaware.org/previews/PR31/
+
+Repository: https://github.com/EpiAware/ComposableTimeSeries.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc ComposableTimeSeries.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc ComposableTimeSeries.<symbol>`.
+
+- `AR`: An autoregression of order `p`:
+- `ARIMA`: An ARIMA model: a moving average of order `q`, then an autoregression of order `p`, then `d` sums.
+- `AbstractBlock`: A block: one part of a time series model, holding structure only.
+- `Difference`: Differencing of order `d` at lag `period`, with no parameters and no noise.
+- `MA`: A moving average of order `q`:
+- `RandomWalk`: A random walk:
+- `SARIMA`: A seasonal ARIMA model with period `s`:
+- `SeasonalAR`: A seasonal autoregression of order `P` and period `s`:
+- `SeasonalMA`: A seasonal moving average of order `Q` and period `s`:
+- `add`: The sum of named blocks, each run on the same input with its own noise.
+- `build`: The ComposableRecurrences operators of `block` for parameter values `θ`, as a named tuple of `forward` (input to output) and `inverse` (output to input).
+- `chain`: The blocks in series: each block's output is the next block's input.
+- `innovations`: The noise of `block` that gives output `y`, conditional on `history` and `input`.
+- `link`: The output of `block` passed through `f` at each step.
+- `loglik`: The log likelihood of `y` conditional on `history` and `input`.
+- `nnoise`: The number of standard draws that `block` takes at each step.
+- `noise_scale`: The scale that `block` puts on its standard draws, for parameter values `θ`.
+- `nstate`: The number of past values that `block` starts from.
+- `observe`: Observations of the output of `block`.
+- `parameters`: The parameters of `block`, as a named tuple of TransformVariables transformations from unconstrained values.
+- `replicate`: `n` series of `block` with shared parameters, run as the rows of one call.
+- `simulate`: The output of `block` with parameter values `θ`.
+
+## Overview
+
+- [Home](index.md): Composable time series models in Julia.
+- [Release notes](release-notes.md): Every release of this package is published as a GitHub release.
+
+## Tutorials
+
+- [Composing models](tutorials/composing-models.md): This page builds models from blocks with the verbs, one section per verb.
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for ComposableTimeSeries.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for ComposableTimeSeries.jl.
+
+## Benchmarks
+
+- [AD comparison](benchmarks/ad-comparison.md): What each AD backend costs on ComposableTimeSeries.jl's shared AD scenario set.
+
+## Development
+
+- [Overview](developer/index.md): This page is for anyone working on `ComposableTimeSeries` itself.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `ComposableTimeSeries`.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `ComposableTimeSeries`.
+
