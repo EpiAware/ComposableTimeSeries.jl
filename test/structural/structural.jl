@@ -151,7 +151,7 @@ end
     @test c ≈ -0.5^2 rtol = 0.1
 end
 
-@testitem "State-space blocks fail visibly" setup = [StructuralLoops] begin
+@testitem "State-space blocks throw clear errors" setup = [StructuralLoops] begin
     using ComposableTimeSeries: MA, ARIMA, Differencing, add, chain
     θ = (σ_level = 0.3, σ_slope = 0.1)
     b = LocalTrend()

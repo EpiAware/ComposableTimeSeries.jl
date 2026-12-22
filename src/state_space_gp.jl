@@ -3,7 +3,7 @@
 
 A Gaussian process with a Matérn kernel at unit steps, in its exact
 state-space form (Hartikainen and Särkkä 2010), so a Kalman filter scores
-it exactly at a cost linear in the series length.
+it at a cost linear in the series length.
 
 The state holds the process and its first ``p - 1`` derivatives, with
 ``p = \nu + 1/2``, and the output is the process.
@@ -14,9 +14,8 @@ the kernel's stochastic differential equation at unit length scale and
 ``P_\infty`` stays stationary.
 The draws are a ``p \times T`` matrix and the history the state before the
 first step.
-Its likelihood needs a filter: `model(θ; filter = KalmanFilter(), cov)`
-with GeneralisedFilters.jl loaded, and `cov = statespace(model, θ).P` for a
-stationary start.
+Its likelihood needs a filter, and `cov = statespace(block, θ).P` starts it
+from the stationary covariance of this block.
 For counts, where the latent path is sampled, see [`HSGP`](@ref).
 
 It needs TemporalGPs.jl and KernelFunctions.jl to be loaded, and takes

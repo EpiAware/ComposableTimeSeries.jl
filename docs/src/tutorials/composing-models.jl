@@ -1,11 +1,7 @@
 # # [Composing models](@id composing-models)
 #
-# This page builds models from blocks with the verbs, one section per verb, then uses a model as a latent process in a larger model.
-# Each verb returns something that behaves as a block, so verbs nest.
-#
-# ## Packages
-#
-# This page uses ComposableTimeSeries, ComposableRecurrences, Distributions, GeneralisedFilters, TransformVariables, AlgebraOfGraphics and CairoMakie.
+# Verbs build models from blocks, and most return a block, so they nest.
+# The last section uses a model as a latent process in a larger model.
 
 using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
@@ -23,7 +19,7 @@ using TransformVariables: as, asℝ, asℝ₊, as𝕀
 #
 # `chain` runs blocks in series: each block's output is the next block's input.
 # Only the first block may have noise.
-# A moving average, then an autoregression without noise of its own, then one sum, is an ARIMA(1, 1, 1) model.
+# A moving average, then an autoregression without noise of its own, then one cumulative sum, is an ARIMA(1, 1, 1) model.
 
 model = chain(MA(1), AR(1; noise = false), Differencing(1))
 keys(parameter_space(model))
@@ -53,7 +49,7 @@ seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
 monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(9), 48))
 logpdf(seasonal(θ_seasonal), monthly)
 
-# An exponential smoothing model, `ETS`, is a block with a single noise term, so it can lead a chain.
+# An exponential smoothing model, `ETS`, is a block with a single noise term, so it can be the first block in a `chain`.
 # Here Holt's linear trend model describes the changes in a series, and `Differencing(1)` sums them.
 
 holt = chain(ETS(:A, :A, :N), Differencing(1))
@@ -93,7 +89,6 @@ draws_bsm = (
     trend = randn(Xoshiro(12), 2, 24), season = randn(Xoshiro(13), 24),
     irregular = randn(Xoshiro(14), 24),
 )
-simulate(bsm, θ_bsm, draws_bsm)
 size(statespace(bsm, θ_bsm).T)
 
 # A sum has no inverse, so its likelihood comes from a Kalman filter in GeneralisedFilters.jl, given the covariance of the initial state.
@@ -209,7 +204,7 @@ simulate(chain(capped, Differencing(1)), capped_θ, randn(Xoshiro(8), 10))
 #
 # A model also serves as one part of a larger model, such as the growth of an epidemic behind reported cases.
 # Here the log of the expected cases follows an ARIMA(1, 1, 0) model, reports are lower at weekends, and the cases are Poisson.
-# `simulate` turns the latent draws into the latent path, so the larger model is a plain function of its parameters and draws.
+# `simulate` turns the latent draws into the latent path, so the larger model is a function of its parameters and draws.
 
 trend = ARIMA(1, 1, 0)
 θ_trend = (θ = Float64[], σ = 0.05, φ = [0.5])

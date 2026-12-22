@@ -1,11 +1,7 @@
 # # [Multivariate models](@id multivariate-models)
 #
-# This page builds a vector autoregression, a model for several series that affect each other, then a seasonal vector ARIMA model and a dynamic factor model.
-# It simulates the series, recovers the noise and scores the series, as [Getting started](@ref getting-started) does for one series.
-#
-# ## Packages
-#
-# This page uses ComposableTimeSeries, Distributions, GeneralisedFilters, AlgebraOfGraphics and CairoMakie.
+# Vector autoregressions, seasonal vector ARIMA models and dynamic factor models describe several series together.
+# The steps are those of [Getting started](@ref getting-started).
 
 using ComposableTimeSeries: VAR, VSARIMA, DynamicFactorModel, Differencing,
     chain, parameter_space, simulate, innovations
@@ -83,7 +79,7 @@ logpdf(correlated, y)
 
 # ## Compose with other blocks
 #
-# A VAR leads a chain like any block with noise.
+# A VAR can be the first block in a `chain`.
 # Here it describes the changes in two series, and `Differencing(1)` sums them.
 
 integrated = chain(VAR(2, 1), Differencing(1))

@@ -4,12 +4,10 @@
 
 ## Scope
 
-Scores the observations of an [`observe`](@ref ComposableTimeSeries.observe) model held on a GPU device in one reduction, where the host method loops over the steps.
+It applies to an [`observe`](@ref ComposableTimeSeries.observe) model.
 [GPUs and threads](@ref gpus-and-threads) shows models running on device arrays.
 
 ## Public API
-
-The extension's docstrings render here.
 
 ```@autodocs
 Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesGPUArraysCoreExt)]

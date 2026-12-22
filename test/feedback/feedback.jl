@@ -132,7 +132,7 @@ end
     @test keys(parameter_space(StochasticVolatility(2))) == (:φ, :σ, :τ)
 end
 
-@testitem "Feedback blocks fail visibly" setup = [FeedbackLoops] begin
+@testitem "Feedback blocks throw clear errors" setup = [FeedbackLoops] begin
     θ = (ω = 1.0, α = [0.5], β = [0.2])
     m = INGARCH(1, 1)
     y = [1.0, 2.0, 0.0]

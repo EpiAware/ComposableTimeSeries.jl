@@ -2,7 +2,7 @@
     ARIMA(p, d, q)
 
 An ARIMA model: a moving average of order `q`, then an autoregression of
-order `p`, then `d` sums.
+order `p`, then `d` cumulative sums.
 
 ```math
 \phi(B) (1 - B)^d y_t = \theta(B) \sigma \epsilon_t,

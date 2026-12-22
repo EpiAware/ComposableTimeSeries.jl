@@ -94,7 +94,7 @@ end
     @test logpdf(known, y) ≈ logpdf(block(θ; history = h), y)
 end
 
-@testitem "logpdf with a filter fails visibly" setup = [KalmanLoops] begin
+@testitem "logpdf with a filter throws clear errors" setup = [KalmanLoops] begin
     θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
     m = LocalLevelModel()
     kf = KalmanFilter()

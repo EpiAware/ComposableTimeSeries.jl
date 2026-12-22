@@ -19,9 +19,6 @@ y_t = Z^\top \alpha_t.
 ```
 
 The output at ``t`` already includes that step's noise.
-A filter that updates the state before the noise enters, as in the
-Durbin–Koopman form that StateSpaceModels.jl uses, starts from
-``T \alpha_0`` with covariance ``T P_0 T^\top + R Q R^\top``.
 There is no observation variance `H`: an irregular term is a state with no
 memory, as [`WhiteNoise`](@ref) gives.
 [`linear_gaussian`](@ref) builds a GeneralisedFilters.jl model from these

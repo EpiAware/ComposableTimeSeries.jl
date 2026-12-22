@@ -11,8 +11,6 @@ of length-one vectors.
 Its arrays come from [`statespace`](@ref), with the initial state
 ``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})`` and no observation
 noise.
-GeneralisedFilters.jl predicts the state and then observes it, the same
-timing as [`statespace`](@ref).
 For the log likelihood alone, bind the filter:
 `logpdf(block(θ; filter = KalmanFilter(), cov), y)`.
 
