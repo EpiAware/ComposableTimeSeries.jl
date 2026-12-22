@@ -88,10 +88,14 @@ function _rows!(out, name, θ::AbstractArray, t, prior)
     for i in CartesianIndices(θ)
         key = string(name, "[", join(Tuple(i), ","), "]")
         p = _element_prior(prior, i)
-        push!(out, _row(key, θ[i], p, (lower[i], upper[i])))
+        push!(out, _row(key, θ[i], p, (_bound(lower, i), _bound(upper, i))))
     end
     return out
 end
+# An array for a scalar parameter, as for replicated series with their own
+# values, shares one support.
+_bound(x::Real, i) = x
+_bound(x::AbstractArray, i) = x[i]
 function _rows!(out, name, θ::Real, t, prior)
     return push!(out, _row(name, θ, prior, _support(t)))
 end

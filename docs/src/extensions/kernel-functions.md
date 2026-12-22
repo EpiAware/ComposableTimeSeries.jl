@@ -24,6 +24,7 @@ draw(
 ```
 
 Its weights `β` are parameters with standard normal priors, so a sampler draws the path.
+[`replicate`](@ref ComposableTimeSeries.replicate) runs several series, each with a row of weights.
 Here Wren fits Poisson counts, and the band is a 90% interval for their mean.
 
 ```@example hsgp

@@ -1,29 +1,32 @@
-# The spectral density at unit length scale, the number of basis functions, of
-# steps and of steps ahead, and the boundary of the basis.
-struct _HSGP{D, T} <: AbstractBlock
+# The spectral density at unit length scale, the number of steps and of steps
+# ahead, the boundary, and the basis at all of those steps, one row per basis
+# function. `S` is `Nothing` for one series, or `Int` for the number of
+# replicated series, each with a row of weights.
+struct _HSGP{D, T, S} <: AbstractBlock
     density::D
-    m::Int
     n::Int
     ahead::Int
     L::T
+    basis::Matrix{Float64}
+    series::S
 end
+_functions(b::_HSGP) = size(b.basis, 1)
 
 # The square roots of the Laplacian eigenvalues.
-_frequencies(b::_HSGP) = [π * j / (2b.L) for j in 1:b.m]
+_frequencies(b::_HSGP) = [π * j / (2b.L) for j in 1:_functions(b)]
 
-# The basis at `steps`, one row per step. With `a = π (x + L) / 2L` the
-# functions are `sin(j a)`, from
+# The basis at `N` centred steps, one column per step. With
+# `a = π (x + L) / 2L` the functions are `sin(j a)`, from
 # `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so each step takes one
-# sine. It is built on each call, as Enzyme needs runtime activity for a block
-# that holds an array.
-function _basis(b::_HSGP, steps)
-    Φ = Matrix{Float64}(undef, length(steps), b.m)
-    for (i, t) in enumerate(steps)
-        a = π * (t - (b.n + b.ahead + 1) / 2 + b.L) / (2b.L)
+# sine.
+function _basis(m, N, L)
+    Φ = Matrix{Float64}(undef, m, N)
+    for t in 1:N
+        a = π * (t - (N + 1) / 2 + L) / (2L)
         twice = 2cos(a)
-        previous, current = 0.0, sin(a) / sqrt(b.L)
-        for j in 1:b.m
-            Φ[i, j] = current
+        previous, current = 0.0, sin(a) / sqrt(L)
+        for j in 1:m
+            Φ[j, t] = current
             previous, current = current, twice * current - previous
         end
     end
@@ -59,6 +62,11 @@ gives its `n` steps.
 functions and weights.
 In place of draws the block takes a number of steps, as in
 `forecast(d, y, h, u)`.
+
+[`replicate`](@ref) runs several series, each with its own row of weights, so
+``\beta`` is a matrix with a column per basis function.
+They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
+each series.
 
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
@@ -127,27 +135,56 @@ function HSGP(
     n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
     ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
     c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
-    L = c * (n + ahead - 1) / 2
-    return _HSGP(density, Int(m), Int(n), Int(ahead), L)
+    N = Int(n + ahead)
+    L = c * (N - 1) / 2
+    return _HSGP(
+        density, Int(n), Int(ahead), L, _basis(Int(m), N, L), nothing
+    )
 end
 
 function parameter_space(b::_HSGP)
-    return (ℓ = asℝ₊, σ = asℝ₊, β = as(Vector, asℝ, b.m))
+    return (ℓ = asℝ₊, σ = asℝ₊, β = _weight_space(b.series, _functions(b)))
 end
+_weight_space(::Nothing, m) = as(Vector, asℝ, m)
+_weight_space(series, m) = as(Matrix, asℝ, series, m)
+
 nhistory(::_HSGP) = 0
 _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
-    scale = _scales(b.density, _frequencies(b), θ.ℓ, θ.σ)
+    scale = _scales(b, _frequencies(b), θ.ℓ, θ.σ)
     return (forward = scale, inverse = nothing)
 end
 
 function _simulate(b::_HSGP, θ, ε, input, history, operators)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
-    length(θ.β) == b.m || throw(
-        DimensionMismatch("`β` needs $(b.m) values, one per basis function")
+    β = _check_weights(b, θ.β)
+    Φ = view(_given(b.basis), :, _steps(b, ε, history))
+    return _path(operators.forward, β, Φ)
+end
+# The array `x`, hidden from inference. Julia works out a view of the basis of a
+# block in a `const` global at compile time, and Enzyme needs runtime activity
+# for the constant memory that leaves.
+@inline _given(x) = Base.compilerbarrier(:const, x)
+_path(scale, β::AbstractVector, Φ) = transpose(Φ) * (scale .* β)
+_path(scale, β::AbstractMatrix, Φ) = (scale .* β) * Φ
+
+function _check_weights(b::_HSGP{D, T, Nothing}, β) where {D, T}
+    m = _functions(b)
+    β isa AbstractVector && length(β) == m || throw(
+        DimensionMismatch("`β` needs $m values, one per basis function")
     )
-    return _basis(b, _steps(b, ε, history)) * (operators.forward .* θ.β)
+    return β
+end
+function _check_weights(b::_HSGP, β)
+    m = _functions(b)
+    β isa AbstractMatrix && size(β) == (b.series, m) || throw(
+        DimensionMismatch(
+            "`β` needs a $(b.series) × $m matrix, one row per series and one " *
+                "column per basis function"
+        )
+    )
+    return β
 end
 
 # The steps to run: those after the `history` steps already run. The block has
@@ -174,10 +211,30 @@ function _steps(::_HSGP, ε, history)
     )
 end
 
-# The weight of each basis function. At angular frequency `ω` and length
-# scale `ℓ` the density is `ℓ S(ℓ ω / 2π)`.
-function _scales(density, ω, ℓ, σ)
-    return σ .* sqrt.(ℓ .* density.(ℓ .* ω ./ (2π)))
+# The weight of each basis function, as a row for replicated series, which can
+# each have their own `ℓ` and `σ`. At angular frequency `ω` and length scale `ℓ`
+# the density is `ℓ S(ℓ ω / 2π)`.
+_scales(b::_HSGP{D, T, Nothing}, ω, ℓ, σ) where {D, T} =
+    _scales(b.density, ω, ℓ, σ)
+function _scales(b::_HSGP, ω, ℓ, σ)
+    foreach(x -> _check_shared(b, x), (ℓ, σ))
+    return _scales(b.density, permutedims(ω), ℓ, σ)
+end
+_scales(density, ω, ℓ, σ) = σ .* sqrt.(ℓ .* density.(ℓ .* ω ./ (2π)))
+
+_check_shared(b, x) = nothing
+function _check_shared(b, x::AbstractVector)
+    length(x) == b.series || throw(
+        DimensionMismatch(
+            "`ℓ` and `σ` need one value, or one for each of $(b.series) series"
+        )
+    )
+    return nothing
+end
+
+# Replicated series have a row of weights each, in place of a row of draws.
+function _replicated(b::_HSGP, n)
+    return _HSGP(b.density, b.n, b.ahead, b.L, b.basis, n)
 end
 
 function _innovations(::_HSGP, θ, y, input, history, operators)
@@ -195,7 +252,7 @@ end
 _no_draws(::_HSGP, n) = n
 
 function Base.show(io::IO, b::_HSGP)
-    print(io, "HSGP(", b.density, "; m = ", b.m, ", n = ", b.n)
+    print(io, "HSGP(", b.density, "; m = ", _functions(b), ", n = ", b.n)
     b.ahead == 0 || print(io, ", ahead = ", b.ahead)
     return print(io, ")")
 end

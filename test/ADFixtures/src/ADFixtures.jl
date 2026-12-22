@@ -69,6 +69,9 @@ function _simulate(x, block, ε)
     return sum(abs2, simulate(block, θ, ε))
 end
 
+# Julia works out constant arrays in a global block at compile time.
+const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
+
 # The steps after the path that the parameters give.
 function _hsgp_forecast(x, block)
     θ = transform(as(parameter_space(block)), x)
@@ -572,6 +575,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     hsgp = HSGP(Matern32Kernel(); m = 12, n = T)
+    hsgp_rows = replicate(chain(hsgp, Differencing(1)), 2)
     hsgp_ahead = link(HSGP(Matern32Kernel(); m = 12, n = T, ahead = 5), exp)
     hsgp_counts = observe(link(hsgp, exp), (μ, θ) -> Poisson(μ))
     hsgp_x = vcat(log(8.0), 0.0, 0.3 .* randn(rng, 12))
@@ -592,6 +596,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _scenario(
             x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x, (),
             "link(HSGP, exp) forecast", with_reference
+        ),
+        _scenario(
+            x -> _simulate(x, _GLOBAL_HSGP, nothing), hsgp_x, (),
+            "HSGP in a constant global simulate", with_reference
+        ),
+        _scenario(
+            x -> _simulate(x, hsgp_rows, nothing),
+            vcat(log(8.0), 0.0, 0.3 .* sin.(1:24)), (),
+            "replicate(chain(HSGP, Differencing(1)), 2) simulate",
+            with_reference
         ),
         _scenario(
             (x, y) -> _model_loglik(x, hsgp_counts, y), hsgp_x,

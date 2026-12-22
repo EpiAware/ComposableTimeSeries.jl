@@ -184,3 +184,62 @@ end
     @test_throws DimensionMismatch forecast(gp(θ), path[1:5], h)
     @test_throws ArgumentError HSGP(Matern32Kernel(); m, n, ahead = -1)
 end
+
+@testitem "Replicated HSGPs have a row of weights each" begin
+    using ComposableTimeSeries: Differencing, HSGP, chain, forecast, link,
+        observe, parameter_space, replicate, simulate
+    using Distributions: Exponential, InverseGamma, Normal, Poisson, logpdf
+    using DistributionsInference: DistributionsInference as DI,
+        distribution_to_logdensity
+    using KernelFunctions: Matern32Kernel
+    using StableRNGs: StableRNG
+    using TransformVariables: as, dimension
+
+    n, m, s = 30, 12, 3
+    gp = HSGP(Matern32Kernel(); m, n, ahead = 5)
+    β = randn(StableRNG(1), s, m)
+    θ = (ℓ = 8.0, σ = 0.5, β = β)
+    alone(i, ℓ = 8.0, σ = 0.5) = (; ℓ, σ, β = β[i, :])
+    rows(f) = stack(f, 1:s; dims = 1)
+    many = replicate(gp, s)
+    @test dimension(as(parameter_space(many))) == 2 + s * m
+    @test (@inferred simulate(many, θ, nothing)) ≈
+        rows(i -> simulate(gp, alone(i), nothing))
+    ℓ, σ = [8.0, 3.0, 20.0], [1.0, 2.0, 0.5]
+    @test simulate(many, (; ℓ, σ, β), nothing) ≈
+        rows(i -> simulate(gp, alone(i, ℓ[i], σ[i]), nothing))
+
+    summed = chain(gp, Differencing(1))
+    path = simulate(replicate(summed, s), θ, nothing)
+    @test path ≈ rows(i -> simulate(summed, alone(i), nothing))
+    @test forecast(replicate(summed, s)(θ), path, 5) ≈
+        rows(i -> forecast(summed(alone(i)), path[i, :], 5))
+
+    obs(μ, θ) = Poisson(μ)
+    counts = observe(link(many, exp), obs)
+    y = rand(StableRNG(2), counts(θ; length = n))
+    @test size(y) == (s, n)
+    one = observe(link(gp, exp), obs)
+    @test logpdf(counts(θ), y) ≈
+        sum(i -> logpdf(one(alone(i)), y[i, :]), 1:s)
+    priors = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
+    prob = distribution_to_logdensity(counts(θ; priors), [y])
+    x = vcat(8.0, 0.5, vec(β))
+    @test DI.logdensity(prob, x) ≈
+        logpdf(counts(θ), y) + logpdf(priors.ℓ, 8.0) + logpdf(priors.σ, 0.5) +
+        sum(logpdf.(Normal(), β))
+
+    # Series with their own length scale and magnitude take a prior each.
+    θ₂ = (; ℓ, σ, β)
+    own = (; priors..., ℓ = [InverseGamma(5, k) for k in (40, 15, 90)])
+    prob = distribution_to_logdensity(counts(θ₂; priors = own), [y])
+    @test DI.logdensity(prob, vcat(ℓ, σ, vec(β))) ≈
+        logpdf(counts(θ₂), y) + sum(logpdf.(own.ℓ, ℓ)) +
+        sum(logpdf.(own.σ, σ)) + sum(logpdf.(Normal(), β))
+
+    @test_throws DimensionMismatch simulate(many, alone(1), nothing)
+    @test_throws DimensionMismatch simulate(gp, θ, nothing)
+    @test_throws DimensionMismatch simulate(
+        many, (; ℓ = ones(2), σ, β), nothing
+    )
+end
