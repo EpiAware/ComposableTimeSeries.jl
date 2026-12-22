@@ -5,7 +5,7 @@
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren, KernelFunctions and TemporalGPs.
+# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren, AlgebraOfGraphics, CairoMakie, KernelFunctions and TemporalGPs.
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
@@ -125,6 +125,51 @@ chain = Wren.nuts(
     Xoshiro(4), wren, 300, 1; adtype = AutoForwardDiff(), progress = false
 )
 inference_to_distribution(d, chain, mean).θ
+
+# ## Fitting with the Kalman filter
+#
+# A model bound to the Kalman filter fits the same way, with the latent level integrated out by the filter.
+# Here Wren samples the two noise scales of the local level model from the filtering section.
+
+priors_level = (level = (; σ = Exponential(1)), irregular = (; σ = Exponential(1)))
+d_level = level(
+    θ_level; filter = KalmanFilter(), cov = P, mean = μ, priors = priors_level
+)
+chain_level = Wren.nuts(
+    Xoshiro(11), distribution_to_wren(d_level, [z]), 300, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+θ_fit = inference_to_distribution(d_level, chain_level, mean).θ
+
+# GeneralisedFilters steps the filter one observation at a time, so the filtered level at each step follows from the fitted values.
+
+using AlgebraOfGraphics, CairoMakie
+
+function filtered_level(ssm, z)
+    state = GeneralisedFilters.initialise(
+        GeneralisedFilters.SSMProblems.prior(ssm), KalmanFilter()
+    )
+    return map(eachindex(z)) do t
+        state, _ = GeneralisedFilters.step(ssm, KalmanFilter(), t, state, [z[t]])
+        return state.μ[1]
+    end
+end
+filtered = filtered_level(linear_gaussian(level, θ_fit; cov = P, mean = μ), z)
+draw(
+    data((t = eachindex(z), y = z)) * mapping(:t, :y) * visual(Scatter) +
+        data((t = eachindex(z), y = filtered)) * mapping(:t, :y) *
+        visual(Lines; color = :black);
+    axis = (xlabel = "Time", ylabel = "Level")
+)
+
+# The Turing model is built the same way, and with Turing loaded, `sample(turing_level, NUTS(), 300)` samples it.
+# Its log joint at the Wren posterior mean is the log density of DistributionsInference there.
+
+turing_level = distribution_to_turing(d_level, [z])
+sites_level = collect(keys(DynamicPPL.VarInfo(turing_level)))
+x_fit = [θ_fit.level.σ, θ_fit.irregular.σ]
+DynamicPPL.logjoint(turing_level, Dict(sites_level .=> x_fit)) ≈
+    DI.logdensity(distribution_to_logdensity(d_level, [z]), x_fit)
 
 # ## Gaussian process counts with KernelFunctions
 #
