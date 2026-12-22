@@ -53,7 +53,7 @@ struct GARCH <: _FeedbackBlock
     end
 end
 
-function parameters(b::GARCH)
+function parameter_space(b::GARCH)
     return (ω = asℝ₊, α = as(Vector, asℝ₊, b.p), β = as(Vector, asℝ₊, b.q))
 end
 

@@ -10,7 +10,7 @@ order `p`, then `d` sums.
 
 where ``\phi(B) = 1 - \sum_l \phi_l B^l`` and
 ``\theta(B) = 1 + \sum_l \theta_l B^l``.
-This is `chain(MA(q), AR(p; noise = false), Difference(d))`, with
+This is `chain(MA(q), AR(p; noise = false), Differencing(d))`, with
 `Normal(0, σ)` as the default noise model for its distribution.
 
 Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
@@ -35,6 +35,6 @@ true
 ```
 """
 function ARIMA(p::Integer, d::Integer, q::Integer)
-    blocks = (MA(q), AR(p; noise = false), Difference(d))
+    blocks = (MA(q), AR(p; noise = false), Differencing(d))
     return Chain(blocks, _normal_noise)
 end

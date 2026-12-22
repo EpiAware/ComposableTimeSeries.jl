@@ -34,7 +34,7 @@ end
     ε = randn(rng, 20)
     X = randn(rng, 2, 20)
     walk = custom(
-        θ -> Recurrence([1.0]); parameters = (; σ = asℝ₊), nstate = 1
+        θ -> Recurrence([1.0]); parameter_space = (; σ = asℝ₊), nhistory = 1
     )
     for (block, θ, draws, input) in (
             (AR(2), (φ = [0.5, -0.2], σ = 1.0), ε, nothing),
@@ -62,7 +62,7 @@ end
                 (trend = randn(rng, 2, 20), ar = ε), nothing,
             ),
             (
-                regress(AR(1), Covariates(2; lags = 1)),
+                regress(AR(1), Covariates(2; max_lag = 1)),
                 (φ = [0.5], σ = 1.0, β = randn(rng, 2, 2)), ε, X,
             ),
             (
@@ -103,7 +103,7 @@ end
 
     # Future covariates are the input for the steps ahead.
     X = randn(rng, 2, 20)
-    r = regress(AR(1), Covariates(2; lags = 1))
+    r = regress(AR(1), Covariates(2; max_lag = 1))
     θr = (φ = [0.5], σ = 2.0, β = randn(rng, 2, 2))
     y = simulate(r, θr, ε; input = X)
     d = r(θr; input = X[:, 1:14])

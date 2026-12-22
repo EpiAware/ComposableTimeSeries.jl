@@ -67,7 +67,7 @@ covariance `cov` of the initial state, and optionally its `mean`.
 
 # Arguments
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Keyword Arguments
 - `length`: the number of steps, needed for `rand` without an input.

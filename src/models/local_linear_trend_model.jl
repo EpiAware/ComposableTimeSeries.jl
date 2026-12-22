@@ -11,8 +11,8 @@ Parameters: `trend = (; σ_level, σ_slope)`, with `φ` when damped, and
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: LocalLinearTrendModel, parameters
-keys(parameters(LocalLinearTrendModel(; damped = true)))
+using ComposableTimeSeries: LocalLinearTrendModel, parameter_space
+keys(parameter_space(LocalLinearTrendModel(; damped = true)))
 
 # output
 

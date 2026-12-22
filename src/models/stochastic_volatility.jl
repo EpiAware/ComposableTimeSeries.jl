@@ -20,8 +20,8 @@ positive.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: StochasticVolatility, parameters
-keys(parameters(StochasticVolatility()))
+using ComposableTimeSeries: StochasticVolatility, parameter_space
+keys(parameter_space(StochasticVolatility()))
 
 # output
 
@@ -30,7 +30,8 @@ keys(parameters(StochasticVolatility()))
 """
 function StochasticVolatility(p::Integer = 1)
     return observe(
-        link(AR(p), exp), _volatility_observation; parameters = (; τ = asℝ₊)
+        link(AR(p), exp), _volatility_observation;
+        parameter_space = (; τ = asℝ₊)
     )
 end
 

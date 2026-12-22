@@ -27,8 +27,8 @@ simulate(RandomWalk(), (; σ = 2.0), [1.0, -1.0]; history = [5.0])
 """
 struct RandomWalk <: AbstractBlock end
 
-parameters(::RandomWalk) = (; σ = asℝ₊)
-nstate(::RandomWalk) = 1
+parameter_space(::RandomWalk) = (; σ = asℝ₊)
+nhistory(::RandomWalk) = 1
 nnoise(::RandomWalk) = 1
 noise_scale(::RandomWalk, θ) = θ.σ
 

@@ -65,13 +65,13 @@ function regress(block::AbstractBlock, covariates::Covariates)
     return Regression(block, covariates)
 end
 
-function parameters(r::Regression)
+function parameter_space(r::Regression)
     return _merge(
-        (parameters(r.block), parameters(r.covariates)),
+        (parameter_space(r.block), parameter_space(r.covariates)),
         "the block and the covariates"
     )
 end
-nstate(r::Regression) = (nstate(r.block), nstate(r.covariates))
+nhistory(r::Regression) = (nhistory(r.block), nhistory(r.covariates))
 nnoise(r::Regression) = nnoise(r.block)
 noise_scale(r::Regression, θ) = noise_scale(r.block, θ)
 _default_noise(r::Regression) = _default_noise(r.block)

@@ -1,6 +1,6 @@
 @testsnippet FactorModels begin
     using ComposableTimeSeries: DynamicFactorModel, VAR, AR, loadings, add,
-        simulate, innovations, statespace, parameters
+        simulate, innovations, statespace, parameter_space
     using Distributions: MvNormal, logpdf
     using GeneralisedFilters: KalmanFilter
     using LinearAlgebra: I, Symmetric
@@ -60,21 +60,21 @@ end
     d = model(θ; filter = KalmanFilter(), cov = zeros(k + m, k + m))
     @test logpdf(d, y) ≈ logpdf(MvNormal(Σ), vec(y))
     @test size(rand(StableRNG(1), model(θ; length = 10))) == (m, 10)
-    @test keys(parameters(model)) == (:factors, :irregular)
-    @inferred parameters(model)
-    @test dimension(as(parameters(model))) == k * k + k + m * k + m
+    @test keys(parameter_space(model)) == (:factors, :irregular)
+    @inferred parameter_space(model)
+    @test dimension(as(parameter_space(model))) == k * k + k + m * k + m
     @test_throws ArgumentError logpdf(model(θ), y)
 end
 
 @testitem "loadings of a block over one series" setup = [FactorModels] begin
     l = loadings(AR(1), 1, 3)
-    @inferred parameters(loadings(VAR(2, 1), 2, 4))
+    @inferred parameter_space(loadings(VAR(2, 1), 2, 4))
     θ = (φ = [0.5], σ = 1.0, Λ = reshape([1.0, 2.0, 3.0], 3, 1))
     @test simulate(l, θ, [1.0, 0.0]) == [1.0 0.5; 2.0 1.0; 3.0 1.5]
     ss = statespace(l, θ)
     @test ss.Z == reshape([1.0, 2.0, 3.0], 1, 3)
     @test_throws ArgumentError innovations(l, θ, ones(3, 2))
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         l, merge(θ, (; Λ = ones(2, 1))), [1.0, 0.0]
     )
     @test_throws ArgumentError loadings(AR(1), 0, 3)

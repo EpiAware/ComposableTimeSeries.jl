@@ -18,8 +18,8 @@ Parameters: `trend = (; σ_level, σ_slope)`, `season = (; σ)` and
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: BasicStructuralModel, parameters
-keys(parameters(BasicStructuralModel(12)))
+using ComposableTimeSeries: BasicStructuralModel, parameter_space
+keys(parameter_space(BasicStructuralModel(12)))
 
 # output
 

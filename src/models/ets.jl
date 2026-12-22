@@ -87,13 +87,13 @@ _trend_parameters(::ETS{:A}) = (; β = as𝕀)
 _trend_parameters(::ETS{:Ad}) = (β = as𝕀, φ = as𝕀)
 _season_parameters(::ETS{T, :N}) where {T} = (;)
 _season_parameters(::ETS{T, :A}) where {T} = (; γ = as𝕀)
-function parameters(b::ETS)
+function parameter_space(b::ETS)
     return merge(
         (; α = as𝕀), _trend_parameters(b), _season_parameters(b),
         (; σ = asℝ₊)
     )
 end
-nstate(::ETS) = 1
+nhistory(::ETS) = 1
 nnoise(::ETS) = 1
 noise_scale(::ETS, θ) = θ.σ
 _default_noise(::ETS) = _normal_noise
@@ -168,7 +168,7 @@ function _check_ets(b::ETS, input, history)
     k = _nstates(b)
     history === nothing ||
         history isa AbstractMatrix && size(history, 1) == k || throw(
-        ArgumentError(
+        DimensionMismatch(
             "the history needs a matrix with $(_rows_text(k)), one per state"
         )
     )

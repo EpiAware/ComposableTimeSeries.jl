@@ -1,5 +1,5 @@
 @testitem "HSGP approaches its kernel's covariance" begin
-    using ComposableTimeSeries: HSGP, simulate, parameters
+    using ComposableTimeSeries: HSGP, simulate, parameter_space
     using KernelFunctions: ExponentialKernel, Matern32Kernel,
         Matern52Kernel, SqExponentialKernel, kernelmatrix, with_lengthscale
     using TransformVariables: as, dimension
@@ -13,8 +13,8 @@
     )
     for (kernel, tol) in kernels
         b = HSGP(kernel; m, n, c = 3)
-        @test keys(parameters(b)) == (:ℓ, :σ, :β)
-        @test dimension(as(parameters(b))) == m + 2
+        @test keys(parameter_space(b)) == (:ℓ, :σ, :β)
+        @test dimension(as(parameter_space(b))) == m + 2
         # Each unit weight gives one weighted basis function, so the sum of
         # their outer products is the covariance of the path.
         unit(j) = (; ℓ, σ, β = [i == j ? 1.0 : 0.0 for i in 1:m])

@@ -9,8 +9,8 @@ Parameters: `level = (; σ)` and `irregular = (; σ)`.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: LocalLevelModel, parameters
-keys(parameters(LocalLevelModel()))
+using ComposableTimeSeries: LocalLevelModel, parameter_space
+keys(parameter_space(LocalLevelModel()))
 
 # output
 

@@ -10,7 +10,7 @@
 # On a GPU, load its array package, such as CUDA, and use its array type, such as `CuArray`, in place of `JLArray`.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: build, parameters, replicate, simulate
+using ComposableTimeSeries: build, parameter_space, replicate, simulate
 using Adapt: adapt
 using JLArrays: JLArray
 using Distributions: logpdf
@@ -60,7 +60,7 @@ logpdf(model(θ; operators), y)
 using TransformVariables: as, transform
 using ForwardDiff: ForwardDiff
 
-t = as(parameters(model))
+t = as(parameter_space(model))
 function loglik(x)
     θx = transform(t, x)
     return logpdf(model(θx; operators = adapt(JLArray, build(model, θx))), y)

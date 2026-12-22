@@ -13,7 +13,7 @@
 # The other functions have generic names, so import them by name.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: parameters, simulate, innovations, forecast
+using ComposableTimeSeries: parameter_space, simulate, innovations, forecast
 using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
@@ -26,7 +26,7 @@ model = ARIMA(1, 1, 1)
 
 # Its parameters are a named tuple of TransformVariables.jl transformations, one per parameter.
 
-parameters(model)
+parameter_space(model)
 
 # ## Choose parameter values
 #
@@ -80,7 +80,7 @@ using Optim: Optim, LBFGS
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
 
-t = as(parameters(model))
+t = as(parameter_space(model))
 res = Optim.optimize(
     x -> -logpdf(model(transform(t, x)), y), zeros(3), LBFGS();
     autodiff = AutoForwardDiff()

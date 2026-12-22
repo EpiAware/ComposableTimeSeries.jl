@@ -45,8 +45,8 @@ function VMA(m::Integer, q::Integer; noise::Bool = true)
     return VMA{noise}(_series_count(m), _order(q))
 end
 
-parameters(b::VMA) = _with_scales(b, (; θ = _couplings(b, b.q)))
-nstate(b::VMA) = b.q
+parameter_space(b::VMA) = _with_scales(b, (; θ = _couplings(b, b.q)))
+nhistory(b::VMA) = b.q
 
 function build(b::VMA, θ)
     return _vector_moving_average(_check_coupling(θ.θ, b.m, b.q, "θ"))

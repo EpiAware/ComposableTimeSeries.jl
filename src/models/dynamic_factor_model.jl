@@ -30,8 +30,8 @@ fix the factors' `σ`, such as to ones, when fitting.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: DynamicFactorModel, parameters
-keys(parameters(DynamicFactorModel(5, 2)))
+using ComposableTimeSeries: DynamicFactorModel, parameter_space
+keys(parameter_space(DynamicFactorModel(5, 2)))
 
 # output
 

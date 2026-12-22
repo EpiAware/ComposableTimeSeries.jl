@@ -7,8 +7,8 @@
 #
 # This page uses ComposableTimeSeries, Distributions, GeneralisedFilters, AlgebraOfGraphics and CairoMakie.
 
-using ComposableTimeSeries: VAR, VSARIMA, DynamicFactorModel, Difference,
-    chain, parameters, simulate, innovations
+using ComposableTimeSeries: VAR, VSARIMA, DynamicFactorModel, Differencing,
+    chain, parameter_space, simulate, innovations
 using Distributions: MvNormal, logpdf
 using GeneralisedFilters: KalmanFilter
 using AlgebraOfGraphics, CairoMakie
@@ -20,7 +20,7 @@ using Random: Xoshiro
 # Each series depends on the past `p` values of every series.
 
 model = VAR(2, 1)
-parameters(model)
+parameter_space(model)
 
 # `φ[i, j, l]` is the effect of series `j` at lag `l` on series `i`, and `σ` holds one noise scale per series.
 # Here the first series drives the second, but not the other way round.
@@ -84,9 +84,9 @@ logpdf(correlated, y)
 # ## Compose with other blocks
 #
 # A VAR leads a chain like any block with noise.
-# Here it describes the changes in two series, and `Difference(1)` sums them.
+# Here it describes the changes in two series, and `Differencing(1)` sums them.
 
-integrated = chain(VAR(2, 1), Difference(1))
+integrated = chain(VAR(2, 1), Differencing(1))
 levels = rand(Xoshiro(2), integrated(θ; length = 150))
 draw(
     data(series_table(levels)) * mapping(:t, :y; color = :series) *
@@ -105,7 +105,7 @@ logpdf(integrated(θ), levels) ≈
 # Its parameters have the keys of `SARIMA`, with an `m × m` coupling per lag in place of each coefficient.
 
 seasonal = VSARIMA(2, (1, 0, 0), (1, 1, 0), 12)
-parameters(seasonal)
+parameter_space(seasonal)
 
 # Here each series follows its own past month and the same month a year earlier, and the first series drives the second.
 
@@ -131,7 +131,7 @@ logpdf(seasonal(θ_seasonal), monthly)
 # `DynamicFactorModel(m, k)` loads `k` factors that follow a VAR onto `m` series, each with noise of its own.
 
 factor_model = DynamicFactorModel(6, 1)
-keys(parameters(factor_model))
+keys(parameter_space(factor_model))
 
 # Here one persistent factor drives six series, with loadings from 0.5 to 2.
 # The factor's noise scale is fixed at one, as the loadings already set the scale.

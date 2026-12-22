@@ -36,9 +36,9 @@ function SeasonalMA(Q::Integer, s::Integer; noise::Bool = true)
     return SeasonalMA{noise}(_order(Q), _period(s))
 end
 
-parameters(b::SeasonalMA{false}) = (; Θ = as(Vector, asℝ, b.Q))
-parameters(b::SeasonalMA{true}) = (; Θ = as(Vector, asℝ, b.Q), σ = asℝ₊)
-nstate(b::SeasonalMA) = b.Q * b.s
+parameter_space(b::SeasonalMA{false}) = (; Θ = as(Vector, asℝ, b.Q))
+parameter_space(b::SeasonalMA{true}) = (; Θ = as(Vector, asℝ, b.Q), σ = asℝ₊)
+nhistory(b::SeasonalMA) = b.Q * b.s
 nnoise(::SeasonalMA{true}) = 1
 noise_scale(::SeasonalMA{true}, θ) = θ.σ
 

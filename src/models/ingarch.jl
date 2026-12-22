@@ -61,10 +61,10 @@ function INGARCH(p::Integer, q::Integer; loglinear::Bool = false)
     return INGARCH{loglinear}(_check_feedback_order(p, q)...)
 end
 
-function parameters(b::INGARCH{false})
+function parameter_space(b::INGARCH{false})
     return (ω = asℝ₊, α = as(Vector, asℝ₊, b.p), β = as(Vector, asℝ₊, b.q))
 end
-function parameters(b::INGARCH{true})
+function parameter_space(b::INGARCH{true})
     return (ω = asℝ, α = as(Vector, asℝ, b.p), β = as(Vector, asℝ, b.q))
 end
 

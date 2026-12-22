@@ -7,9 +7,9 @@
 #
 # This page uses ComposableTimeSeries, ComposableRecurrences, Distributions, GeneralisedFilters, TransformVariables, AlgebraOfGraphics and CairoMakie.
 
-using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
+using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, ARIMA, SARIMA,
     chain, add, replicate, link, observe, custom, ARIMAX, BasicStructuralModel,
-    statespace, ETS, simulate, innovations, parameters, INGARCH,
+    statespace, ETS, simulate, innovations, parameter_space, INGARCH,
     IntegratedRandomWalk, WhiteNoise
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Normal, Poisson, logpdf
@@ -25,8 +25,8 @@ using TransformVariables: as, asℝ, asℝ₊, as𝕀
 # Only the first block may have noise.
 # A moving average, then an autoregression without noise of its own, then one sum, is an ARIMA(1, 1, 1) model.
 
-model = chain(MA(1), AR(1; noise = false), Difference(1))
-keys(parameters(model))
+model = chain(MA(1), AR(1; noise = false), Differencing(1))
+keys(parameter_space(model))
 
 # `ARIMA` builds the same chain and adds a normal noise model as the default for its distribution.
 
@@ -54,9 +54,9 @@ monthly = simulate(seasonal, θ_seasonal, randn(Xoshiro(9), 48))
 logpdf(seasonal(θ_seasonal), monthly)
 
 # An exponential smoothing model, `ETS`, is a block with a single noise term, so it can lead a chain.
-# Here Holt's linear trend model describes the changes in a series, and `Difference(1)` sums them.
+# Here Holt's linear trend model describes the changes in a series, and `Differencing(1)` sums them.
 
-holt = chain(ETS(:A, :A, :N), Difference(1))
+holt = chain(ETS(:A, :A, :N), Differencing(1))
 θ_holt = (α = 0.4, β = 0.1, σ = 1.0)
 level = simulate(holt, θ_holt, randn(Xoshiro(3), 60))
 logpdf(holt(θ_holt), level)
@@ -137,7 +137,7 @@ size(paths)
 # The model's input is the covariate matrix, one row per covariate.
 # `ARIMAX` is regression on covariates with ARIMA errors.
 
-arimax = ARIMAX(1, 0, 0, 2; lags = 1)
+arimax = ARIMAX(1, 0, 0, 2; max_lag = 1)
 θ_x = (θ = Float64[], σ = 1.0, φ = [0.5], β = [1.0 0.5; -0.5 0.0])
 covariates = randn(Xoshiro(10), 2, 30)
 y_x = simulate(arimax, θ_x, randn(Xoshiro(11), 30); input = covariates)
@@ -196,11 +196,11 @@ end
 
 capped = custom(
     θ -> Recurrence(θ.φ; modifiers = (SmoothCap(θ.a, θ.c),));
-    parameters = (φ = as(Vector, asℝ, 1), σ = asℝ₊, a = as𝕀, c = asℝ₊),
-    nstate = 1
+    parameter_space = (φ = as(Vector, asℝ, 1), σ = asℝ₊, a = as𝕀, c = asℝ₊),
+    nhistory = 1
 )
 capped_θ = (φ = [0.9], σ = 1.0, a = 0.5, c = 2.0)
-simulate(chain(capped, Difference(1)), capped_θ, randn(Xoshiro(8), 10))
+simulate(chain(capped, Differencing(1)), capped_θ, randn(Xoshiro(8), 10))
 
 # The block composes with the verbs, as here with `chain`.
 # It has no inverse, so it has no likelihood; pass `inverse` to `custom` to add one.

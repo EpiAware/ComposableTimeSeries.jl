@@ -50,13 +50,13 @@ function loadings(block::AbstractBlock, k::Integer, m::Integer)
     return Loaded(block, _series_count(k), _series_count(m))
 end
 
-function parameters(l::Loaded)
+function parameter_space(l::Loaded)
     return _merge(
-        (parameters(l.block), (; Λ = as(Array, asℝ, l.m, l.k))),
+        (parameter_space(l.block), (; Λ = as(Array, asℝ, l.m, l.k))),
         "the block and its loadings"
     )
 end
-nstate(l::Loaded) = nstate(l.block)
+nhistory(l::Loaded) = nhistory(l.block)
 nnoise(l::Loaded) = nnoise(l.block)
 noise_scale(l::Loaded, θ) = noise_scale(l.block, θ)
 build(l::Loaded, θ) = build(l.block, θ)
@@ -64,7 +64,7 @@ _vector_state(::Loaded) = true
 
 function _check_loadings(l::Loaded, θ)
     size(θ.Λ) == (l.m, l.k) || throw(
-        ArgumentError(
+        DimensionMismatch(
             "`Λ` has size $(size(θ.Λ)); the block needs $((l.m, l.k))"
         )
     )

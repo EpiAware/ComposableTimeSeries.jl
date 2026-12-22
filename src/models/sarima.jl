@@ -9,8 +9,8 @@ A seasonal ARIMA model with period `s`:
 ```
 
 This is `chain(MA(q), SeasonalMA(Q, s; noise = false),
-AR(p; noise = false), SeasonalAR(P, s; noise = false), Difference(d),
-Difference(D; period = s))`, with `Normal(0, σ)` as the default noise model
+AR(p; noise = false), SeasonalAR(P, s; noise = false), Differencing(d),
+Differencing(D; period = s))`, with `Normal(0, σ)` as the default noise model
 for its distribution.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
@@ -23,8 +23,8 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: SARIMA, parameters
-keys(parameters(SARIMA((1, 0, 1), (1, 1, 0), 12)))
+using ComposableTimeSeries: SARIMA, parameter_space
+keys(parameter_space(SARIMA((1, 0, 1), (1, 1, 0), 12)))
 
 # output
 
@@ -37,8 +37,8 @@ function SARIMA(
     )
     blocks = (
         MA(q), SeasonalMA(Q, s; noise = false), AR(p; noise = false),
-        SeasonalAR(P, s; noise = false), Difference(d),
-        Difference(D; period = s),
+        SeasonalAR(P, s; noise = false), Differencing(d),
+        Differencing(D; period = s),
     )
     return Chain(blocks, _normal_noise)
 end

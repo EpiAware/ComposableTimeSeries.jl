@@ -48,8 +48,8 @@ function VAR(m::Integer, p::Integer; noise::Bool = true)
     return VAR{noise}(_series_count(m), _order(p))
 end
 
-parameters(b::VAR) = _with_scales(b, (; φ = _couplings(b, b.p)))
-nstate(b::VAR) = b.p
+parameter_space(b::VAR) = _with_scales(b, (; φ = _couplings(b, b.p)))
+nhistory(b::VAR) = b.p
 
 function build(b::VAR, θ)
     return _vector_autoregression(_check_coupling(θ.φ, b.m, b.p, "φ"))

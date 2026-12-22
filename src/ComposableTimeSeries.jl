@@ -58,8 +58,8 @@ include("docstrings.jl")
 export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
     BasicStructuralModel
 
-public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
-    innovations, AR, MA, SeasonalAR, SeasonalMA, Difference,
+public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
+    simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
     TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,

@@ -30,7 +30,7 @@ arrays.
 # Arguments
 - `block`: a block with a linear Gaussian state-space form.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Examples
 

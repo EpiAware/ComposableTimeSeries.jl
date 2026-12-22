@@ -5,7 +5,7 @@
 # it has no inverse.
 abstract type _StateBlock <: AbstractBlock end
 
-nstate(::_StateBlock) = 1
+nhistory(::_StateBlock) = 1
 _vector_state(::_StateBlock) = true
 _nstates(b::_StateBlock) = length(_observation(b))
 nnoise(b::_StateBlock) = _nstates(b)
@@ -48,7 +48,7 @@ end
 # one row per state.
 function _check_states(x, m, what, per = "state")
     x isa AbstractMatrix && size(x, 1) == m || throw(
-        ArgumentError(
+        DimensionMismatch(
             "expected a matrix with $(_rows_text(m)), one per $per, " *
                 "for $what"
         )
