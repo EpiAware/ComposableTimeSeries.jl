@@ -139,6 +139,69 @@ end
     )
 end
 
+@testitem "A forecast draws its own noise for a number of steps" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, Covariates, INGARCH, RandomWalk, VAR,
+        add, forecast, link, observe, regress, replicate
+    using Distributions: Poisson, TDist
+    using GeneralisedFilters: KalmanFilter
+    using Random: Random
+    using StableRNGs: StableRNG
+
+    draw(d, y, h; kw...) = forecast(StableRNG(5), d, y, h; kw...)
+    ε, y = randn(StableRNG(5), 6), randn(StableRNG(6), 20)
+    θ = (φ = [0.5], σ = 2.0)
+    d = AR(1)(θ)
+    @test draw(d, y, 6) ≈ forecast(d, y, ε)
+    @test length(forecast(d, y, 6)) == 6
+    Random.seed!(1)
+    a = forecast(d, y, 3)
+    Random.seed!(1)
+    @test forecast(d, y, 3) == a
+
+    # The noise is that of the bound model.
+    heavy = AR(1)(θ; noise = θ -> θ.σ * TDist(3))
+    e = rand(StableRNG(5), 2.0 * TDist(3), 6)
+    @test draw(heavy, y, 6) ≈ forecast(d, y, e ./ 2.0)
+
+    X = randn(StableRNG(7), 2, 26)
+    r = regress(AR(1), Covariates(2))(
+        (; θ..., β = ones(2, 1)); input = X[:, 1:20]
+    )
+    @test draw(r, y, 6; input = X[:, 21:26]) ≈
+        forecast(r, y, ε; input = X[:, 21:26])
+    many = replicate(AR(1), 3)(θ)
+    @test size(draw(many, randn(StableRNG(8), 3, 20), 6)) == (3, 6)
+    v = VAR(2, 1)((φ = fill(0.2, 2, 2, 1), σ = [1.0, 2.0]))
+    @test size(draw(v, randn(StableRNG(8), 2, 20), 6)) == (2, 6)
+
+    # A filtered model also draws the state it starts from.
+    level = LocalLevelModel()(
+        (level = (; σ = 0.3), irregular = (; σ = 0.5));
+        filter = KalmanFilter(), cov = [1.0 0.0; 0.0 0.0]
+    )
+    rng = StableRNG(5)
+    E, ε0 = randn(rng, 2, 6), randn(rng, 2)
+    @test draw(level, y, 6) ≈ forecast(level, y, E; ε0)
+
+    # Observed models draw their observations, fed back or not.
+    counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
+    c = counts((; σ = 0.1); latent = zeros(4))
+    rng = StableRNG(5)
+    noise, u = randn(rng, 6), rand(rng, 6)
+    @test draw(c, [1, 0, 2, 1], 6) == forecast(c, [1, 0, 2, 1], noise, u)
+    f = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))(
+        (ω = 1.5, α = [0.3], β = [0.4])
+    )
+    @test draw(f, [1, 0, 2, 1], 6) ==
+        forecast(f, [1, 0, 2, 1], nothing, rand(StableRNG(5), 6))
+    # A sum has no inverse, so it needs a filter.
+    s = add(level = RandomWalk(), cycle = AR(1))
+    @test_throws ArgumentError draw(
+        s((level = (; σ = 1.0), cycle = θ)), y, 6
+    )
+end
+
 @testitem "A filtered forecast has the Kalman forecast moments" begin
     using ComposableTimeSeries
     using ComposableTimeSeries: forecast, simulate, statespace,

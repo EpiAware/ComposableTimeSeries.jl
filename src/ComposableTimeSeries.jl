@@ -33,7 +33,7 @@ using ComposableRecurrences: ComposableRecurrences, Convolution, Pairwise,
 using DensityInterface: logdensityof
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
     Distribution, Matrixvariate, Multivariate, MvNormal, Normal, quantile
-using Random: AbstractRNG
+using Random: AbstractRNG, default_rng
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I

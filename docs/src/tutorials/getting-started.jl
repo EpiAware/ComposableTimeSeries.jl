@@ -88,11 +88,11 @@ fitted = transform(t, Optim.minimizer(res))
 
 # ## Forecast
 #
-# `forecast` continues the series from the fitted model's state at its end, driven by standard draws for the steps ahead.
-# Draws of zero give the forecast without further noise, and standard normal draws give sample paths.
+# `forecast` continues the series from the fitted model's state at its end.
+# Given a number of steps it draws one path, and given draws of zero it gives the forecast without further noise.
 
 point = forecast(model(fitted), y, zeros(20))
-paths = [forecast(model(fitted), y, randn(Xoshiro(i), 20)) for i in 1:50]
+paths = [forecast(Xoshiro(i), model(fitted), y, 20) for i in 1:50]
 ahead = 121:140
 sampled = (
     t = repeat(ahead, 50), y = reduce(vcat, paths),

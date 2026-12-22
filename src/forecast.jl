@@ -141,6 +141,64 @@ function _check_fixed(operators)
     return nothing
 end
 
+@doc raw"""
+    forecast([rng], d, y, h::Integer; input = nothing)
+
+One draw of the `h` steps after the series `y` under the bound model `d`.
+
+It draws the noise from the model's noise distribution, and for a model bound
+to a filter also the state at the end of `y`.
+For an observed model it draws the noise of the block, then each observation.
+To choose the draws, or for the forecast without further noise, pass them in
+place of `h`.
+
+# Arguments
+- `rng`: the random number generator, the default one when left out.
+- `d`: a model bound to its parameter values, `model(θ; ...)`.
+- `y`: the observed series, as for `logpdf(d, y)`.
+- `h`: the number of steps ahead.
+
+# Keyword Arguments
+- `input`: the input for the steps ahead, such as covariates, or `nothing`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: AR, forecast
+using Random: Xoshiro
+d = AR(1)((φ = [0.5], σ = 1.0))
+paths = [forecast(Xoshiro(i), d, [1.0, 2.0], 5) for i in 1:100]
+length(paths[1])
+
+# output
+
+5
+```
+"""
+function forecast(
+        rng::AbstractRNG, d::BoundModel, y, h::Integer; input = nothing
+    )
+    if d.filter === nothing
+        ε = _draws(rng, d.model, d.θ, d.noise, h)
+        return forecast(d, y, ε; input)
+    end
+    ss = statespace(d.model, d.θ)
+    ε, ε0 = randn(rng, size(ss.Q, 1), h), randn(rng, size(ss.T, 1))
+    return forecast(d, y, ε; input, ε0)
+end
+function forecast(
+        rng::AbstractRNG, d::BoundModel{V, <:Observed}, y, h::Integer;
+        input = nothing
+    ) where {V <: ArrayLikeVariate}
+    block = d.model.block
+    ε = _draws(rng, block, d.θ, nothing, h)
+    u = V === Multivariate ? rand(rng, h) : rand(rng, _nseries(block), h)
+    return forecast(d, y, ε, u; input)
+end
+function forecast(d::BoundModel, y, h::Integer; input = nothing)
+    return forecast(default_rng(), d, y, h; input)
+end
+
 # The state of an observed block at the end of the observations: from the
 # latent draws, or, for a feedback block, from the observations themselves.
 function _observed_state(block, θ, y, latent, input, history, operators)
