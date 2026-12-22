@@ -186,7 +186,8 @@ DynamicPPL.logjoint(turing_level, Dict(sites_level .=> x_fit)) ≈
 
 # ## Gaussian process counts with KernelFunctions
 #
-# With KernelFunctions loaded, `HSGP` gives a Gaussian process over a fixed number of steps in the Hilbert space approximation, from a kernel.
+# `HSGP` gives a Gaussian process over a fixed number of steps in the Hilbert space approximation.
+# It takes the spectral density of a kernel, which KernelFunctions kernels supply.
 # Its basis weights `β` are parameters with standard normal priors, so Wren samples the latent path of a count model.
 
 using ComposableTimeSeries: HSGP, observe, link

@@ -25,6 +25,22 @@
     end
 end
 
+@testitem "HSGP takes a spectral density" begin
+    using ComposableTimeSeries: HSGP, simulate
+    using KernelFunctions: Matern32Kernel
+
+    # Matérn 3/2 over angular frequency, with k(τ) = ∫ S(ω) exp(iωτ) dω.
+    angular(ω) = 2 * 3^(3 / 2) / (π * (3 + ω^2)^2)
+    own = HSGP(ξ -> 2π * angular(2π * ξ); m = 20, n = 30)
+    theirs = HSGP(Matern32Kernel(); m = 20, n = 30)
+    θ = (ℓ = 5.0, σ = 1.3, β = [sin(j) for j in 1:20])
+    @test simulate(own, θ, nothing) ≈ simulate(theirs, θ, nothing)
+    @test (@inferred simulate(own, θ, nothing)) isa Vector{Float64}
+    @test sprint(show, theirs) ==
+        "HSGP(Matern 3/2 Kernel (metric = Distances.Euclidean(0.0)); " *
+        "m = 20, n = 30)"
+end
+
 @testitem "HSGP counts score through Wren" begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, HSGP, chain, simulate, observe, link
