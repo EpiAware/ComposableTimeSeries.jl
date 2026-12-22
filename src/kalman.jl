@@ -13,6 +13,8 @@ Its arrays come from [`statespace`](@ref), with the initial state
 noise.
 For the log likelihood alone, bind the filter:
 `logpdf(block(θ; filter = KalmanFilter(), cov), y)`.
+[The GeneralisedFilters page](@ref extension-generalised-filters) filters a
+series with it.
 
 # Arguments
 - `block`: a block with a state-space form.

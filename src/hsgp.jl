@@ -65,6 +65,8 @@ so it integrates to one.
 With KernelFunctions.jl loaded, a kernel gives its own density:
 `SqExponentialKernel()`, `ExponentialKernel()` (Matérn 1/2),
 `Matern32Kernel()` or `Matern52Kernel()`.
+[The KernelFunctions page](@ref extension-kernel-functions) fits counts with
+one.
 
 Parameters: the length scale `ℓ` and the standard deviation `σ`, both
 positive, and the weights `β`, a vector of `m` real values.

@@ -20,7 +20,7 @@ const LIGHT_TUTORIALS = String[
 # in a fresh subprocess so native/memory state cannot accumulate. The
 # kit-managed AD-comparison page is registered in `HEAVY_BENCHMARKS` below
 # instead, so this list starts empty and is yours to fill.
-const HEAVY_TUTORIALS = String[]
+const HEAVY_TUTORIALS = String["../extensions/bijectors.jl"]
 
 # Where tutorial `.jl` sources and rendered `.md` pages live, relative to
 # `docs/src`. The standard is `"tutorials"`; tutorials sit in its sub-folders.
@@ -30,7 +30,10 @@ const TUTORIALS_SUBDIR = "tutorials"
 # pairs, keyed by the rendered page's path relative to `TUTORIALS_SUBDIR`.
 # Preserve the tutorial's `@id` in the heading (e.g. `"# [Title](@id
 # my-anchor)"`) so cross-references still resolve in a fast build.
-const TUTORIAL_STUBS = Pair{String, String}[]
+const TUTORIAL_STUBS = Pair{String, String}[
+    "../extensions/bijectors.md" =>
+        "# [Latent series in Turing using Bijectors](@id extension-bijectors)",
+]
 
 # Heavy tutorials that always render from their `TUTORIAL_STUBS` heading and
 # never execute, independent of `--skip-notebooks` — the escape hatch for a
@@ -64,7 +67,10 @@ const FORCE_STUB_TUTORIALS = String[]
 # incompatible versions simply get one environment each. The managed
 # Dependabot config watches that path and nowhere else: an environment
 # elsewhere still builds, but its dependencies are never updated.
-const TUTORIAL_ENVIRONMENTS = Pair{String, String}[]
+const TUTORIAL_ENVIRONMENTS = Pair{String, String}[
+    # Turing and Wren need different versions of FlexiChains.
+    "../extensions/bijectors.jl" => "environments/turing",
+]
 
 # How many heavy tutorials execute at once, each still in its own subprocess.
 # `1` runs them one after another, which is the right default: memory rather
@@ -174,6 +180,18 @@ const INDEX_REWRITES = Pair{String, String}[
         "@ref gpus-and-threads",
     "https://composabletimeseries.epiaware.org/dev/tutorials/using-other-packages" =>
         "@ref using-other-packages",
+    "https://composabletimeseries.epiaware.org/dev/extensions/bijectors" =>
+        "@ref extension-bijectors",
+    "https://composabletimeseries.epiaware.org/dev/extensions/distributions-inference" =>
+        "@ref extension-distributions-inference",
+    "https://composabletimeseries.epiaware.org/dev/extensions/generalised-filters" =>
+        "@ref extension-generalised-filters",
+    "https://composabletimeseries.epiaware.org/dev/extensions/gpuarrays-core" =>
+        "@ref extension-gpuarrays-core",
+    "https://composabletimeseries.epiaware.org/dev/extensions/kernel-functions" =>
+        "@ref extension-kernel-functions",
+    "https://composabletimeseries.epiaware.org/dev/extensions/temporal-gps" =>
+        "@ref extension-temporal-gps",
     "https://composabletimeseries.epiaware.org/dev/lib/public" => "lib/public.md",
     "https://composabletimeseries.epiaware.org/dev/developer/" =>
         "@ref developer-overview",

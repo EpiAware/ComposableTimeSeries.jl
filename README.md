@@ -86,6 +86,12 @@ logpdf(d, paths[1])
 - [Multivariate models](https://composabletimeseries.epiaware.org/dev/tutorials/multivariate-models): several series that affect each other.
 - [GPUs and threads](https://composabletimeseries.epiaware.org/dev/tutorials/gpus-and-threads): many series at once on GPU arrays and across CPU threads.
 - [Using other packages](https://composabletimeseries.epiaware.org/dev/tutorials/using-other-packages): filtering and fitting with other packages.
+  - [DistributionsInference](https://composabletimeseries.epiaware.org/dev/extensions/distributions-inference): fit a model with priors.
+  - [Turing and Bijectors](https://composabletimeseries.epiaware.org/dev/extensions/bijectors): sample a series inside a Turing model.
+  - [GeneralisedFilters](https://composabletimeseries.epiaware.org/dev/extensions/generalised-filters): the Kalman filter and smoother.
+  - [KernelFunctions](https://composabletimeseries.epiaware.org/dev/extensions/kernel-functions): Gaussian processes for counts.
+  - [TemporalGPs](https://composabletimeseries.epiaware.org/dev/extensions/temporal-gps): exact Gaussian processes.
+  - [GPU arrays](https://composabletimeseries.epiaware.org/dev/extensions/gpuarrays-core): observation models on a GPU.
 - [API reference](https://composabletimeseries.epiaware.org/dev/lib/public): every model, block and verb.
 - [Developer documentation](https://composabletimeseries.epiaware.org/dev/developer/): how to contribute.
 

@@ -437,6 +437,8 @@ latent draws.
 `observed(θ)` scores the observations at the output they give, and
 `simulate(observed, θ, nothing, u)` draws each observation in turn,
 feeding it into the next output.
+[The GPU page](@ref extension-gpuarrays-core) scores such a model on a
+device.
 
 # Arguments
 - `block`: the block whose output is observed.

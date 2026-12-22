@@ -1,14 +1,31 @@
-# [GPUArraysCore extension](@id extension-gpuarrays-core)
+# [Observation models on a GPU](@id extension-gpuarrays-core)
 
-`ComposableTimeSeriesGPUArraysCoreExt` is loaded automatically when GPUArraysCore is available alongside ComposableTimeSeries, as it is with any GPU array package.
+An [`observe`](@ref ComposableTimeSeries.observe) model scores a series held on a GPU, with any GPU array package, such as CUDA.
+[GPUs and threads](@ref gpus-and-threads) shows how to run many series at once on a device.
 
-## Scope
+Here a GARCH model, in which the variance of each step follows the past ones, scores a series on the device for a grid of values of `α`.
+JLArrays stands in for a GPU, so the page runs without one.
 
-It applies to an [`observe`](@ref ComposableTimeSeries.observe) model.
-[GPUs and threads](@ref gpus-and-threads) shows models running on device arrays.
+```@example gpu
+using ComposableTimeSeries: GARCH, build, observe
+using Adapt: adapt
+using Distributions: Normal, logpdf
+using JLArrays: JLArray
+using Random: Xoshiro
+using AlgebraOfGraphics, CairoMakie
 
-## Public API
+garch = GARCH(1, 1)
+model = observe(garch, (v, θ) -> Normal(0, sqrt(v)))
+θ = (ω = 0.2, α = [0.4], β = [0.4])
+y = JLArray(rand(Xoshiro(1), model(θ; length = 500)))
 
-```@autodocs
-Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesGPUArraysCoreExt)]
+αs = range(0.05, 0.6; length = 40)
+loglik = map(αs) do α
+    θα = (; θ..., α = [α])
+    logpdf(model(θα; operators = adapt(JLArray, build(garch, θα))), y)
+end
+draw(
+    data((α = αs, loglik = loglik)) * visual(Lines) *
+        mapping(:α, :loglik => "Log likelihood")
+)
 ```
