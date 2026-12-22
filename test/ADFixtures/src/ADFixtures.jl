@@ -30,7 +30,8 @@ using KernelFunctions: Matern32Kernel, Matern52Kernel
 using TemporalGPs: TemporalGPs
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
-using Distributions: Normal, Poisson, Exponential, InverseGamma, logpdf
+using Distributions: Normal, Poisson, Exponential, InverseGamma, Uniform,
+    logpdf
 using DistributionsInference: DistributionsInference
 using Wren: Wren
 using StableRNGs: StableRNG
@@ -206,6 +207,10 @@ function _arima_fit()
     θ = (θ = [0.3], σ = 1.0, φ = [0.5])
     priors = (σ = Exponential(1), φ = Normal(0, 0.5))
     return ARIMA(1, 1, 1)(θ; priors)
+end
+function _stationary_fit()
+    priors = (φ = Uniform(-1, 1), σ = Exponential(1))
+    return AR(3; stationary = true)((φ = zeros(3), σ = 1.0); priors)
 end
 function _bsm_fit()
     θ = (
@@ -468,6 +473,12 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4],
             (Constant(cumsum(y)),),
             "ARIMA(1, 1, 1) DistributionsInference reconstruct",
+            with_reference
+        ),
+        _scenario(
+            (x, y) -> _fit_logpdf(x, y, _stationary_fit),
+            [0.5, -0.3, 0.2, 1.1], (Constant(y),),
+            "AR(3; stationary = true) DistributionsInference reconstruct",
             with_reference
         )
     )
