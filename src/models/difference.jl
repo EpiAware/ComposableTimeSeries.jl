@@ -44,19 +44,19 @@ simulate(Differencing(2), (;), nothing; input = zeros(3), history = [5.0, 7.0])
  13.0
 ```
 """
-struct Differencing <: AbstractBlock
+struct Differencing{S} <: AbstractBlock
     d::Int
     period::Int
     function Differencing(d::Integer; period::Integer = 1)
-        return new(_order(d), _period(period))
+        return new{period > 1}(_order(d), _period(period))
     end
 end
 
 parameter_space(::Differencing) = (;)
 nhistory(b::Differencing) = b.d * b.period
 
-function build(b::Differencing, θ)
-    # Integer coefficients keep the element type of the series.
-    c = _spread([(-1)^k * binomial(b.d, k) for k in 1:(b.d)], b.period)
-    return (forward = Recurrence(-c), inverse = Convolution(vcat(1, c)))
-end
+# A dense kernel is faster at a period of one, and `S` is whether it is longer.
+build(b::Differencing{false}, θ) = _autoregression(_binomial_lags(b.d))
+build(b::Differencing{true}, θ) = _autoregression(_binomial_lags(b.d), b.period)
+# Integer coefficients keep the element type of the series.
+_binomial_lags(d) = [-(-1)^k * binomial(d, k) for k in 1:d]
