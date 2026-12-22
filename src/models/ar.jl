@@ -15,6 +15,9 @@ With `stationary = true`, `φ` is mapped from unconstrained values through
 partial autocorrelations (Monahan 1984), so every value gives a stationary
 autoregression; the conditional likelihood does not need this, so the
 default leaves `φ` unbounded.
+Values of `φ` outside that region give an explosive path without an error.
+For coefficients that change over time, pass `φ` as a matrix with `p` rows
+and a column for each step.
 The history is the last `p` outputs.
 The order `p` is at least 0; with `p = 0` the input passes through.
 
@@ -44,7 +47,7 @@ nhistory(b::AR) = b.p
 nnoise(::AR{true}) = 1
 noise_scale(::AR{true}, θ) = θ.σ
 
-build(b::AR, θ) = _autoregression(_check_length(θ.φ, b.p, "φ"))
+build(b::AR, θ) = _autoregression(_check_coefficients(θ.φ, b.p, "φ"))
 
 function statespace(b::AR{true}, θ)
     p = b.p

@@ -15,7 +15,10 @@ With `invertible = true`, `θ` is mapped from unconstrained values through
 partial autocorrelations, as for a stationary [`AR`](@ref) with the sign
 flipped, so every value gives an invertible moving average; by default `θ`
 is unbounded.
-The history is the last `q` values of ``u``.
+For coefficients that change over time, pass `θ` as a matrix with `q` rows
+and a column for each step.
+The history is the last `q` values of ``u``, so standard draws from before
+the first step are multiplied by `σ` first.
 The order `q` is at least 0; with `q = 0` the input passes through.
 
 # Examples
@@ -47,4 +50,4 @@ nhistory(b::MA) = b.q
 nnoise(::MA{true}) = 1
 noise_scale(::MA{true}, θ) = θ.σ
 
-build(b::MA, θ) = _moving_average(_check_length(θ.θ, b.q, "θ"))
+build(b::MA, θ) = _moving_average(_check_coefficients(θ.θ, b.q, "θ"))
