@@ -280,7 +280,8 @@ blocks(r::Replicate) = blocks(r.block)
 
 `n` series of `block` with shared parameters, run as the rows of one call.
 
-Draws, inputs, outputs and history are matrices with one row per series.
+Draws, inputs, outputs and history are matrices with one row per series, and so
+are the weights of an [`HSGP`](@ref).
 A block with a vector state, such as [`LocalTrend`](@ref), already uses the
 rows of its draws, so it cannot be replicated.
 
@@ -315,7 +316,13 @@ function replicate(block::AbstractBlock, n::Integer)
                 "draws already use the rows"
         )
     )
-    return Replicate(block, Int(n))
+    return Replicate(_replicated(block, Int(n)), Int(n))
+end
+
+# The block that runs `n` series at once.
+_replicated(block, n) = block
+function _replicated(c::Chain, n)
+    return Chain((_replicated(first(c.blocks), n), Base.tail(c.blocks)...))
 end
 
 # Whether a block's draws and history have one row per state, so that
@@ -332,6 +339,8 @@ _takes_covariates(r::Replicate) = _takes_covariates(r.block)
 _runs_operators(r::Replicate) = _runs_operators(r.block)
 
 _rows(r::Replicate, ::Nothing) = nothing
+# A number of steps stands in for the draws and the history of an HSGP.
+_rows(r::Replicate, h::Integer) = h
 function _rows(r::Replicate, x)
     x isa AbstractMatrix && size(x, 1) == r.n || throw(
         DimensionMismatch("$(r.n) series need a matrix with $(r.n) rows")
@@ -339,6 +348,7 @@ function _rows(r::Replicate, x)
     return x
 end
 _check_rows(r::Replicate, ::Nothing) = nothing
+_check_rows(r::Replicate, h::Integer) = h
 function _check_rows(r::Replicate, history::Tuple)
     foreach(h -> _check_rows(r, h), history)
     return history

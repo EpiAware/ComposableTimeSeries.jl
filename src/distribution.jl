@@ -363,6 +363,7 @@ end
 _no_draws(block, n) = nothing
 _no_draws(c::Chain, n) = _no_draws(first(c.blocks), n)
 _no_draws(r::Regression, n) = _no_draws(r.block, n)
+_no_draws(r::Replicate, n) = _no_draws(r.block, n)
 _no_draws(l::Loaded, n) = _no_draws(l.block, n)
 
 function _draws(rng, s::Sum, θ, noise, n)
