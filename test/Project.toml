@@ -43,7 +43,7 @@ ComposableTimeSeries = {path = ".."}
 ComposedDistributions = {rev = "851d9f00e1551984470efc299ed9d25b91a15624", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {rev = "576ab4dc1f2b9b85c83144b3acf65d33bb98365b", url = "https://github.com/EpiAware/DistributionsInference.jl"}
-EpiAwareADTools = {rev = "91dfa228e78b3c9369f624667fe2f4ed4b358948", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwareADTools = {rev = "dc0b80ba6d99fb5573e045e7b71f4aa4bbee81b4", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "6603c131a6d966934d08b01473c665f27dbbfbd9", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]

@@ -11,6 +11,10 @@ using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoEnzyme, AutoMooncake,
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
+# Loaded only for its method invalidations, which DataFrames brings into the
+# docs build. With them in place, Enzyme failed to compile the pivoted
+# Cholesky in `psd_sqrt`, so the scenarios run with them too.
+import SentinelArrays
 using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameter_space, simulate, innovations,
     forecast
