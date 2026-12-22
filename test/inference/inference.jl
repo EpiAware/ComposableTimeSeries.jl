@@ -111,7 +111,8 @@ end
 end
 
 @testitem "Priors on stationary and invertible coefficients" begin
-    using ComposableTimeSeries: AR, MA, parameter_space, simulate
+    using ComposableTimeSeries: AR, ARIMA, ARIMAX, MA, SARIMA, parameter_space,
+        simulate
     using DistributionsInference: distribution_to_logdensity,
         distribution_to_wren, inference_to_distribution, parameter_rows,
         reconstruct_rows
@@ -122,7 +123,7 @@ end
     using LogDensityProblems: LogDensityProblems
     using StableRNGs: StableRNG
     using Statistics: mean
-    using TransformVariables: as, transform
+    using TransformVariables: as, dimension, transform
     using Wren: Wren
 
     rng = StableRNG(1001)
@@ -154,6 +155,24 @@ end
             again = block(at(c); priors = NamedTuple{(key,)}((prior,)))
             @test [row.value for row in parameter_rows(again)[1:p]] ≈ r
         end
+    end
+
+    # The named models pass the choice on to each of their blocks.
+    named = (
+        ARIMA(2, 1, 1; stationary = true, invertible = true),
+        SARIMA((1, 0, 1), (1, 1, 1), 4; stationary = true, invertible = true),
+        ARIMAX(2, 0, 1, 1; stationary = true, invertible = true),
+    )
+    for m in named
+        constrained = filter(!in((:σ, :β)), keys(parameter_space(m)))
+        x = 3 .* randn(rng, dimension(as(parameter_space(m))))
+        values = transform(as(parameter_space(m)), x)
+        d = m(values; priors = map(_ -> prior, values[constrained]))
+        rows = filter(r -> r.prior !== nothing, parameter_rows(d))
+        @test length(rows) == sum(length, values[constrained])
+        @test all(r -> r.support == (-1.0, 1.0), rows)
+        θ = reconstruct_rows(d, [r.value for r in rows]).θ
+        @test all(k -> θ[k] ≈ values[k], constrained)
     end
 
     ar, θ = AR(2; stationary = true), (φ = [0.6, 0.3], σ = 0.5)

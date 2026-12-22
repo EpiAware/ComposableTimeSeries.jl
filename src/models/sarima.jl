@@ -1,5 +1,5 @@
 @doc raw"""
-    SARIMA((p, d, q), (P, D, Q), s)
+    SARIMA((p, d, q), (P, D, Q), s; stationary = false, invertible = false)
 
 A seasonal ARIMA model with period `s`:
 
@@ -19,6 +19,12 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 - `(P, D, Q)`: the seasonal orders.
 - `s`: the period.
 
+# Keyword Arguments
+- `stationary`: whether to keep both autoregressions in their
+  stationary regions, as for [`AR`](@ref).
+- `invertible`: whether to keep both moving averages in their
+  invertible regions, as for [`MA`](@ref).
+
 # Examples
 
 ```jldoctest
@@ -32,11 +38,12 @@ keys(parameter_space(SARIMA((1, 0, 1), (1, 1, 0), 12)))
 """
 function SARIMA(
         (p, d, q)::NTuple{3, Integer}, (P, D, Q)::NTuple{3, Integer},
-        s::Integer
+        s::Integer; stationary::Bool = false, invertible::Bool = false
     )
     return chain(
-        MA(q), SeasonalMA(Q, s; noise = false), AR(p; noise = false),
-        SeasonalAR(P, s; noise = false), Differencing(d),
+        MA(q; invertible), SeasonalMA(Q, s; noise = false, invertible),
+        AR(p; noise = false, stationary),
+        SeasonalAR(P, s; noise = false, stationary), Differencing(d),
         Differencing(D; period = s)
     )
 end
