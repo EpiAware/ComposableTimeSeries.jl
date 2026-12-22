@@ -1,21 +1,19 @@
 # ComposableTimeSeries.jl
 
-_Time series models built from small, composable blocks_
-
-ComposableTimeSeries.jl fits and forecasts time series models such as ARIMA and exponential smoothing. It also gives the same models as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
+Build, fit and forecast time series models, such as ARIMA and exponential smoothing, from small blocks that also work inside a larger model.
 
 ## Why ComposableTimeSeries.jl?
 - Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them into new models.
 
 - ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are built from blocks, and each can be simulated and scored.
 
+- The same models serve as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
+
 - A model with parameter values is a distribution over series, so any optimiser or sampler that takes a log density can fit it.
 
 - Blocks run on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
 
 - The same operators run many series at once on GPU arrays and across CPU threads.
-
-- Noise and observation models are any object with a `DensityInterface.logdensityof` method, plus `rand` or `quantile` to draw.
 
 ## Installation
 

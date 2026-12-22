@@ -1,6 +1,7 @@
 # Composing models
 
 Verbs build models from blocks, and most return a block, so they nest. Each section shows what one verb does to a series.
+Packages and plotting helpers
 
 ```julia
 using ComposableTimeSeries: AR, Differencing, RandomWalk, WhiteNoise,
@@ -13,7 +14,7 @@ using AlgebraOfGraphics, CairoMakie
 using TransformVariables: asℝ₊, as𝕀
 ```
 
-Two helpers plot named series, one above the other or together.
+`stacked` plots named series one above the other, and `together` on one axis.
 
 ```julia
 function long(; series...)

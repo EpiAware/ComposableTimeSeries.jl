@@ -194,8 +194,13 @@ A [`replicate`](@ref) model is a distribution over a matrix with one row
 per series.
 
 A model without an inverse, such as a sum of blocks, is scored by a filter:
-with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()` and the
-covariance `cov` of the initial state, and optionally its `mean`.
+with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()`.
+The filter starts from the stationary distribution of the state, worked out
+at `θ`.
+Values with no such distribution, as for an explosive [`AR`](@ref), have a log
+density of `-Inf`.
+A state without one at any values, such as a random walk, needs the covariance
+`cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an
@@ -566,8 +571,8 @@ simulate(GARCH(1, 1), θ, nothing; input = [2.0, 0.0, 1.0])
 
 ## `HSGP`
 
-    HSGP(density; m, n, c = 1.5)
-    HSGP(kernel; m, n, c = 1.5)
+    HSGP(density; m, n, ahead = 0, c = 1.5)
+    HSGP(kernel; m, n, ahead = 0, c = 1.5)
 
 A Gaussian process over `n` steps in the Hilbert space approximation of
 Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
@@ -580,16 +585,20 @@ f_t = \sum_{j=1}^m \phi_j(x_t) \sqrt{\sigma^2 S_\ell(\sqrt{\lambda_j})}
 \sqrt{\lambda_j} = \frac{\pi j}{2L},
 ```
 
-with the steps centred, ``x_t = t - (n + 1) / 2``, and
-``L = c (n - 1) / 2``.
+with the ``N`` steps, `n` and those left to forecast, `ahead`, centred,
+``x_t = t - (N + 1) / 2``, and ``L = c (N - 1) / 2``.
 ``S_\ell`` is the spectral density of the kernel with length scale ``\ell``,
 in steps, so the covariance of ``f`` approaches ``\sigma^2 k_\ell`` as `m`
 grows.
 
 The weights ``\beta`` are parameters with standard normal priors, so a
 sampler draws the latent path, as for counts through [`observe`](@ref).
-The block has no noise and takes no draws: `simulate(block, θ, nothing)`.
-It cannot be forecast.
+The block has no noise and takes no draws: `simulate(block, θ, nothing)`
+gives its `n` steps.
+[`forecast`](@ref) continues it for up to `ahead` steps, at the same basis
+functions and weights.
+In place of draws the block takes a number of steps, as in
+`forecast(d, y, h, u)`.
 
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
@@ -614,7 +623,11 @@ positive, and the weights `β`, a vector of `m` real values.
 
 # Keyword Arguments
 - `m`: the number of basis functions.
+  Short length scales need more, and so does a larger `n + ahead`: Riutort-Mayol
+  et al. advise at least ``1.75 L / \ell`` for a squared exponential kernel and
+  ``3.42 L / \ell`` for a Matérn 3/2.
 - `n`: the number of steps.
+- `ahead`: the most steps to forecast after them.
 - `c`: the boundary factor; the basis covers ``c`` times the half range of
   the steps.
 
@@ -1089,8 +1102,7 @@ the kernel's stochastic differential equation at unit length scale and
 ``P_\infty`` stays stationary.
 The draws are a ``p \times T`` matrix and the history the state before the
 first step.
-Its likelihood needs a filter, and `cov = statespace(block, θ).P` starts it
-from the stationary covariance of this block.
+Its likelihood needs a filter, which starts from ``P_\infty``.
 For counts, where the latent path is sampled, see [`HSGP`](@ref).
 
 It needs TemporalGPs.jl and KernelFunctions.jl to be loaded, and takes
@@ -1382,6 +1394,36 @@ simulate(m, θ, (level = [1.0, 0.0], cycle = [1.0, 0.0]))
  1.5
 ```
 
+## `blocks`
+
+    blocks(model)
+
+The blocks of `model` in the order they run, as a tuple.
+
+A [`chain`](@ref), such as [`ARIMA`](@ref), gives the blocks it was built
+from, with those of a chain inside it in their place.
+A [`replicate`](@ref) model gives the blocks that each series runs.
+Any other model is a single block, including a sum or a regression.
+
+[`parameter_space`](@ref) and [`nhistory`](@ref) of each block give its
+parameters and the number of values it starts from, and the history of a chain
+of single blocks is a tuple in the same order.
+
+# Arguments
+- `model`: the model.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMA, blocks, nhistory, parameter_space
+bs = blocks(ARIMA(2, 1, 1))
+map(b -> (keys(parameter_space(b)), nhistory(b)), bs)
+
+# output
+
+(((:θ, :σ), 1), ((:φ,), 2), ((), 1))
+```
+
 ## `build`
 
     build(block, θ)
@@ -1492,7 +1534,7 @@ coefficients end with `y`.
 Draws of zero give the forecast without further noise; draws from the
 noise model divided by [`noise_scale`](@ref) give a sample path.
 
-A model bound to a filter, `model(θ; filter = KalmanFilter(), cov)` with
+A model bound to a filter, `model(θ; filter = KalmanFilter())` with
 GeneralisedFilters.jl loaded, starts from its filtered state at the end of
 `y`, ``\mu + L \epsilon_0`` with ``L`` the lower Cholesky factor of its
 covariance, and steps its [`statespace`](@ref) form.
@@ -1634,7 +1676,7 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
 
 ## `linear_gaussian`
 
-    linear_gaussian(block, θ; cov, mean = zeros)
+    linear_gaussian(block, θ; cov = nothing, mean = zeros)
 
 The linear Gaussian state-space model of `block` at parameter values `θ`,
 as a GeneralisedFilters.jl model.
@@ -1647,7 +1689,7 @@ Its arrays come from [`statespace`](@ref), with the initial state
 ``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})`` and no observation
 noise.
 For the log likelihood alone, bind the filter:
-`logpdf(block(θ; filter = KalmanFilter(), cov), y)`.
+`logpdf(block(θ; filter = KalmanFilter()), y)`.
 [The GeneralisedFilters page](@ref extension-generalised-filters) filters a
 series with it.
 
@@ -1658,6 +1700,8 @@ series with it.
 # Keyword Arguments
 - `cov`: the covariance of the initial state, an ``m \times m`` matrix for
   ``m`` states.
+  By default it is that of the stationary distribution at `θ`, and a state
+  without one, such as a random walk, needs `cov`.
 - `mean`: the mean of the initial state, zeros by default.
 
 # Examples
