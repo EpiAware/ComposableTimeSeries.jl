@@ -3,8 +3,7 @@
         simulate, parameter_space
     using ADTypes: AutoForwardDiff
     using DistributionsInference: DistributionsInference as DI,
-        distribution_to_logdensity, distribution_to_turing,
-        distribution_to_wren, objective_to_distribution
+        from_inference, to_logdensity, to_turing, to_wren
     using Distributions: Exponential, Normal, Poisson, logpdf
     using GeneralisedFilters: KalmanFilter
     using LogDensityProblems: LogDensityProblems
@@ -62,12 +61,12 @@ end
 ] begin
     priors = (σ = Exponential(1), φ = Normal(0, 1))
     d = m((θ = Float64[], σ = 1.0, φ = [0.0]); priors)
-    prob = distribution_to_logdensity(d, [y]; unconstrained = true)
+    prob = to_logdensity(d, [y]; unconstrained = true)
     res = Optim.optimize(
         x -> -LogDensityProblems.logdensity(prob, x),
         DI.to_unconstrained(prob), LBFGS(); autodiff = AutoForwardDiff()
     )
-    fitted = objective_to_distribution(prob, Optim.minimizer(res))
+    fitted = from_inference(prob, Optim.minimizer(res))
     @test fitted.θ.φ[1] ≈ 0.6 atol = 0.1
     @test fitted.θ.σ ≈ 0.5 atol = 0.1
     # An observed model of counts fits the same way.
@@ -79,12 +78,12 @@ end
         (ω = 1.0, α = [0.1], β = [0.1]);
         priors = (ω = Exponential(2), α = Exponential(1), β = Exponential(1))
     )
-    pc = distribution_to_logdensity(dc, [c]; unconstrained = true)
+    pc = to_logdensity(dc, [c]; unconstrained = true)
     rc = Optim.optimize(
         x -> -LogDensityProblems.logdensity(pc, x),
         DI.to_unconstrained(pc), LBFGS(); autodiff = AutoForwardDiff()
     )
-    θf = objective_to_distribution(pc, Optim.minimizer(rc)).θ
+    θf = from_inference(pc, Optim.minimizer(rc)).θ
     @test θf.α[1] + θf.β[1] ≈ 0.7 atol = 0.15
 end
 
@@ -95,8 +94,8 @@ end
     using Wren: Wren
     priors = (σ = Exponential(1), φ = Normal(0, 1))
     d = m((θ = Float64[], σ = 1.0, φ = [0.0]); priors)
-    prob = distribution_to_logdensity(d, [y])
-    turing = distribution_to_turing(d, [y])
+    prob = to_logdensity(d, [y])
+    turing = to_turing(d, [y])
     # The log joint at σ = 0.4 and φ = [0.7], by the model's own names.
     function score(model)
         names = collect(keys(DynamicPPL.VarInfo(model)))
@@ -109,7 +108,7 @@ end
         return fit
     end
     @test score(host(turing)) ≈ DI.logdensity(prob, [0.4, 0.7])
-    wren = distribution_to_wren(d, [y])
+    wren = to_wren(d, [y])
     values = Wren.VarNamedTuple(
         Dict(Wren.@vn(θ) => NamedTuple{(:σ, Symbol("φ[1]"))}((0.4, 0.7)))
     )

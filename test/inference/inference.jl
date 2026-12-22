@@ -2,7 +2,7 @@
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Cycle, add, WhiteNoise
     using DistributionsInference: DistributionsInference as DI,
-        parameter_rows, reconstruct_rows, distribution_to_logdensity
+        parameter_rows, reconstruct_rows, to_logdensity
     using Distributions: Normal, Exponential, Beta, logpdf
     using GeneralisedFilters: KalmanFilter
     using LogDensityProblems: LogDensityProblems
@@ -24,7 +24,7 @@
     d2 = reconstruct_rows(d, [1.2, 0.4])
     @test d2.θ == (θ = [0.3], σ = 1.2, φ = [0.4])
     y = rand(StableRNG(1), d)
-    prob = distribution_to_logdensity(d, [y])
+    prob = to_logdensity(d, [y])
     @test LogDensityProblems.dimension(prob) == 2
     @test LogDensityProblems.logdensity(prob, [1.2, 0.4]) ≈
         logpdf(Exponential(1), 1.2) + logpdf(Normal(0, 0.5), 0.4) +
@@ -113,9 +113,8 @@ end
 @testitem "Priors on stationary and invertible coefficients" begin
     using ComposableTimeSeries: AR, ARIMA, ARIMAX, MA, SARIMA, parameter_space,
         simulate
-    using DistributionsInference: distribution_to_logdensity,
-        distribution_to_wren, inference_to_distribution, parameter_rows,
-        reconstruct_rows
+    using DistributionsInference: from_inference, parameter_rows,
+        reconstruct_rows, to_logdensity, to_wren
     using Distributions: Beta, Exponential, Normal, Uniform, logpdf, truncated
     using ForwardDiff: ForwardDiff
     using ADTypes: AutoForwardDiff
@@ -186,7 +185,7 @@ end
     y = simulate(ar, θ, randn(rng, 300))
     priors = (φ = [Uniform(-1, 1), prior], σ = Exponential(1))
     d = ar((φ = [0.0, 0.0], σ = 1.0); priors)
-    prob = distribution_to_logdensity(d, [y])
+    prob = to_logdensity(d, [y])
     r = [0.5, 0.2]
     φ = [r[1] * (1 - r[2]), r[2]]
     @test LogDensityProblems.logdensity(prob, [r; 0.7]) ≈
@@ -195,10 +194,48 @@ end
     @test (@inferred reconstruct_rows(d, [r; 0.7])).θ.φ ≈ φ
 
     chain = Wren.nuts(
-        rng, distribution_to_wren(d, [y]), 300, 1;
+        rng, to_wren(d, [y]), 300, 1;
         adtype = AutoForwardDiff(), progress = false
     )
-    fitted = inference_to_distribution(d, chain, mean).θ
+    fitted = from_inference(d, chain, mean).θ
     @test fitted.φ ≈ θ.φ atol = 0.2
     @test fitted.σ ≈ θ.σ atol = 0.1
+end
+
+@testitem "Every parameter has a default prior" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: Cycle, HSGP, INGARCH, StateSpaceGP, VAR,
+        observe, replicate
+    using DistributionsInference: default_prior, parameter_rows
+    using Distributions: Distribution, Poisson, insupport
+    using KernelFunctions: Matern32Kernel
+    using TemporalGPs: TemporalGPs
+
+    gp = replicate(HSGP(Matern32Kernel(); m = 3, n = 5), 2)
+    for (model, θ) in (
+            (ARIMA(2, 1, 1), (θ = [0.3], σ = 1.0, φ = [0.5, 0.2])),
+            (
+                ARIMA(2, 1, 1; stationary = true, invertible = true),
+                (θ = [0.3], σ = 1.0, φ = [0.5, 0.2]),
+            ),
+            (ETS(:A, :A, :N), (α = 0.4, β = 0.1, σ = 1.0)),
+            (
+                LocalLevelModel(),
+                (level = (; σ = 0.3), irregular = (; σ = 0.6)),
+            ),
+            (Cycle(), (ρ = 0.9, λ = 1.0, σ = 0.5)),
+            (VAR(2, 1), (φ = fill(0.2, 2, 2, 1), σ = [1.0, 2.0])),
+            (
+                observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ)),
+                (ω = 2.0, α = [0.4], β = [0.3]),
+            ),
+            (gp, (ℓ = [8.0, 3.0], σ = 1.0, β = zeros(2, 3))),
+            (StateSpaceGP(Matern32Kernel()), (σ = 1.0, ℓ = 5.0)),
+        )
+        for row in parameter_rows(model(θ))
+            prior = default_prior(row)
+            @test prior isa Distribution
+            @test insupport(prior, row.value)
+        end
+    end
 end

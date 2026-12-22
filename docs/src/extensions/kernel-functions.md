@@ -29,7 +29,7 @@ Here Wren fits Poisson counts, and the band is a 90% interval for their mean.
 
 ```@example hsgp
 using Distributions: Exponential, InverseGamma, Normal, Poisson
-using DistributionsInference: distribution_to_wren, inference_to_distribution
+using DistributionsInference: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
@@ -43,10 +43,10 @@ k = rand(Xoshiro(4), counts(truth; length = 100))
 priors = (ℓ = InverseGamma(5, 100), σ = Exponential(1), β = Normal())
 prior_model = counts(truth; priors)
 chain = Wren.nuts(
-    Xoshiro(5), distribution_to_wren(prior_model, [k]), 300, 1;
+    Xoshiro(5), to_wren(prior_model, [k]), 300, 1;
     adtype = AutoForwardDiff(), progress = false
 )
-fits = inference_to_distribution(prior_model, chain; each = true)
+fits = from_inference(prior_model, chain; each = true)
 means = 10 .* reduce(hcat, [simulate(rate, f.θ, nothing) for f in fits])
 band = (
     t = 1:100, lower = quantile.(eachrow(means), 0.05),
@@ -89,10 +89,10 @@ prior_model = approximate(
     (; kernel..., β = zeros(40)); priors = (; β = Normal())
 )
 chain = Wren.nuts(
-    Xoshiro(6), distribution_to_wren(prior_model, [y]), 1000, 1;
+    Xoshiro(6), to_wren(prior_model, [y]), 1000, 1;
     adtype = AutoForwardDiff(), progress = false
 )
-fits = inference_to_distribution(prior_model, chain; each = true)
+fits = from_inference(prior_model, chain; each = true)
 
 function interval(models, name)
     paths = stack(
