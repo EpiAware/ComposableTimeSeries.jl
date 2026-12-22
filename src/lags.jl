@@ -15,14 +15,34 @@ function _check_length(x, n, name)
     return x
 end
 
+# Coefficients of `n` lags: a vector, or a matrix with one column per step.
+_check_coefficients(c, n, name) = _check_length(c, n, name)
+function _check_coefficients(c::AbstractMatrix, n, name)
+    size(c, 1) == n || throw(
+        DimensionMismatch(
+            "`$name` has $(_rows_text(size(c, 1))); the block needs $n, one " *
+                "per lag"
+        )
+    )
+    return c
+end
+
 # Lag coefficients `c` placed at every `s`-th lag, zero between them.
 _spread(c, s) = vec(permutedims(c) .* vcat(zeros(Int, s - 1), 1))
 
+# The kernel from lag 0, with weight one there, as an operator that adds its
+# current input needs.
+_with_lag_zero(c) = vcat(one(eltype(c)), c)
+_with_lag_zero(c::AbstractMatrix) =
+    TimeVarying(vcat(fill(one(eltype(c)), 1, size(c, 2)), c))
+_kernel(c) = c
+_kernel(c::AbstractMatrix) = TimeVarying(c)
+
 _autoregression(φ) = (
-    forward = Recurrence(φ),
-    inverse = Convolution(vcat(one(eltype(φ)), -φ)),
+    forward = Recurrence(_kernel(φ)),
+    inverse = Convolution(_with_lag_zero(-φ)),
 )
 _moving_average(θ) = (
-    forward = Convolution(vcat(one(eltype(θ)), θ)),
-    inverse = Recurrence(-θ),
+    forward = Convolution(_with_lag_zero(θ)),
+    inverse = Recurrence(_kernel(-θ)),
 )

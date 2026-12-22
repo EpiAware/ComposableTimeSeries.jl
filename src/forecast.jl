@@ -7,6 +7,8 @@ standard draws `ε`.
 The innovations of `y` give the model's state at its end, as
 [`simulate`](@ref) with `record = ComposableRecurrences.Resume()` records
 it, and the forecast continues from that state.
+A model with coefficients that change over time raises an error, as its
+coefficients end with `y`.
 Draws of zero give the forecast without further noise; draws from the
 noise model divided by [`noise_scale`](@ref) give a sample path.
 
@@ -56,6 +58,7 @@ function _forecast(
     ε0 === nothing || throw(
         ArgumentError("`ε0` draws a filtered state; bind a filter to use it")
     )
+    _check_fixed(operators)
     e, _ = _innovations(model, θ, y, input, history, operators)
     z = _standard(model, θ, e)
     _, state = _resume(model, θ, z, input, history, operators)
@@ -113,12 +116,29 @@ function forecast(
         d::BoundModel{V, <:Observed}, y, ε, u; input = nothing
     ) where {V <: ArrayLikeVariate}
     o = d.model
+    _check_fixed(d.operators)
     state = _observed_state(
         o.block, d.θ, y, d.latent, d.input, d.history, d.operators
     )
     return _simulate_observed(
         o.block, o.obs, d.θ, ε, u, input, state, d.operators
     )
+end
+
+# A kernel that changes over time covers the observed steps, and the forecast
+# would read it again from the first of them.
+_varies(op) = false
+_varies(op::Union{Recurrence, Convolution}) = op.kernel isa TimeVarying
+_varies(ops::Union{Tuple, NamedTuple}) = any(_varies, values(ops))
+function _check_fixed(operators)
+    _varies(operators) && throw(
+        ArgumentError(
+            "a model with coefficients that change over time cannot be " *
+                "forecast: call `simulate` with the coefficients of the " *
+                "steps ahead and the recorded state as `history`"
+        )
+    )
+    return nothing
 end
 
 # The state of an observed block at the end of the observations: from the

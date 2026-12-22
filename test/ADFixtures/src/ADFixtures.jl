@@ -50,6 +50,13 @@ function _loglik(x, block, y)
     return logpdf(block(θ; noise = θ -> Normal(0, θ.σ)), y) + lj
 end
 
+# The log likelihood with one coefficient for each step, then the log scale.
+function _varying_loglik(x, block, key, y)
+    c = reshape(x[1:(end - 1)], 1, length(x) - 1)
+    θ = NamedTuple{(key, :σ)}((c, exp(x[end])))
+    return logpdf(block(θ), y)
+end
+
 # A summary of the path simulated from fixed draws `ε`.
 function _simulate(x, block, ε)
     θ = transform(as(parameter_space(block)), x)
@@ -490,6 +497,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "ARIMA(1, 1, 1) Wren log density", with_reference; prepare = true
         )
     )
+    # One coefficient for each step.
+    for (name, block, key) in (("AR(1)", AR(1), :φ), ("MA(1)", MA(1), :θ))
+        push!(
+            out, _scenario(
+                (x, y) -> _varying_loglik(x, block, key, y),
+                0.3 .* sin.(1.0:(T + 1)), (Constant(y),),
+                "$name with coefficients that change, log likelihood",
+                with_reference
+            )
+        )
+    end
     space = as(parameter_space(AR(3; stationary = true, noise = false)))
     push!(
         out, _scenario(
