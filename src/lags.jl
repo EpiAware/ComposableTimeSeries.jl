@@ -27,9 +27,6 @@ function _check_coefficients(c::AbstractMatrix, n, name)
     return c
 end
 
-# Lag coefficients `c` placed at every `s`-th lag, zero between them.
-_spread(c, s) = vec(permutedims(c) .* vcat(zeros(Int, s - 1), 1))
-
 # The kernel from lag 0, with weight one there, as an operator that adds its
 # current input needs.
 _with_lag_zero(c) = vcat(one(eltype(c)), c)
@@ -38,6 +35,18 @@ _autoregression(φ) =
     (forward = Recurrence(φ), inverse = Convolution(_with_lag_zero(-φ)))
 _moving_average(θ) =
     (forward = Convolution(_with_lag_zero(θ)), inverse = Recurrence(-θ))
+# Coefficients at every `s`-th lag. The operators read those lags alone, so the
+# cost does not grow with the period.
+_seasonal(c, s) = Lags(s:s:(s * length(c)), c)
+_seasonal_with_lag_zero(c, s) = Lags(0:s:(s * length(c)), _with_lag_zero(c))
+_autoregression(φ, s) = (
+    forward = Recurrence(_seasonal(φ, s)),
+    inverse = Convolution(_seasonal_with_lag_zero(-φ, s)),
+)
+_moving_average(θ, s) = (
+    forward = Convolution(_seasonal_with_lag_zero(θ, s)),
+    inverse = Recurrence(_seasonal(-θ, s)),
+)
 # Both directions share the matrix of coefficients that change over time.
 function _autoregression(φ::AbstractMatrix)
     r = Recurrence(TimeVarying(φ))

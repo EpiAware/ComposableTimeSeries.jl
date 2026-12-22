@@ -74,13 +74,17 @@ end
 end
 
 @testitem "Every operator moves to a device" setup = [Devices] begin
-    using ComposableTimeSeries: AR, MA, VAR, VMA, innovations
+    using ComposableTimeSeries: AR, Differencing, MA, SeasonalAR,
+        SeasonalMA, VAR, VMA, innovations
     y, Y₂ = randn(StableRNG(5), 30), randn(StableRNG(6), 2, 30)
     varying = 0.3 .* randn(StableRNG(7), 2, 30)
     coupling = fill(0.2, 2, 2, 1)
     for (block, θ, x) in (
             (AR(2; noise = false), (; φ = varying), y),
             (MA(2; noise = false), (; θ = varying), y),
+            (SeasonalAR(2, 4; noise = false), (; Φ = [0.3, 0.1]), y),
+            (SeasonalMA(1, 4; noise = false), (; Θ = [0.3]), y),
+            (Differencing(1; period = 4), (;), y),
             (VAR(2, 1; noise = false), (; φ = coupling), Y₂),
             (VMA(2, 1; noise = false), (; θ = coupling), Y₂),
         )

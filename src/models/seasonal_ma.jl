@@ -48,5 +48,5 @@ nnoise(::SeasonalMA{true}) = 1
 noise_scale(::SeasonalMA{true}, θ) = θ.σ
 
 function build(b::SeasonalMA, θ)
-    return _moving_average(_spread(_check_length(θ.Θ, b.Q, "Θ"), b.s))
+    return _moving_average(_check_length(θ.Θ, b.Q, "Θ"), b.s)
 end
