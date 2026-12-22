@@ -63,6 +63,8 @@ The number of past values that `block` starts from.
 
 The same values serve as history for both the forward and the inverse
 operator.
+A block made of other blocks gives a tuple or named tuple with one entry per
+part.
 
 # Arguments
 - `block`: the block.
@@ -260,11 +262,7 @@ This passes `y` through the inverse operator and subtracts `input`.
   `nothing`.
 - `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
-- `operators`: the operators to run, by default [`build`](@ref) of
-  `block` and `θ`.
-  To run on a device, pass them moved there with
-  `Adapt.adapt(ArrayType, build(block, θ))`, as for any
-  ComposableRecurrences operator.
+- `operators`: the operators to run, as for [`simulate`](@ref).
 
 # Examples
 

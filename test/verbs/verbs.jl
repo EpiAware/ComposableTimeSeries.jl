@@ -141,7 +141,7 @@ end
     ComposableTimeSeries.inverse(::Halver) = Doubler()
 end
 
-@testitem "Verbs fail visibly" setup = [VerbLoops, NoJacobian] begin
+@testitem "Verbs throw clear errors" setup = [VerbLoops, NoJacobian] begin
     @test_throws ArgumentError link(AR(1), x -> x^2 + 1)
     @test_throws ArgumentError chain(add(a = AR(1)), AR(1; noise = false))
     s = add(level = RandomWalk(), cycle = AR(1))

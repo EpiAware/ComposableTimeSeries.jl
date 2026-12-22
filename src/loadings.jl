@@ -20,9 +20,8 @@ A few latent factors loaded onto many series, plus noise for each series,
 is a dynamic factor model, as [`DynamicFactorModel`](@ref) builds.
 Its parameters are those of `block` and `Λ`, an `m × k` array on the real
 line, and its draws and history are those of `block`.
-With `m > k` the map has no inverse, so the likelihood needs a filter:
-with GeneralisedFilters.jl loaded, `logpdf(model(θ; filter = KalmanFilter(),
-cov), y)` gives it, through the state-space form of `block`.
+It has no inverse, so its likelihood needs a filter and a state-space form of
+`block`.
 The scales of `Λ` and of the factors' noise are not separately identified;
 fix one of them when fitting.
 

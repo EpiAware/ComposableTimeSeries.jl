@@ -20,6 +20,7 @@ so the covariance of ``f`` approaches ``\sigma^2 k_\ell`` as `m` grows.
 The weights ``\beta`` are parameters with standard normal priors, so a
 sampler draws the latent path, as for counts through [`observe`](@ref).
 The block has no noise and takes no draws: `simulate(block, θ, nothing)`.
+It cannot be forecast.
 It needs KernelFunctions.jl to be loaded, and takes
 `SqExponentialKernel()`, `ExponentialKernel()` (Matérn 1/2),
 `Matern32Kernel()` or `Matern52Kernel()`.

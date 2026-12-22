@@ -1,3 +1,5 @@
+# ComposableTimeSeries.jl <picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="ComposableTimeSeries logo" align="right"></picture>
+
 <!-- badges:start -->
 | **Documentation** | **Build Status** | **Code Quality** | **License & DOI** | **Downloads** |
 |:-----------------:|:----------------:|:----------------:|:-----------------:|:-------------:|
@@ -8,22 +10,19 @@
 | [![cov ForwardDiff](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-reversediff) | [![cov ReverseDiff compiled](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-reversediff-compiled)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-reversediff-compiled) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/ComposableTimeSeries.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/ComposableTimeSeries.jl?flags%5B0%5D=ad-mooncake-forward) |
 <!-- badges:end -->
 
-# ComposableTimeSeries.jl <picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="ComposableTimeSeries logo" align="right"></picture>
-
 *Time series models built from small, composable blocks*
 
-ComposableTimeSeries.jl has two uses.
-It fits and forecasts time series models such as ARIMA and exponential smoothing.
+ComposableTimeSeries.jl fits and forecasts time series models such as ARIMA and exponential smoothing.
 It also gives the same models as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
 
 ## Why ComposableTimeSeries.jl?
 
-- Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them, so a new model is a new combination rather than a new implementation.
-- ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are constructors over these blocks, and each can be simulated and scored.
+- Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them into new models.
+- ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are built from blocks, and each can be simulated and scored.
 - A model with parameter values is a distribution over series, so any optimiser or sampler that takes a log density can fit it.
-- Every block runs on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
+- Blocks run on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
 - The same operators run many series at once on GPU arrays and across CPU threads.
-- Noise and observation models are any object with a `DensityInterface.logdensityof` method, so models are not tied to one distribution.
+- Noise and observation models are any object with a `DensityInterface.logdensityof` method, plus `rand` or `quantile` to draw.
 
 ## Installation
 
@@ -37,17 +36,17 @@ Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
 ```
 
-The package pins ComposableRecurrences.jl to a git commit, and the package manager in Julia 1.12 does not follow such pins in a dependency, so on Julia 1.12 clone the repository and instantiate its environment instead:
+On Julia 1.12, clone the repository and use its docs environment, which has the packages the examples use:
 
 ```sh
 git clone https://github.com/EpiAware/ComposableTimeSeries.jl
 cd ComposableTimeSeries.jl
-julia --project -e 'using Pkg; Pkg.instantiate()'
+julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+julia --project=docs
 ```
 
 ## Getting started
 
-A model with parameter values is a distribution over series.
 Draw three monthly series from a seasonal ARIMA model, plot them and score one:
 
 ```julia
@@ -73,11 +72,10 @@ draw(
 logpdf(d, paths[1])
 ```
 
-The [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started) page goes through these steps one at a time.
-
 ## Related packages
 
-- [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that every block runs on.
+- [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that blocks run on.
+- [EpiAwareADTools.jl](https://github.com/EpiAware/EpiAwareADTools.jl) provides the differentiable matrix square root that filtered forecasts use.
 - [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) gives the Kalman filter and smoother for models without an inverse, such as structural models.
 - [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns a model with priors into a log density for fitting.
 

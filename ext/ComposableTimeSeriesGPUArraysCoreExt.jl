@@ -1,8 +1,7 @@
 @doc raw"""
     ComposableTimeSeriesGPUArraysCoreExt
 
-Scores observations held on a GPU device in one reduction, rather than a
-loop that would index single values.
+Scores observations held on a GPU device in one reduction.
 """
 module ComposableTimeSeriesGPUArraysCoreExt
 

@@ -11,14 +11,10 @@ A local linear trend: a level and a slope, each with its own noise,
 with output ``\mu_t``, and ``\phi = 1`` unless `damped = true`.
 The draws are a `2 × T` matrix, level first; the history is the level and
 slope before the first step, a `2 × 1` matrix.
-It has no inverse, so its likelihood needs a filter:
-`model(θ; filter = KalmanFilter(), cov)` with GeneralisedFilters.jl
-loaded.
+It has no inverse, so its likelihood needs a filter.
 
 Parameters: `σ_level` and `σ_slope` positive, and with damping `φ` in
 ``(0, 1)``.
-As for [`AR`](@ref), `φ` is limited only by its transformation, so a value
-set directly above one gives an explosive path without an error.
 
 # Examples
 

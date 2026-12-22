@@ -10,8 +10,9 @@ y_t = w' x_{t-1} + \epsilon_t, \quad x_t = F x_{t-1} + g \epsilon_t,
 
 with ``\epsilon_t \sim N(0, \sigma^2)`` by default.
 The state ``x_t`` holds the level ``\ell_t``, the slope ``b_t`` when
-there is a trend, and the last `period` seasonal terms
-``s_t, \dots, s_{t - m + 1}`` when there is a season, so that
+there is a trend, and the last ``m`` seasonal terms
+``s_t, \dots, s_{t - m + 1}`` when there is a season, with ``m`` equal to
+`period`, so that
 
 ```math
 \begin{aligned}
@@ -40,8 +41,12 @@ state.
 Parameters: `α`, then `β` with a trend, `φ` with a damped trend and `γ`
 with a season, each in ``(0, 1)``, and `σ` positive.
 The usual extra limits, such as ``\beta < \alpha``, are not imposed.
-The type is `ETS{trend, season}`: the error code, always `:A`, is not part
-of it.
+
+# Arguments
+- `error`, `trend`, `season`: the ETS codes above.
+
+# Keyword Arguments
+- `period`: the length of the season, given only with a season.
 
 # Examples
 
@@ -209,8 +214,8 @@ function _innovations(b::ETS, θ, y, input, history, operators)
     _check_ets(b, input, history)
     _check_series(y, "the data")
     op = operators.inverse
-    # A broadcast rather than a matrix product: Enzyme needs runtime
-    # activity for the product of the gain with constant data.
+    # Enzyme needs runtime activity for a matrix product of the gain with
+    # constant data, so this is a broadcast.
     drive = op.gain .* permutedims(y)
     h = _history(b, drive, history)
     x = _forward(op.states, drive, h)

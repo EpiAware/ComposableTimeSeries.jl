@@ -20,14 +20,12 @@ With `loglinear = true` it is the log-linear form (Fokianos and Tjøstheim
 The block takes the observed counts as its input and gives the mean
 ``\lambda_t``: a `Convolution` of the past counts, then a `Recurrence` on
 the mean.
-The mean is differentiable in the parameters.
 [`observe`](@ref) adds the distribution of the counts, such as
 `observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))`; its `logpdf` scores the
 counts at the mean they give, and `simulate` and `rand` draw each count
 through the quantile of the observation at a uniform draw, feeding it into
 the next mean.
-The draws are not differentiable in the parameters, so simulation is for
-forecasting.
+The draws are not differentiable in the parameters.
 
 Parameters: `ω`, a vector `α` of length `p` and a vector `β` of length
 `q`, all positive, or all on the real line with `loglinear = true`.

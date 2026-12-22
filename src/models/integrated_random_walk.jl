@@ -14,8 +14,7 @@ Order 1 is a random walk, and order 2 is the discrete prior of a cubic
 smoothing spline.
 The draws are a `1 × T` matrix; the history is the states before the
 first step, a `k × 1` matrix.
-Its likelihood needs a filter: `model(θ; filter = KalmanFilter(), cov)`
-with GeneralisedFilters.jl loaded.
+Its likelihood needs a filter.
 
 Parameters: `σ` positive.
 

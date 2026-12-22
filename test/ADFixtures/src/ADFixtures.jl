@@ -1,5 +1,3 @@
-# PACKAGE-OWNED — scaffold writes this once and never overwrites it.
-#
 # Minimal AD-fixture registry implementing the EpiAwarePackageTools
 # `ADRegistry` contract: scenarios (each with a ForwardDiff reference), a
 # backend list, and broken/skip bookkeeping, consumed by the shared harness
@@ -763,10 +761,7 @@ end
 @doc raw"""
     backends()
 
-The AD backends to test, as `(; name, backend)` named tuples. Seeded to match
-every backend `test/ad/scenarios.jl` emits a testitem for, so a fresh package
-passes its AD suite out of the box; trim to the subset the package actually
-supports.
+The AD backends to test, as `(; name, backend)` named tuples.
 """
 function backends()
     return [

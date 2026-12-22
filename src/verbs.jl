@@ -148,9 +148,8 @@ The sum of named blocks, each run on the same input with its own noise.
 
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
-A sum has no inverse, so [`innovations`](@ref) raises an error for it;
-with GeneralisedFilters.jl loaded,
-`logpdf(model(θ; filter = KalmanFilter(), cov), y)` gives its likelihood.
+A sum has no inverse, so [`innovations`](@ref) raises an error for it and its
+likelihood needs a filter.
 
 # Keyword Arguments
 - `blocks`: the blocks, each under its own name.

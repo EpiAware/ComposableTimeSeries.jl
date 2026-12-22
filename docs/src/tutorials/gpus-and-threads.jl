@@ -1,11 +1,7 @@
 # # [GPUs and threads](@id gpus-and-threads)
 #
-# This page runs many series at once on GPU arrays and across CPU threads.
-# Every model runs on ComposableRecurrences operators, so it takes their backends: an operator moved to a device runs there, and an executor spreads the work across threads.
-#
-# ## Packages
-#
-# This page uses ComposableTimeSeries, ComposableRecurrences, Adapt, JLArrays, Distributions, TransformVariables, ForwardDiff, AlgebraOfGraphics and CairoMakie.
+# Models run many series at once on GPU arrays and across CPU threads.
+# An operator moved to a device runs there, and an executor spreads the work across threads.
 # JLArrays stands in for a GPU, so the page runs without one.
 # On a GPU, load its array package, such as CUDA, and use its array type, such as `CuArray`, in place of `JLArray`.
 
@@ -83,11 +79,8 @@ threaded ≈ host
 
 # ## What runs on the host
 #
-# Some steps run on host arrays only.
-#
-# - The Kalman filter of GeneralisedFilters, which scores models without an inverse such as structural models.
-# - `rand` draws its noise on the host, so on a device pass draws made there to `simulate`.
-# - Drawing from an observed INGARCH or GARCH model, which feeds each draw back into the next mean; scoring one runs on the device.
+# The Kalman filter, `rand` and draws from an observed INGARCH or GARCH model run on host arrays only.
+# On a device, pass draws made there to `simulate`.
 #
 # ## Next steps
 #

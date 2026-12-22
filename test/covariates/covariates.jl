@@ -83,7 +83,7 @@ end
     @test_throws ArgumentError add(x = Covariates(1), level = RandomWalk())
 end
 
-@testitem "Covariates fail visibly" setup = [CovariateLoops] begin
+@testitem "Covariates throw clear errors" setup = [CovariateLoops] begin
     θ = (θ = Float64[], σ = 1.0, φ = [0.5], β = ones(2, 1))
     m = ARIMAX(1, 0, 0, 2)
     @test_throws ArgumentError simulate(m, θ, [1.0])
