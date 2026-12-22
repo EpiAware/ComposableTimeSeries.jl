@@ -2,9 +2,18 @@
 # marks the type as constant, as Enzyme refuses a function that holds an array
 # it might differentiate. It is mutable so that a block stores a reference to
 # it, and not the bare array, which Enzyme would not know is constant.
-mutable struct _Basis
-    const values::Matrix{Float64}
+mutable struct _Basis{A}
+    const values::A
 end
+Adapt.@adapt_structure _Basis
+
+# The operator of an `HSGP`: the weight of each basis function and the basis,
+# which move to a device together.
+struct _Spectral{S, B}
+    scale::S
+    basis::B
+end
+Adapt.@adapt_structure _Spectral
 
 # The spectral density at unit length scale, the number of steps and of steps
 # ahead, the boundary, and the basis at all of those steps, one row per basis
@@ -15,7 +24,7 @@ struct _HSGP{D, T, S} <: AbstractBlock
     n::Int
     ahead::Int
     L::T
-    basis::_Basis
+    basis::_Basis{Matrix{Float64}}
     series::S
 end
 _functions(b::_HSGP) = size(b.basis.values, 1)
@@ -75,6 +84,9 @@ In place of draws the block takes a number of steps, as in
 ``\beta`` is a matrix with a column per basis function.
 They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
 each series.
+
+To run on a device, move the operators there with `adapt`, as for any block, and
+pass ``\beta`` as an array on the device.
 
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
@@ -161,14 +173,15 @@ _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
     scale = _scales(b, _frequencies(b), θ.ℓ, θ.σ)
-    return (forward = scale, inverse = nothing)
+    return (forward = _Spectral(scale, b.basis), inverse = nothing)
 end
 
 function _simulate(b::_HSGP, θ, ε, input, history, operators)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     β = _check_weights(b, θ.β)
-    Φ = view(_given(b.basis.values), :, _steps(b, ε, history))
-    return _path(operators.forward, β, Φ)
+    (; scale, basis) = operators.forward
+    Φ = view(_given(basis.values), :, _steps(b, ε, history))
+    return _path(scale, β, Φ)
 end
 # The array `x`, hidden from inference. Julia works out a view of the basis of a
 # block in a `const` global at compile time, and Enzyme needs runtime activity

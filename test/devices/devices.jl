@@ -93,3 +93,26 @@ end
         @test Array(back) ≈ innovations(block, θ, x)
     end
 end
+
+@testitem "An HSGP runs on device arrays" setup = [Devices] begin
+    using ComposableTimeSeries: HSGP
+    using KernelFunctions: Matern32Kernel
+    one = HSGP(Matern32Kernel(); m = 6, n = 30, ahead = 5)
+    rng = StableRNG(8)
+    for (gp, ℓ, β) in (
+            (one, 5.0, randn(rng, 6)),
+            (replicate(one, 4), 5.0, randn(rng, 4, 6)),
+            (replicate(one, 4), [4.0, 5.0, 6.0, 7.0], randn(rng, 4, 6)),
+        )
+        host, moved = (; ℓ, σ = 0.5, β), (; ℓ, σ = 0.5, β = JLArray(β))
+        operators = adapt(JLArray, build(gp, host))
+        f = simulate(gp, host, nothing)
+        fd = simulate(gp, moved, nothing; operators)
+        @test fd isa JLArray
+        @test Array(fd) ≈ f
+        counts = observe(gp, (f, θ) -> Poisson(exp(f)))
+        y = Float64.(rand(rng, 0:3, size(f)...))
+        @test logpdf(counts(moved; operators), JLArray(y)) ≈
+            logpdf(counts(host), y)
+    end
+end
