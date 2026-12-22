@@ -126,7 +126,9 @@ end
 function _observed_state(block, θ, y, latent, input, history, operators)
     latent === nothing &&
         throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
-    return last(_resume(block, θ, latent, input, history, operators))
+    μ, state = _resume(block, θ, latent, input, history, operators)
+    _check_steps(μ, y, "observations")
+    return state
 end
 function _observed_state(
         b::_FeedbackBlock, θ, y, latent, input, history, operators

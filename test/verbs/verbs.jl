@@ -168,6 +168,10 @@ end
     )
     @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), [1.0])
     @test_throws ArgumentError chain()
+    counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
+    @test_throws DimensionMismatch simulate(
+        counts, (; σ = 0.1), ones(3), fill(0.5, 9)
+    )
     @test_throws ArgumentError SeasonalAR(1, 0)
     @test_throws ArgumentError Differencing(1; period = 0)
     m = ARIMA(1, 1, 0)

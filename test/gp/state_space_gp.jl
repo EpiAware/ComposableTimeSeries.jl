@@ -7,7 +7,7 @@
     using TemporalGPs: TemporalGPs
     using GeneralisedFilters: KalmanFilter
     using Distributions: MvNormal, logpdf
-    using LinearAlgebra: Symmetric, cholesky
+    using LinearAlgebra: I, Symmetric, cholesky
     using StableRNGs: StableRNG
 
     rng = StableRNG(1)
@@ -38,6 +38,28 @@
         end
         @test simulate(b, θ, ε) ≈ path
         @test (@inferred logpdf(d, y)) isa Float64
+    end
+    # At long length scales the step covariance is a small difference of
+    # large terms, so take that difference in extended precision, from the
+    # drift and the stationary covariance of each Matérn process.
+    function step_covariance(p, σ, ℓ)
+        λ = sqrt(big(2p - 1)) / ℓ
+        F = BigFloat[
+            i < p ? j == i + 1 : -binomial(p, j - 1) * λ^(p - j + 1)
+                for i in 1:p, j in 1:p
+        ]
+        N = F + λ * I
+        A = exp(-λ) * sum(N^j / factorial(j) for j in 0:(p - 1))
+        P = p == 1 ? big.([1;;]) : p == 2 ? [1 0; 0 λ^2] :
+            [1 0 -λ^2 / 3; 0 λ^2 / 3 0; -λ^2 / 3 0 λ^4]
+        return Float64.(σ^2 .* (P - A * P * permutedims(A)))
+    end
+    for (k, p) in kernels, ℓ in (0.1, 0.5, 5.0, 1.0e3, 1.0e6)
+        b = StateSpaceGP(k)
+        Q = statespace(b, (; σ = 1.3, ℓ)).Q
+        exact = setprecision(() -> step_covariance(p, 1.3, ℓ), BigFloat, 512)
+        @test all(isapprox.(Q, exact; rtol = 1.0e-10))
+        @test all(isfinite, simulate(b, (; σ = 1.3, ℓ), ones(p, 5)))
     end
     @test statespace(StateSpaceGP(Matern12Kernel()), θ).T[1, 1] ≈
         exp(-1 / θ.ℓ)

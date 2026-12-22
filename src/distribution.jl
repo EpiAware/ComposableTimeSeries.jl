@@ -46,8 +46,8 @@ _build(o::Observed, θ) = build(o.block, θ)
 
 @doc raw"""
     (model::AbstractBlock)(θ; length = nothing, input = nothing,
-        history = nothing, noise = default, filter = nothing, cov = nothing,
-        mean = nothing, operators = build(model, θ), priors = nothing)
+        history = nothing, noise = nothing, filter = nothing, cov = nothing,
+        mean = nothing, operators = nothing, priors = nothing)
 
 The distribution of the series under `model` with parameter values `θ`.
 This binds the model to `θ` and to any keywords given.
@@ -65,6 +65,8 @@ per series.
 A model without an inverse, such as a sum of blocks, is scored by a filter:
 with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()` and the
 covariance `cov` of the initial state, and optionally its `mean`.
+Such a model has normal noise, and takes no `noise`, `input`, `history` or
+`operators`.
 
 # Arguments
 - `θ`: the parameter values, a named tuple with the keys of
@@ -72,7 +74,8 @@ covariance `cov` of the initial state, and optionally its `mean`.
 
 # Keyword Arguments
 - `length`: the number of steps, needed for `rand` without an input.
-- `input`, `history`, `operators`: as for [`simulate`](@ref).
+- `input`, `history`, `operators`: as for [`simulate`](@ref), with the
+  operators from [`build`](@ref) when `nothing`.
 - `noise`: a function from `θ` to the distribution of the noise at each
   step, a Distributions.jl distribution or any object with
   `DensityInterface.logdensityof` and `rand(rng, dist, dims...)` methods.
@@ -99,13 +102,62 @@ true
 """
 function (model::AbstractBlock)(
         θ; length = nothing, input = nothing, history = nothing,
-        noise = _default_noise(model), filter = nothing, cov = nothing,
-        mean = nothing, operators = build(model, θ), priors = nothing
+        noise = nothing, filter = nothing, cov = nothing, mean = nothing,
+        operators = nothing, priors = nothing
     )
+    _check_filter(filter, noise, input, history, operators, cov, mean)
+    _check_priors(priors, θ)
+    ops = operators === nothing ? build(model, θ) : operators
+    n = filter === nothing && noise === nothing ? _default_noise(model) : noise
     return _bound(
-        _variate(model), model, θ, _steps(length, input), noise, input,
-        history, filter, cov, mean, operators, nothing, priors
+        _variate(model), model, θ, _steps(length, input), n, input,
+        history, filter, cov, mean, ops, nothing, priors
     )
+end
+
+# A filter scores the state-space form from its initial state, so it reads
+# none of the keywords of the inverse, and the inverse reads no initial state.
+function _check_filter(::Nothing, noise, input, history, operators, cov, mean)
+    cov === nothing && mean === nothing || throw(
+        ArgumentError("`cov` and `mean` start a filter: bind `filter` too")
+    )
+    return nothing
+end
+function _check_filter(filter, noise, input, history, operators, cov, mean)
+    all(isnothing, (noise, input, history, operators)) || throw(
+        ArgumentError(
+            "a model with a filter takes no `noise`, `input`, `history` or " *
+                "`operators`: its noise is normal and it starts from `mean` " *
+                "and `cov`"
+        )
+    )
+    cov === nothing && throw(
+        ArgumentError("a filter needs `cov`, the initial covariance")
+    )
+    return nothing
+end
+
+# A prior under a name that is not a parameter would leave that parameter
+# fixed without a message.
+function _check_priors(priors, θ)
+    priors === nothing && return nothing
+    (priors isa NamedTuple) == (θ isa NamedTuple) || throw(
+        ArgumentError(
+            "priors follow the parameter values: a named tuple for a block, " *
+                "and a distribution, or an array of them, for a parameter"
+        )
+    )
+    θ isa NamedTuple || return nothing
+    for k in keys(priors)
+        haskey(θ, k) || throw(
+            ArgumentError(
+                "there is a prior for `$k`, but the parameters are " *
+                    join(("`$p`" for p in keys(θ)), ", ")
+            )
+        )
+        _check_priors(priors[k], θ[k])
+    end
+    return nothing
 end
 
 @doc raw"""
@@ -125,6 +177,7 @@ function (o::Observed)(
         θ; latent = nothing, length = nothing, input = nothing,
         history = nothing, operators = build(o.block, θ), priors = nothing
     )
+    _check_priors(priors, θ)
     return _bound(
         _variate(o.block), o, θ, _steps(length, input), nothing, input,
         history, nothing, nothing, nothing, operators, latent, priors
@@ -155,6 +208,7 @@ end
 Base.length(d::BoundModel{Multivariate}) = _length(d)
 Base.size(d::BoundModel{Matrixvariate}) = (_nseries(d.model), _length(d))
 
+_nseries(block) = 1
 _nseries(r::Replicate) = r.n
 _nseries(b::_VectorBlock) = b.m
 _nseries(c::Chain) = _nseries(first(c.blocks))
@@ -209,6 +263,7 @@ function _logpdf(
     )
     isempty(y) && throw(ArgumentError("there are no observations to score"))
     μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
+    _check_steps(μ, y, "observations")
     return _observation_sum(o.obs, θ, μ, y)
 end
 
@@ -235,6 +290,7 @@ end
 
 function Base.rand(rng::AbstractRNG, d::BoundModel)
     n = _length(d)
+    d.filter === nothing || return _rand_statespace(rng, d, n)
     ε = _draws(rng, d.model, d.θ, d.noise, n)
     return _simulate(d.model, d.θ, ε, d.input, d.history, d.operators)
 end
@@ -249,6 +305,15 @@ function Base.rand(
     return _rand_observed(
         rng, o.block, o.obs, d.θ, ε, n, d.input, d.history, d.operators
     )
+end
+
+# A path of the model a filter scores: normal noise, from an initial state
+# drawn from `mean` and `cov`.
+function _rand_statespace(rng, d, n)
+    ss = statespace(d.model, d.θ)
+    μ = d.mean === nothing ? zeros(eltype(ss.T), size(ss.T, 1)) : d.mean
+    ε, ε0 = randn(rng, size(ss.Q, 1), n), randn(rng, length(μ))
+    return _statespace_forecast(ss, μ, d.cov, ε, ε0)
 end
 
 # Observations through the observation quantile at uniform draws; a

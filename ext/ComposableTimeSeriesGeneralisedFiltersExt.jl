@@ -41,9 +41,6 @@ function ComposableTimeSeries._logpdf(
         filter::AbstractFilter, model, θ, y, noise, input, history,
         operators, latent, cov, mean
     )
-    cov === nothing && throw(
-        ArgumentError("a filter needs the initial covariance: bind `cov`")
-    )
     ssm = linear_gaussian(model, θ; cov, mean)
     return marginal_loglikelihood(ssm, filter, _observations(y))
 end
@@ -53,9 +50,6 @@ end
 function ComposableTimeSeries._forecast(
         filter::AbstractFilter, model::AbstractBlock, θ, y, ε, input,
         history, operators, future, ε0, cov, mean
-    )
-    cov === nothing && throw(
-        ArgumentError("a filter needs the initial covariance: bind `cov`")
     )
     future === nothing || throw(
         ArgumentError("a filtered forecast takes no input")

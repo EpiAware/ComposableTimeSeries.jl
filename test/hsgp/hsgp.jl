@@ -27,7 +27,7 @@ end
 
 @testitem "HSGP counts score through Wren" begin
     using ComposableTimeSeries
-    using ComposableTimeSeries: HSGP, simulate, observe, link
+    using ComposableTimeSeries: AR, HSGP, chain, simulate, observe, link
     using KernelFunctions: Matern32Kernel, with_lengthscale
     using Distributions: Poisson, Normal, InverseGamma, Exponential, logpdf
     using DistributionsInference: DistributionsInference as DI,
@@ -58,4 +58,5 @@ end
     @test_throws ArgumentError HSGP(scaled; m, n)
     @test_throws ArgumentError simulate(b, θ, randn(m))
     @test_throws ArgumentError HSGP(Matern32Kernel(); m, n = 1)
+    @test_throws ArgumentError chain(AR(1), b)
 end

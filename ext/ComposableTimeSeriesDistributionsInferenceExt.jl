@@ -8,7 +8,8 @@ object.
 """
 module ComposableTimeSeriesDistributionsInferenceExt
 
-using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameter_space
+using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameter_space,
+    _PartialAutocorrelations
 using TransformVariables: as, dimension, transform
 import DistributionsInference: parameter_rows, reconstruct_rows
 
@@ -31,38 +32,62 @@ function _check_prior(prior::AbstractArray, θ, name)
     return nothing
 end
 
+# The support of each element: the image of ±Inf under its transformation.
+function _support(t)
+    x = as((; value = t))
+    n = dimension(x)
+    lower, upper = transform(x, fill(-Inf, n)), transform(x, fill(Inf, n))
+    return lower.value, upper.value
+end
+# Coefficient `j` of `p` is a sum of `binomial(p, j)` products of partial
+# autocorrelations, each in (-1, 1).
+function _support(t::_PartialAutocorrelations)
+    upper = [float(binomial(t.p, j)) for j in 1:t.p]
+    return -upper, upper
+end
+
+# The region of stationary or invertible coefficients is not a product of
+# intervals, so priors on the coefficients would allow values outside it.
+_check_region(t, prior, name) = nothing
+_check_region(::_PartialAutocorrelations, ::Nothing, name) = nothing
+function _check_region(::_PartialAutocorrelations, prior, name)
+    throw(
+        ArgumentError(
+            "a prior on `$name` cannot keep it in the stationary or " *
+                "invertible region: build the block without `stationary` or " *
+                "`invertible`, or hold `$name` fixed"
+        )
+    )
+end
+
 # Rows in the order of the parameter values, with dotted names for nested
-# blocks and indices for arrays; supports are the images of ±Inf under the
-# parameter transformations.
-function _rows!(out, name, θ::NamedTuple, lower, upper, priors)
+# blocks and indices for arrays.
+function _rows!(out, name, θ::NamedTuple, t, priors)
     for k in keys(θ)
         key = name == "" ? string(k) : string(name, ".", k)
-        _rows!(out, key, θ[k], lower[k], upper[k], _prior(priors, k))
+        _rows!(out, key, θ[k], getproperty(t, k), _prior(priors, k))
     end
     return out
 end
-function _rows!(out, name, θ::AbstractArray, lower, upper, prior)
+function _rows!(out, name, θ::AbstractArray, t, prior)
     _check_prior(prior, θ, name)
+    _check_region(t, prior, name)
+    lower, upper = _support(t)
     for i in CartesianIndices(θ)
         key = string(name, "[", join(Tuple(i), ","), "]")
         p = _element_prior(prior, i)
-        _rows!(out, key, θ[i], lower[i], upper[i], p)
+        push!(out, _row(key, θ[i], p, (lower[i], upper[i])))
     end
     return out
 end
-function _rows!(out, name, θ::Real, lower, upper, prior)
-    row = (
-        name = Symbol(name), value = θ, prior = prior,
-        support = (lower, upper),
-    )
-    return push!(out, row)
+function _rows!(out, name, θ::Real, t, prior)
+    return push!(out, _row(name, θ, prior, _support(t)))
 end
+_row(name, value, prior, support) =
+    (; name = Symbol(name), value, prior, support)
 
 function parameter_rows(d::BoundModel)
-    t = as(parameter_space(d.model))
-    lower = transform(t, fill(-Inf, dimension(t)))
-    upper = transform(t, fill(Inf, dimension(t)))
-    return _rows!(Any[], "", d.θ, lower, upper, d.priors)
+    return _rows!(Any[], "", d.θ, parameter_space(d.model), d.priors)
 end
 
 # Whether each parameter is estimated, as a type, with the shape of `θ`: a

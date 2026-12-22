@@ -10,6 +10,8 @@
 # Each block gives `_feed` and `_unfeed`, the maps `f` and `g`.
 abstract type _FeedbackBlock <: AbstractBlock end
 
+_runs_operators(::_FeedbackBlock) = false
+_feeds_back(::_FeedbackBlock) = true
 nhistory(b::_FeedbackBlock) = (input = b.p, output = b.q)
 
 function build(b::_FeedbackBlock, θ)
@@ -165,7 +167,7 @@ function _simulate_observed(
     α, β, ω = θ.α, θ.β, θ.ω
     L = max(b.p, b.q)
     K = [_feedback_weight(α, β, i, j, l) for i in 1:2, j in 1:2, l in 1:L]
-    T = eltype(K)
+    T = promote_type(eltype(K), typeof(ω))
     n = length(u)
     drive = vcat(fill(T(ω), 1, n), zeros(T, 1, n))
     f = _feed(b)

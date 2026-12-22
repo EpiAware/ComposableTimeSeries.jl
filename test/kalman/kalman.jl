@@ -94,6 +94,26 @@ end
     @test logpdf(known, y) ≈ logpdf(block(θ; history = h), y)
 end
 
+@testitem "A model with a filter draws from its initial state" setup = [
+    KalmanLoops,
+] begin
+    using Distributions: MvNormal
+    using LinearAlgebra: Symmetric
+    using Statistics: mean, cov
+    block = LocalLevelModel()
+    θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+    T, P, μ = 4, [2.0 0.0; 0.0 0.0], [10.0, 0.0]
+    d = block(θ; filter = KalmanFilter(), cov = P, mean = μ, length = T)
+    # A random walk from N(10, 2) with noise added at each step.
+    Σ = [2 + 0.3^2 * min(s, t) + (s == t) * 0.5^2 for s in 1:T, t in 1:T]
+    y = [9.0, 10.5, 11.0, 10.2]
+    @test logpdf(d, y) ≈ logpdf(MvNormal(fill(10.0, T), Symmetric(Σ)), y)
+    rng, n = StableRNG(65), 40_000
+    draws = reduce(hcat, [rand(rng, d) for _ in 1:n])
+    @test vec(mean(draws; dims = 2)) ≈ fill(10.0, T) atol = 0.05
+    @test cov(draws; dims = 2) ≈ Σ rtol = 0.05
+end
+
 @testitem "logpdf with a filter throws clear errors" setup = [KalmanLoops] begin
     θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
     m = LocalLevelModel()
@@ -106,6 +126,14 @@ end
         m(θ; cov = zeros(2, 2), mean = zeros(3), filter = kf), y
     )
     @test_throws ArgumentError logpdf(m(θ; filter = kf), y)
+    # The filter reads none of these, so binding them is an error.
+    cov = [1.0 0.0; 0.0 0.0]
+    @test_throws ArgumentError m(θ; cov, filter = kf, noise = θ -> Normal())
+    @test_throws ArgumentError m(θ; cov, filter = kf, input = y)
+    @test_throws ArgumentError m(θ; cov, filter = kf, history = (;))
+    @test_throws ArgumentError m(θ; cov, filter = kf, operators = (;))
+    @test_throws ArgumentError m(θ; cov)
+    @test_throws ArgumentError m(θ; mean = zeros(2))
     err = try
         logpdf(m(θ), ones(3))
     catch e

@@ -490,6 +490,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "ARIMA(1, 1, 1) Wren log density", with_reference; prepare = true
         )
     )
+    space = as(parameter_space(AR(3; stationary = true, noise = false)))
+    push!(
+        out, _scenario(
+            x -> last(transform_and_logjac(space, x)), [19.0, -0.3, 25.0], (),
+            "AR(3; stationary = true) log Jacobian at large values",
+            with_reference
+        )
+    )
+    # The step covariance has one form for long length scales and one for short.
+    gp = StateSpaceGP(Matern52Kernel())
+    for ℓ in (0.3, 1.0e4)
+        push!(
+            out, _scenario(
+                (x, ε) -> _simulate(x, gp, ε), log.([1.3, ℓ]),
+                (Constant(ones(3, 5)),),
+                "StateSpaceGP(Matern52Kernel()) simulate at length scale $ℓ",
+                with_reference
+            )
+        )
+    end
     for (name, gp) in (
             ("StateSpaceGP(Matern32Kernel())", StateSpaceGP(Matern32Kernel())),
             ("StateSpaceGP(Matern52Kernel())", StateSpaceGP(Matern52Kernel())),

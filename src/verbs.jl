@@ -48,6 +48,12 @@ function chain(blocks::AbstractBlock...)
                 "regress(chain(...), covariates)"
         )
     )
+    all(_runs_operators, Base.tail(blocks)) || throw(
+        ArgumentError(
+            "a feedback block, loadings and an HSGP can only be the first " *
+                "block in a chain"
+        )
+    )
     return Chain(blocks, _default_noise(first(blocks)))
 end
 
@@ -55,6 +61,15 @@ end
 # block it wraps; such a block must be the one that receives the input.
 _takes_covariates(block) = false
 _takes_covariates(c::Chain) = _takes_covariates(first(c.blocks))
+
+# Whether a block runs as its operators alone, as the blocks after the first
+# in a chain do.
+_runs_operators(block) = true
+_runs_operators(c::Chain) = all(_runs_operators, c.blocks)
+
+# Whether a block's input is the observed series.
+_feeds_back(block) = false
+_feeds_back(c::Chain) = _feeds_back(first(c.blocks))
 
 _default_noise(block) = nothing
 _default_noise(c::Chain) = c.noise
@@ -285,6 +300,7 @@ noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
 build(r::Replicate, θ) = build(r.block, θ)
 _default_noise(r::Replicate) = _default_noise(r.block)
 _takes_covariates(r::Replicate) = _takes_covariates(r.block)
+_runs_operators(r::Replicate) = _runs_operators(r.block)
 
 _rows(r::Replicate, ::Nothing) = nothing
 function _rows(r::Replicate, x)
@@ -452,6 +468,12 @@ simulate(m, (; σ = 1.0), [0.0, 1.0], [0.5, 0.5])
 ```
 """
 function observe(block::AbstractBlock, obs; parameter_space::NamedTuple = (;))
+    block isa Chain && _feeds_back(block) && throw(
+        ArgumentError(
+            "observe the feedback block itself, and apply the function of " *
+                "its output inside the observation model"
+        )
+    )
     return Observed(block, obs, parameter_space)
 end
 
@@ -473,6 +495,7 @@ end
 
 function _simulate_observed(block, obs, θ, ε, u, input, history, operators)
     μ = _simulate(block, θ, ε, input, history, operators)
+    _check_steps(μ, u, "uniform draws")
     return map((m, v) -> quantile(obs(m, θ), v), μ, u)
 end
 

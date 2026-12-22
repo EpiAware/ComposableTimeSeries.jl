@@ -131,6 +131,8 @@ end
     @test_throws ArgumentError forecast(
         counts(θc), k[1:12], ε[13:20], u[13:20]
     )
+    # The state is the one at the last observation.
+    @test_throws DimensionMismatch forecast(dc, k[1:5], ε[13:20], u[13:20])
     # Draws for the filtered state belong to a model with a filter.
     @test_throws ArgumentError forecast(
         AR(1)((φ = [0.5], σ = 1.0)), [1.0, 2.0], zeros(2); ε0 = [0.0]
