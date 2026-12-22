@@ -49,15 +49,11 @@ function _vector_moving_average(θ)
     return (forward = _Lagged(r), inverse = Recurrence(Pairwise(-θ)))
 end
 
-struct _Residual{R <: Recurrence}
-    r::R
-end
-_run(op::_Residual, y, history) = y .- pressure(op.r, y; history)
-
 struct _Lagged{R <: Recurrence}
     r::R
 end
 _run(op::_Lagged, x, history) = x .+ pressure(op.r, x; history)
+Adapt.@adapt_structure _Lagged
 
 # The noise plus the input, and the history.
 function _vector_drive(b::_VectorBlock, θ, ε, input, history)

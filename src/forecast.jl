@@ -129,6 +129,7 @@ end
 # would read it again from the first of them.
 _varies(op) = false
 _varies(op::Union{Recurrence, Convolution}) = op.kernel isa TimeVarying
+_varies(op::_Residual) = _varies(op.r)
 _varies(ops::Union{Tuple, NamedTuple}) = any(_varies, values(ops))
 function _check_fixed(operators)
     _varies(operators) && throw(

@@ -72,3 +72,24 @@ end
     @test with(() -> logpdf(model(θ), Y), EXECUTOR => threaded) ≈
         logpdf(model(θ), Y)
 end
+
+@testitem "Every operator moves to a device" setup = [Devices] begin
+    using ComposableTimeSeries: AR, MA, VAR, VMA, innovations
+    y, Y₂ = randn(StableRNG(5), 30), randn(StableRNG(6), 2, 30)
+    varying = 0.3 .* randn(StableRNG(7), 2, 30)
+    coupling = fill(0.2, 2, 2, 1)
+    for (block, θ, x) in (
+            (AR(2; noise = false), (; φ = varying), y),
+            (MA(2; noise = false), (; θ = varying), y),
+            (VAR(2, 1; noise = false), (; φ = coupling), Y₂),
+            (VMA(2, 1; noise = false), (; θ = coupling), Y₂),
+        )
+        operators = adapt(JLArray, build(block, θ))
+        ahead = simulate(block, θ, nothing; input = JLArray(x), operators)
+        @test ahead isa JLArray
+        @test Array(ahead) ≈ simulate(block, θ, nothing; input = x)
+        back = innovations(block, θ, JLArray(x); operators)
+        @test back isa JLArray
+        @test Array(back) ≈ innovations(block, θ, x)
+    end
+end

@@ -33,16 +33,25 @@ _spread(c, s) = vec(permutedims(c) .* vcat(zeros(Int, s - 1), 1))
 # The kernel from lag 0, with weight one there, as an operator that adds its
 # current input needs.
 _with_lag_zero(c) = vcat(one(eltype(c)), c)
-_with_lag_zero(c::AbstractMatrix) =
-    TimeVarying(vcat(fill(one(eltype(c)), 1, size(c, 2)), c))
-_kernel(c) = c
-_kernel(c::AbstractMatrix) = TimeVarying(c)
 
-_autoregression(φ) = (
-    forward = Recurrence(_kernel(φ)),
-    inverse = Convolution(_with_lag_zero(-φ)),
-)
-_moving_average(θ) = (
-    forward = Convolution(_with_lag_zero(θ)),
-    inverse = Recurrence(_kernel(-θ)),
-)
+_autoregression(φ) =
+    (forward = Recurrence(φ), inverse = Convolution(_with_lag_zero(-φ)))
+_moving_average(θ) =
+    (forward = Convolution(_with_lag_zero(θ)), inverse = Recurrence(-θ))
+# Both directions share the matrix of coefficients that change over time.
+function _autoregression(φ::AbstractMatrix)
+    r = Recurrence(TimeVarying(φ))
+    return (forward = r, inverse = _Residual(r))
+end
+function _moving_average(θ::AbstractMatrix)
+    r = Recurrence(TimeVarying(-θ))
+    return (forward = _Residual(r), inverse = r)
+end
+
+# The inverse of a recurrence: each value less its lagged values, weighted by
+# the recurrence's kernel.
+struct _Residual{R <: Recurrence}
+    r::R
+end
+_run(op::_Residual, y, history) = y .- pressure(op.r, y; history)
+Adapt.@adapt_structure _Residual
