@@ -11,7 +11,8 @@ operator differences its output `d` times:
 ```
 
 where ``B`` is the backshift operator and ``s`` the period.
-The history is the last `d s` outputs.
+The history is the last `d s` outputs, oldest first, as levels and not
+as differences.
 The order `d` is at least 0, with `d = 0` passing the input through, and
 the period at least 1.
 
@@ -27,6 +28,20 @@ simulate(Differencing(1), (;), nothing; input = [1.0, 2.0, 3.0])
  1.0
  3.0
  6.0
+```
+
+With second differences of zero, a series continues in a straight line.
+
+```jldoctest
+using ComposableTimeSeries: Differencing, simulate
+simulate(Differencing(2), (;), nothing; input = zeros(3), history = [5.0, 7.0])
+
+# output
+
+3-element Vector{Float64}:
+  9.0
+ 11.0
+ 13.0
 ```
 """
 struct Differencing <: AbstractBlock
