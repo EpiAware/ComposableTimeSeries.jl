@@ -68,7 +68,6 @@ end
 nhistory(r::Regression) = (nhistory(r.block), nhistory(r.covariates))
 nnoise(r::Regression) = nnoise(r.block)
 noise_scale(r::Regression, θ) = noise_scale(r.block, θ)
-_default_noise(r::Regression) = _default_noise(r.block)
 _takes_covariates(::Regression) = true
 _vector_state(r::Regression) = _vector_state(r.block)
 # The block's operators are stored unchanged, so the errors can be any

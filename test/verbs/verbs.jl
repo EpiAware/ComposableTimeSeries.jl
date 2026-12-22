@@ -166,7 +166,9 @@ end
     @test_throws ArgumentError parameter_space(
         chain(AR(1), AR(1; noise = false))
     )
-    @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), [1.0])
+    @test_throws ArgumentError logpdf(
+        AR(1; noise = false)((; φ = [0.5])), [1.0]
+    )
     @test_throws ArgumentError chain()
     counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
     @test_throws DimensionMismatch simulate(

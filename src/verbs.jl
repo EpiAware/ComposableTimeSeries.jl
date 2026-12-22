@@ -1,8 +1,7 @@
 # == chain ==
 
-struct Chain{B <: Tuple, N} <: AbstractBlock
+struct Chain{B <: Tuple} <: AbstractBlock
     blocks::B
-    noise::N
 end
 
 @doc raw"""
@@ -15,7 +14,6 @@ noise enters at the start.
 Its parameters are those of its blocks, merged into one named tuple; two
 blocks with a parameter of the same name raise an error.
 Its history is a tuple with one history per block, each as for that block.
-The chain keeps the default noise model of its first block, if it has one.
 
 # Arguments
 - `blocks`: the blocks, first to last.
@@ -54,7 +52,7 @@ function chain(blocks::AbstractBlock...)
                 "block in a chain"
         )
     )
-    return Chain(blocks, _default_noise(first(blocks)))
+    return Chain(blocks)
 end
 
 # Whether a block reads covariates from its input, directly or through the
@@ -70,9 +68,6 @@ _runs_operators(c::Chain) = all(_runs_operators, c.blocks)
 # Whether a block's input is the observed series.
 _feeds_back(block) = false
 _feeds_back(c::Chain) = _feeds_back(first(c.blocks))
-
-_default_noise(block) = nothing
-_default_noise(c::Chain) = c.noise
 
 function _merge(nts::Tuple, what = "blocks in a chain")
     merged = merge(nts...)
@@ -298,7 +293,6 @@ nhistory(r::Replicate) = nhistory(r.block)
 nnoise(r::Replicate) = nnoise(r.block)
 noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
 build(r::Replicate, θ) = build(r.block, θ)
-_default_noise(r::Replicate) = _default_noise(r.block)
 _takes_covariates(r::Replicate) = _takes_covariates(r.block)
 _runs_operators(r::Replicate) = _runs_operators(r.block)
 

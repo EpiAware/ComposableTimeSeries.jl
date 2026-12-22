@@ -101,7 +101,6 @@ end
 nhistory(::ETS) = 1
 nnoise(::ETS) = 1
 noise_scale(::ETS, θ) = θ.σ
-_default_noise(::ETS) = _normal_noise
 _vector_state(::ETS) = true
 
 _ntrend(::ETS{:N}) = 0

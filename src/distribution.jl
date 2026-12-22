@@ -79,7 +79,7 @@ Such a model has normal noise, and takes no `noise`, `input`, `history` or
 - `noise`: a function from `θ` to the distribution of the noise at each
   step, a Distributions.jl distribution or any object with
   `DensityInterface.logdensityof` and `rand(rng, dist, dims...)` methods.
-  Named models such as [`ARIMA`](@ref) give a default.
+  By default it is normal with scale `σ`, independent across series.
 - `filter`, `cov`, `mean`: a filter and the initial state, for a model
   without an inverse.
 - `priors`: priors for fitting with DistributionsInference.jl, a named
@@ -108,9 +108,8 @@ function (model::AbstractBlock)(
     _check_filter(filter, noise, input, history, operators, cov, mean)
     _check_priors(priors, θ)
     ops = operators === nothing ? build(model, θ) : operators
-    n = filter === nothing && noise === nothing ? _default_noise(model) : noise
     return _bound(
-        _variate(model), model, θ, _steps(length, input), n, input,
+        _variate(model), model, θ, _steps(length, input), noise, input,
         history, filter, cov, mean, ops, nothing, priors
     )
 end
@@ -247,13 +246,12 @@ function _logpdf(
         cov, mean
     )
     e, lj = _innovations(model, θ, y, input, history, operators)
-    noise === nothing && throw(
+    noise === nothing && nnoise(model) == 0 && throw(
         ArgumentError(
-            "this block has no default noise model: bind one, e.g. " *
-                "model(θ; noise = θ -> Normal(0, θ.σ))"
+            "this block has no noise, so it gives a series no density"
         )
     )
-    dist = noise(θ)
+    dist = noise === nothing ? _normal_noise(model, θ) : noise(θ)
     return sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
 end
 
@@ -350,6 +348,10 @@ _vector_noise(block) = false
 _vector_noise(::_VectorBlock{true}) = true
 _vector_noise(c::Chain) = _vector_noise(first(c.blocks))
 _vector_noise(r::Regression) = _vector_noise(r.block)
+function _normal_noise(model, θ)
+    σ = noise_scale(model, θ)
+    return _vector_noise(model) ? MvNormal(Diagonal(σ .^ 2)) : Normal(0, σ)
+end
 _noise_terms(model, e) = _vector_noise(model) ? eachcol(e) : e
 function _noise_draws(rng, block, dist, n)
     _vector_noise(block) && return rand(rng, dist, n)

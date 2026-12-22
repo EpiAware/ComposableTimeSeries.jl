@@ -13,8 +13,7 @@ each series is differenced on its own.
 
 This is `chain(VMA(m, q), SeasonalVMA(m, Q, s; noise = false),
 VAR(m, p; noise = false), SeasonalVAR(m, P, s; noise = false),
-Differencing(d), Differencing(D; period = s))`, with independent normal noise as
-the default noise model for its distribution.
+Differencing(d), Differencing(D; period = s))`.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`, as for [`SARIMA`](@ref) but with an
 `m × m` coupling per lag and one scale per series.
@@ -56,8 +55,7 @@ A vector ARIMA model over `m` series:
 \phi(B) (1 - B)^d y_t = \theta(B) (\sigma \odot \epsilon_t).
 ```
 
-This is `chain(VMA(m, q), VAR(m, p; noise = false), Differencing(d))`, with
-independent normal noise as the default noise model for its distribution.
+This is `chain(VMA(m, q), VAR(m, p; noise = false), Differencing(d))`.
 
 Parameters: `θ`, `σ` and `φ`, as for [`VSARIMA`](@ref).
 

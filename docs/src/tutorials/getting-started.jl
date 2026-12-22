@@ -52,7 +52,7 @@ innovations(model, θ, y) ≈ θ.σ .* ε
 # ## Score the series
 #
 # The model with parameter values, `model(θ)`, is a distribution over series, and `logpdf` gives the log likelihood of the series.
-# `ARIMA` has a normal noise model by default.
+# The noise is normal by default.
 
 logpdf(model(θ), y)
 

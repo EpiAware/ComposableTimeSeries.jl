@@ -8,8 +8,7 @@ y_t = \eta_t + \sum_{j=1}^{k} \sum_{l=0}^{L} \beta_{j,l} x_{j,t-l},
 ```
 
 where ``\eta_t`` follows `ARIMA(p, d, q)` and ``L`` is `max_lag`.
-This is `regress(ARIMA(p, d, q), Covariates(k; max_lag))`, with `Normal(0, σ)`
-as the default noise model for its distribution.
+This is `regress(ARIMA(p, d, q), Covariates(k; max_lag))`.
 The input is the `k × T` covariate matrix.
 
 Parameters: `θ`, `σ`, `φ` and `β`.

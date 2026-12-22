@@ -54,8 +54,38 @@
     @test length(rand(StableRNG(8), dx)) == 15
 
     @test_throws ArgumentError rand(m(θ))
-    @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), y)
     @test_throws ArgumentError logpdf(counts(θc), yc)
+end
+
+@testitem "Every block with noise has normal noise by default" begin
+    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, RandomWalk,
+        WhiteNoise, DummySeasonal, VMA, Covariates, chain, custom, regress,
+        innovations, noise_scale
+    using ComposableRecurrences: Convolution, Recurrence
+    using Distributions: Normal, logpdf
+    using StableRNGs: StableRNG
+    using TransformVariables: asℝ₊
+
+    walk = custom(
+        θ -> Recurrence([1.0]); inverse = θ -> Convolution([1.0, -1.0]),
+        parameter_space = (; σ = asℝ₊), nhistory = 1
+    )
+    σ = 0.7
+    for (block, θ) in (
+            (AR(1), (; φ = [0.5], σ)), (MA(1), (; θ = [0.5], σ)),
+            (SeasonalAR(1, 4), (; Φ = [0.5], σ)),
+            (SeasonalMA(1, 4), (; Θ = [0.5], σ)), (RandomWalk(), (; σ)),
+            (WhiteNoise(), (; σ)), (DummySeasonal(4), (; σ)), (walk, (; σ)),
+            (chain(MA(1), AR(1; noise = false)), (; θ = [0.3], σ, φ = [0.5])),
+            (VMA(2, 1), (θ = fill(0.2, 2, 2, 1), σ = [0.7, 1.5])),
+        )
+        d = block(θ; length = 12)
+        y = rand(StableRNG(1), d)
+        e = innovations(block, θ, y)
+        s = noise_scale(block, θ)
+        @test logpdf(d, y) ≈ sum(logpdf.(Normal.(0, s), e))
+        @test (@inferred logpdf(d, y)) isa Float64
+    end
 end
 
 @testitem "Noise and observations need only DensityInterface" begin
