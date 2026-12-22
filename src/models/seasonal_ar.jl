@@ -49,5 +49,5 @@ nnoise(::SeasonalAR{true}) = 1
 noise_scale(::SeasonalAR{true}, θ) = θ.σ
 
 function build(b::SeasonalAR, θ)
-    return _autoregression(_spread(_check_length(θ.Φ, b.P, "Φ"), b.s))
+    return _autoregression(_check_length(θ.Φ, b.P, "Φ"), b.s)
 end

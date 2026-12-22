@@ -29,8 +29,8 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0])
 module ComposableTimeSeries
 
 using Adapt: Adapt
-using ComposableRecurrences: ComposableRecurrences, Convolution, Pairwise,
-    PerStratum, Recurrence, Resume, TimeVarying, pressure
+using ComposableRecurrences: ComposableRecurrences, Convolution, Lags,
+    Pairwise, PerStratum, Recurrence, Resume, TimeVarying, pressure
 using DensityInterface: logdensityof
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
     Distribution, Matrixvariate, Multivariate, MvNormal, Normal, quantile
