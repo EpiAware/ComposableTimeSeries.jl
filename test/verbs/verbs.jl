@@ -141,6 +141,30 @@ end
     ComposableTimeSeries.inverse(::Halver) = Doubler()
 end
 
+@testitem "blocks lists a model in the order it runs" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, WhiteNoise,
+        add, blocks, chain, link, nhistory, parameter_space, replicate
+
+    bs = @inferred blocks(ARIMA(2, 1, 1))
+    @test bs === (MA(1), AR(2; noise = false), Differencing(1))
+    @test (@inferred blocks(AR(2))) === (AR(2),)
+    nested = chain(chain(MA(1), AR(1; noise = false)), Differencing(2))
+    @test (@inferred blocks(nested)) ===
+        (MA(1), AR(1; noise = false), Differencing(2))
+    linked = link(ARIMA(1, 1, 0), exp)
+    @test Base.front(@inferred blocks(linked)) === blocks(ARIMA(1, 1, 0))
+    @test (@inferred blocks(replicate(ARIMA(2, 1, 1), 3))) === bs
+    both = add(level = RandomWalk(), noise = WhiteNoise())
+    @test (@inferred blocks(both)) === (both,)
+    for m in (ARIMA(2, 1, 1), SARIMA((1, 0, 1), (1, 1, 0), 12))
+        names = map(b -> keys(parameter_space(b)), blocks(m))
+        @test Tuple(Iterators.flatten(names)) ==
+            keys(parameter_space(m))
+        @test map(nhistory, blocks(m)) == nhistory(m)
+    end
+end
+
 @testitem "Verbs throw clear errors" setup = [VerbLoops, NoJacobian] begin
     @test_throws ArgumentError link(AR(1), x -> x^2 + 1)
     @test_throws ArgumentError chain(add(a = AR(1)), AR(1; noise = false))

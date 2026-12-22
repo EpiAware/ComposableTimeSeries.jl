@@ -55,6 +55,40 @@ function chain(blocks::AbstractBlock...)
     return Chain(blocks)
 end
 
+@doc raw"""
+    blocks(model)
+
+The blocks of `model` in the order they run, as a tuple.
+
+A [`chain`](@ref), such as [`ARIMA`](@ref), gives the blocks it was built
+from, with those of a chain inside it in their place.
+A [`replicate`](@ref) model gives the blocks that each series runs.
+Any other model is a single block, including a sum or a regression.
+
+[`parameter_space`](@ref) and [`nhistory`](@ref) of each block give its
+parameters and the number of values it starts from, and the history of a chain
+of single blocks is a tuple in the same order.
+
+# Arguments
+- `model`: the model.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMA, blocks, nhistory, parameter_space
+bs = blocks(ARIMA(2, 1, 1))
+map(b -> (keys(parameter_space(b)), nhistory(b)), bs)
+
+# output
+
+(((:θ, :σ), 1), ((:φ,), 2), ((), 1))
+```
+"""
+blocks(model::AbstractBlock) = (model,)
+blocks(c::Chain) = _join(map(blocks, c.blocks)...)
+_join() = ()
+_join(first, rest...) = (first..., _join(rest...)...)
+
 # Whether a block reads covariates from its input, directly or through the
 # block it wraps; such a block must be the one that receives the input.
 _takes_covariates(block) = false
@@ -239,6 +273,7 @@ struct Replicate{B <: AbstractBlock} <: AbstractBlock
     block::B
     n::Int
 end
+blocks(r::Replicate) = blocks(r.block)
 
 @doc raw"""
     replicate(block, n)

@@ -18,8 +18,8 @@
             :IntegratedRandomWalk, :LocalTrend, :MA, :RandomWalk, :SeasonalAR,
             :SeasonalMA, :SeasonalVAR, :SeasonalVMA, :StateSpaceGP,
             :StochasticVolatility, :TrigSeasonal, :VAR, :VARIMA, :VMA,
-            :VSARIMA, :WhiteNoise, :add, :build, :chain, :custom, :forecast,
-            :innovations, :linear_gaussian, :link, :loadings, :nhistory,
+            :VSARIMA, :WhiteNoise, :add, :blocks, :build, :chain, :custom,
+            :forecast, :innovations, :linear_gaussian, :link, :loadings, :nhistory,
             :nnoise, :noise_scale, :observe, :parameter_space, :regress,
             :replicate, :simulate, :statespace,
         )

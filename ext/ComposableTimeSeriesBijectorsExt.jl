@@ -12,7 +12,7 @@ using Bijectors: Bijectors
 using Bijectors.VectorBijectors: TypedIdentity, from_vec, optic_vec, to_vec
 using ChangesOfVariables: ChangesOfVariables, with_logabsdet_jacobian
 using ComposableTimeSeries: BoundModel, Chain, Link, Loaded, Observed,
-    Regression, Replicate, Sum
+    Regression, Replicate, Sum, blocks
 using Distributions: ArrayLikeVariate
 using InverseFunctions: InverseFunctions, inverse
 
@@ -27,15 +27,8 @@ function ChangesOfVariables.with_logabsdet_jacobian(e::_Elementwise, x)
     return map(first, pairs), sum(last, pairs)
 end
 
-# The blocks of a model that run one after another, last first.
-_reversed(block) = (block,)
-_reversed(c::Chain) = _join(map(_reversed, reverse(c.blocks))...)
-_reversed(r::Replicate) = _reversed(r.block)
-_join() = ()
-_join(first, rest...) = (first..., _join(rest...)...)
-
 # The map from a series to the values before the links at the end of its
-# model, which are unconstrained when the noise is.
+# model, which are unconstrained when the noise is. The blocks come last first.
 _unlink(blocks::Tuple{Link, Vararg}) =
     _after(_unlink(Base.tail(blocks)), first(blocks).finv)
 function _unlink(blocks::Tuple)
@@ -73,7 +66,7 @@ function _to_unconstrained(d::BoundModel)
         )
     )
     _check_noise(d.noise, d.θ)
-    return _unlink(_reversed(d.model))
+    return _unlink(reverse(blocks(d.model)))
 end
 
 function Bijectors.VectorBijectors.to_linked_vec(d::BoundModel)
