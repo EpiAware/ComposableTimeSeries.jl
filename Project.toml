@@ -1,7 +1,7 @@
 name = "ComposableTimeSeries"
 uuid = "c9820dea-cbf3-45c8-b407-826debc66822"
 license = "MIT"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Sam Abbott", "EpiAware contributors"]
 
 [workspace]
