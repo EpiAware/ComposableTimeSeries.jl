@@ -26,6 +26,7 @@ docs/src/release-notes.md
 docs/src/reference/references.md
 docs/src/tutorials/composing-models.md
 docs/src/tutorials/getting-started.md
+docs/src/tutorials/gpus-and-threads.md
 docs/src/tutorials/multivariate-models.md
 docs/src/tutorials/using-other-packages.md
 docs/src/benchmarks/over-time.md

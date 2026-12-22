@@ -33,6 +33,7 @@ pages = [
         "Getting started" => "tutorials/getting-started.md",
         "Composing models" => "tutorials/composing-models.md",
         "Multivariate models" => "tutorials/multivariate-models.md",
+        "GPUs and threads" => "tutorials/gpus-and-threads.md",
         "Using other packages" => "tutorials/using-other-packages.md",
     ],
     "Reference" => [
@@ -40,6 +41,7 @@ pages = [
         "Internal API" => "lib/internals.md",
         "Extensions" => [
             "DistributionsInference" => "extensions/distributions-inference.md",
+            "GPUArraysCore" => "extensions/gpuarrays-core.md",
             "GeneralisedFilters" => "extensions/generalised-filters.md",
             "KernelFunctions" => "extensions/kernel-functions.md",
             "KernelFunctions + TemporalGPs" => "extensions/temporal-gps.md",

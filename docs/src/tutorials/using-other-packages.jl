@@ -5,7 +5,7 @@
 #
 # ## Packages
 #
-# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren, AlgebraOfGraphics, CairoMakie, KernelFunctions and TemporalGPs.
+# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren, KernelFunctions, TemporalGPs, AlgebraOfGraphics and CairoMakie.
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
@@ -63,7 +63,23 @@ function maximise(loglik, t)
     )
     return transform(t, Optim.minimizer(res))
 end
-maximise(θ -> logpdf(model(θ), y), t)
+θ_ml = maximise(θ -> logpdf(model(θ), y), t)
+
+# The one-step fitted values are the series minus its innovations at these values; they follow the data.
+
+using ComposableTimeSeries: innovations
+using AlgebraOfGraphics, CairoMakie
+
+fitted = y .- innovations(model, θ_ml, y)
+steps = 201:300
+fit_data = (
+    t = repeat(steps, 2), value = vcat(y[steps], fitted[steps]),
+    series = repeat(["data", "fitted"]; inner = length(steps)),
+)
+draw(
+    data(fit_data) * mapping(:t, :value; color = :series) * visual(Lines);
+    axis = (xlabel = "Time", ylabel = "y")
+)
 
 # The same works for the exact likelihood of the local level model from the Kalman filter.
 
@@ -142,8 +158,6 @@ chain_level = Wren.nuts(
 θ_fit = inference_to_distribution(d_level, chain_level, mean).θ
 
 # GeneralisedFilters steps the filter one observation at a time, so the filtered level at each step follows from the fitted values.
-
-using AlgebraOfGraphics, CairoMakie
 
 function filtered_level(ssm, z)
     state = GeneralisedFilters.initialise(
