@@ -10,6 +10,7 @@ Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")
 
 Here an autoregression of order 2 is fitted to 400 steps with Wren.
 With `stationary = true` the priors are on the partial autocorrelations, which lie in (-1, 1).
+`FindFiniteDensity` draws the starting point from the prior again when the model has no density there, as a filtered model has none outside its stationary region.
 
 ```@example di
 using ComposableTimeSeries
@@ -28,6 +29,7 @@ priors = (σ = Exponential(1), φ = Uniform(-1, 1))
 prior_model = model((θ = Float64[], σ = 1.0, φ = zeros(2)); priors)
 chain = Wren.nuts(
     Xoshiro(2), distribution_to_wren(prior_model, [y]), 500, 1;
+    init = Wren.FindFiniteDensity(Wren.FromPrior()),
     adtype = AutoForwardDiff(), progress = false
 )
 nothing # hide
