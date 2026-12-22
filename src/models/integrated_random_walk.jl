@@ -56,20 +56,14 @@ end
 
 # The noise enters the last state only, through a `k × 1` loading.
 function _noise_to_states(b::IntegratedRandomWalk, θ, ε)
-    return _last_state(b) * _noise(b, θ, ε)
+    return _noise_loading(b) * _noise(b, θ, ε)
 end
-function _last_state(b::IntegratedRandomWalk)
+function _noise_loading(b::IntegratedRandomWalk)
     return [i == b.k ? 1 : 0 for i in 1:(b.k), _ in 1:1]
 end
 
-const _IRW = "an integrated random walk"
-function _innovations(::IntegratedRandomWalk, θ, y, input, history, operators)
-    return _needs_kalman(_IRW)
-end
-_noise_model(::IntegratedRandomWalk) = _needs_kalman(_IRW)
-
 function statespace(b::IntegratedRandomWalk, θ)
     T = _transition(b, θ)
-    R = reshape([i == b.k ? one(θ.σ) : zero(θ.σ) for i in 1:(b.k)], b.k, 1)
+    R = _noise_loading(b) .* one(θ.σ)
     return (T = T, R = R, Q = fill(θ.σ^2, 1, 1), Z = _observation(b))
 end

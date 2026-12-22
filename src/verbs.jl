@@ -59,10 +59,6 @@ _takes_covariates(c::Chain) = _takes_covariates(first(c.blocks))
 _default_noise(block) = nothing
 _default_noise(c::Chain) = c.noise
 
-_noise_model(c::Chain) = _noise_model(c, c.noise)
-_noise_model(c::Chain, ::Nothing) = invoke(_noise_model, Tuple{Any}, c)
-_noise_model(::Chain, noise) = noise
-
 function _merge(nts::Tuple, what = "blocks in a chain")
     merged = merge(nts...)
     length(merged) == sum(length, nts) || throw(
@@ -193,13 +189,6 @@ function build(s::Sum, θ)
     return map(build, s.blocks, θ[keys(s.blocks)])
 end
 
-function simulate(
-        s::Sum, θ, ε; input = nothing, history = nothing,
-        operators = build(s, θ), record = nothing
-    )
-    return _record(s, θ, ε, input, history, operators, record)
-end
-
 # Checks only, so the selections below stay type stable.
 function _check_keys(nt, K, what)
     for k in K
@@ -234,7 +223,6 @@ end
 function _innovations(::Sum, θ, y, input, history, operators)
     return _needs_kalman("a sum of blocks")
 end
-_noise_model(::Sum) = _needs_kalman("a sum of blocks")
 
 # == replicate ==
 
@@ -296,7 +284,6 @@ nstate(r::Replicate) = nstate(r.block)
 nnoise(r::Replicate) = nnoise(r.block)
 noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
 build(r::Replicate, θ) = build(r.block, θ)
-_noise_model(r::Replicate) = _noise_model(r.block)
 _default_noise(r::Replicate) = _default_noise(r.block)
 _takes_covariates(r::Replicate) = _takes_covariates(r.block)
 

@@ -96,7 +96,6 @@ end
 nstate(::ETS) = 1
 nnoise(::ETS) = 1
 noise_scale(::ETS, θ) = θ.σ
-_noise_model(::ETS) = _normal_noise
 _default_noise(::ETS) = _normal_noise
 _vector_state(::ETS) = true
 
@@ -104,16 +103,12 @@ _ntrend(::ETS{:N}) = 0
 _ntrend(::ETS) = 1
 _damping(::ETS{:Ad}, θ) = θ.φ
 _damping(::ETS, θ) = one(θ.α)
-_slope_gain(::ETS{:N}, θ) = zero(θ.α)
-_slope_gain(::ETS, θ) = θ.β
-_season_gain(::ETS{T, :N}, θ) where {T} = zero(θ.α)
-_season_gain(::ETS{T, :A}, θ) where {T} = θ.γ
 
 # The transition `F`, gain `g` and observation `w` of the state
 # (level, slope, seasonal terms from newest to oldest), built element by
 # element from the state layout.
 function _ets_arrays(b::ETS, θ)
-    k = _last_state(b)
+    k = _nstates(b)
     φ = _damping(b, θ)
     F = [_ets_transition(b, φ, i, j) for i in 1:k, j in 1:k]
     g = [_ets_gain(b, θ, i) for i in 1:k]
@@ -123,20 +118,20 @@ end
 
 _has_trend(b::ETS) = _ntrend(b) == 1
 _first_season(b::ETS) = 2 + _ntrend(b)
-_last_state(b::ETS) = 1 + _ntrend(b) + b.period
+_nstates(b::ETS) = 1 + _ntrend(b) + b.period
 
 function _ets_transition(b::ETS, φ, i, j)
     o, z = one(φ), zero(φ)
     i == 1 && return j == 1 ? o : (_has_trend(b) && j == 2 ? φ : z)
     _has_trend(b) && i == 2 && return j == 2 ? φ : z
-    i == _first_season(b) && return j == _last_state(b) ? o : z
+    i == _first_season(b) && return j == _nstates(b) ? o : z
     return j == i - 1 ? o : z
 end
 
 function _ets_gain(b::ETS, θ, i)
     i == 1 && return θ.α
-    _has_trend(b) && i == 2 && return _slope_gain(b, θ)
-    b.period > 0 && i == _first_season(b) && return _season_gain(b, θ)
+    _has_trend(b) && i == 2 && return θ.β
+    b.period > 0 && i == _first_season(b) && return θ.γ
     return zero(θ.α)
 end
 
@@ -144,7 +139,7 @@ function _ets_observation(b::ETS, φ, j)
     o, z = one(φ), zero(φ)
     j == 1 && return o
     _has_trend(b) && j == 2 && return φ
-    b.period > 0 && j == _last_state(b) && return o
+    b.period > 0 && j == _nstates(b) && return o
     return z
 end
 
@@ -170,19 +165,13 @@ end
 function _check_ets(b::ETS, input, history)
     input === nothing ||
         throw(ArgumentError("an exponential smoothing model takes no input"))
-    k = _last_state(b)
+    k = _nstates(b)
     history === nothing ||
         history isa AbstractMatrix && size(history, 1) == k || throw(
         ArgumentError(
             "the history needs a matrix with $(_rows_text(k)), one per state"
         )
     )
-    return nothing
-end
-
-function _check_series(x, what)
-    x isa AbstractVector ||
-        throw(ArgumentError("$what of one series need a vector"))
     return nothing
 end
 

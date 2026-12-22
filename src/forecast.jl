@@ -136,13 +136,9 @@ function _observed_state(
     )
     return last(_resume(b, θ, nothing, y, history, operators))
 end
+# Defined for GeneralisedFilters.jl filters by its extension.
 function _forecast(filter, model, args...)
-    throw(
-        ArgumentError(
-            "a filter needs GeneralisedFilters.jl: run " *
-                "`using GeneralisedFilters` first"
-        )
-    )
+    return _needs_generalised_filters("a filter")
 end
 
 # The steps of a state-space form from the state `μ + chol(Σ) ε0`, driven

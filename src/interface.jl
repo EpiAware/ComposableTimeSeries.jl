@@ -8,7 +8,8 @@ ComposableRecurrences operators, optionally adding its own noise to the
 input first.
 A block holds orders, periods and whether it has noise, never parameter
 values.
-A block runs on one series, a vector over time.
+A series is a vector over time, and several series are a matrix with one row
+per series.
 
 # Interface
 
@@ -294,13 +295,8 @@ end
 
 _rows_text(k) = k == 1 ? "1 row" : "$k rows"
 
-function _noise_model(block)
-    throw(ArgumentError("pass a noise model: this block has no default"))
-end
-
 # A block with more noise terms than outputs has no inverse, so its
-# likelihood needs a filter; `logpdf` reports this before asking for a
-# noise model.
+# likelihood needs a filter.
 function _needs_kalman(what)
     throw(
         ArgumentError(
@@ -309,6 +305,21 @@ function _needs_kalman(what)
                 "GeneralisedFilters"
         )
     )
+end
+
+function _needs_generalised_filters(what)
+    throw(
+        ArgumentError(
+            "$what needs GeneralisedFilters.jl: run " *
+                "`using GeneralisedFilters` first"
+        )
+    )
+end
+
+function _check_series(x, what)
+    x isa AbstractVector ||
+        throw(ArgumentError("$what of one series need a vector"))
+    return nothing
 end
 
 _noise(block, θ, ::Nothing) = nothing

@@ -79,6 +79,8 @@ end
         AR(1), regress(AR(1; noise = false), Covariates(1))
     )
     @test_throws ArgumentError chain(AR(1), link(m, exp))
+    @test_throws ArgumentError chain(AR(1), Covariates(1))
+    @test_throws ArgumentError add(x = Covariates(1), level = RandomWalk())
 end
 
 @testitem "Covariates fail visibly" setup = [CovariateLoops] begin
