@@ -76,3 +76,114 @@ end
     @test_throws ArgumentError HSGP(Matern32Kernel(); m, n = 1)
     @test_throws ArgumentError chain(AR(1), b)
 end
+
+@testitem "HSGP forecasts approach those of the exact Gaussian process" begin
+    using ComposableTimeSeries: HSGP, StateSpaceGP, WhiteNoise, add, forecast,
+        simulate, statespace
+    using KernelFunctions: Matern32Kernel, kernelmatrix, with_lengthscale
+    using TemporalGPs: TemporalGPs
+    using GeneralisedFilters: KalmanFilter
+    using Distributions: MvNormal
+    using LinearAlgebra: I, Symmetric
+    using StableRNGs: StableRNG
+
+    n, h, m, ℓ, σ, τ = 40, 20, 150, 8.0, 1.2, 0.4
+    K = σ^2 .* kernelmatrix(
+        with_lengthscale(Matern32Kernel(), ℓ), collect(1.0:(n + h))
+    )
+    seen, ahead = 1:n, (n + 1):(n + h)
+    y = rand(StableRNG(1), MvNormal(Symmetric(K[seen, seen] + τ^2 * I)))
+    # The mean and covariance of the steps ahead given noisy steps before.
+    function condition(K₁₁, K₂₁, K₂₂)
+        G = K₂₁ / (K₁₁ + τ^2 * I)
+        return G * y, K₂₂ - G * permutedims(K₂₁)
+    end
+    exact, V = condition(K[seen, seen], K[ahead, seen], K[ahead, ahead])
+
+    # The path is linear in the weights, so unit weights give the covariances.
+    gp = HSGP(Matern32Kernel(); m, n, ahead = h, c = 3)
+    unit(i, k) = [i == j ? 1.0 : 0.0 for j in 1:k]
+    weighted(j) = gp((; ℓ, σ, β = unit(j, m)))
+    A = stack(simulate(gp, weighted(j).θ, nothing) for j in 1:m)
+    B = stack(forecast(weighted(j), A[:, j], h) for j in 1:m)
+    μ, W = condition(A * A', B * A', B * B')
+    for t in (1, 2, 5, 10, 20)
+        @test μ[t] ≈ exact[t] atol = 0.01
+        @test W[t, t] ≈ V[t, t] rtol = 0.01
+    end
+
+    # The Kalman forecast is the exact one, and linear in its draws.
+    exact_gp = StateSpaceGP(Matern32Kernel())
+    θ = (gp = (; σ, ℓ), noise = (; σ = τ))
+    P = statespace(exact_gp, θ.gp).P
+    d = add(gp = exact_gp, noise = WhiteNoise())(
+        θ; filter = KalmanFilter(), cov = [P zeros(2); zeros(1, 3)]
+    )
+    zero_draws = zeros(3, h)
+    centre = forecast(d, y, zero_draws)
+    steps = stack(
+        forecast(d, y, reshape(unit(i, 3h), 3, h)) .- centre for i in 1:(3h)
+    )
+    starts = stack(
+        forecast(d, y, zero_draws; ε0 = unit(i, 3)) .- centre for i in 1:3
+    )
+    @test centre ≈ exact
+    @test steps * steps' + starts * starts' ≈ V + τ^2 * I
+end
+
+@testitem "HSGP forecasts continue through the verbs" begin
+    using ComposableTimeSeries: AR, Differencing, HSGP, add, chain, forecast,
+        link, observe, simulate
+    using ComposableRecurrences: Resume
+    using KernelFunctions: Matern32Kernel
+    using Distributions: Poisson
+    using StableRNGs: StableRNG
+
+    n, h, m = 30, 10, 12
+    gp = HSGP(Matern32Kernel(); m, n, ahead = h)
+    θ = (ℓ = 8.0, σ = 0.5, β = randn(StableRNG(1), m))
+    # A model of all the steps, on the same basis.
+    whole = HSGP(Matern32Kernel(); m, n = n + h)
+    path = simulate(whole, θ, nothing)
+    @test simulate(gp, θ, nothing) ≈ path[1:n]
+    @test forecast(gp(θ), path[1:n], h) ≈ path[(n + 1):end]
+    @test forecast(gp(θ), path[1:n], 3) ≈ path[(n + 1):(n + 3)]
+    (; state) = simulate(gp, θ, nothing; record = Resume())
+    @test simulate(gp, θ, 4; history = state) ≈ path[(n + 1):(n + 4)]
+
+    summed = chain(gp, Differencing(1))
+    @test forecast(summed(θ), cumsum(path[1:n]), h) ≈ cumsum(path)[(n + 1):end]
+    u = rand(StableRNG(2), n + h)
+    for wrap in (b -> link(b, exp), b -> link(chain(b, Differencing(1)), exp))
+        counts = observe(wrap(gp), (μ, θ) -> Poisson(5μ))
+        all = simulate(
+            observe(wrap(whole), (μ, θ) -> Poisson(5μ)), θ, nothing, u
+        )
+        d = counts(θ)
+        @test forecast(d, all[1:n], h, u[(n + 1):end]) == all[(n + 1):end]
+        @test length(forecast(StableRNG(3), d, all[1:n], h)) == h
+    end
+
+    obs(μ, θ) = Poisson(5exp(μ))
+    both = observe(add(gp = gp, ar = AR(1)), obs)
+    θ₂ = (gp = θ, ar = (φ = [0.6], σ = 0.2))
+    ε = randn(StableRNG(4), n + h)
+    all = simulate(
+        observe(add(gp = whole, ar = AR(1)), obs), θ₂,
+        (gp = nothing, ar = ε), u
+    )
+    d = both(θ₂; latent = (gp = nothing, ar = ε[1:n]))
+    @test forecast(
+        d, all[1:n], (gp = h, ar = ε[(n + 1):end]), u[(n + 1):end]
+    ) == all[(n + 1):end]
+    @test length(forecast(StableRNG(5), d, all[1:n], h)) == h
+
+    @test sprint(show, gp) == "HSGP($(repr(gp.density)); m = 12, n = 30, " *
+        "ahead = 10)"
+
+    # The error says how far to extend the model.
+    @test_throws "`ahead = 11`" forecast(gp(θ), path[1:n], 11)
+    @test_throws "`ahead = 1`" forecast(whole(θ), path, 1)
+    @test_throws DimensionMismatch forecast(gp(θ), path[1:5], h)
+    @test_throws ArgumentError HSGP(Matern32Kernel(); m, n, ahead = -1)
+end

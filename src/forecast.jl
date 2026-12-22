@@ -59,9 +59,9 @@ function _forecast(
         ArgumentError("`ε0` draws a filtered state; bind a filter to use it")
     )
     _check_fixed(operators)
-    e, _ = _innovations(model, θ, y, input, history, operators)
-    z = _standard(model, θ, e)
-    _, state = _resume(model, θ, z, input, history, operators)
+    z = _standard(model, θ, y, input, history, operators)
+    path, state = _resume(model, θ, z, input, history, operators)
+    _check_steps(path, y, "series")
     return _simulate(model, θ, ε, future, state, operators)
 end
 function _forecast(::Nothing, ::Observed, args...)
@@ -180,7 +180,10 @@ function forecast(
     )
     if d.filter === nothing
         ε = _draws(rng, d.model, d.θ, d.noise, h)
-        return forecast(d, y, ε; input)
+        return _forecast(
+            nothing, d.model, d.θ, y, ε, d.input, d.history, d.operators,
+            input, nothing, d.cov, d.mean
+        )
     end
     ss = statespace(d.model, d.θ)
     ε, ε0 = randn(rng, size(ss.Q, 1), h), randn(rng, size(ss.T, 1))
@@ -202,7 +205,7 @@ end
 # The state of an observed block at the end of the observations: from the
 # latent draws, or, for a feedback block, from the observations themselves.
 function _observed_state(block, θ, y, latent, input, history, operators)
-    latent === nothing &&
+    latent === nothing && nnoise(block) > 0 &&
         throw(ArgumentError("bind the latent draws, observed(θ; latent)"))
     μ, state = _resume(block, θ, latent, input, history, operators)
     _check_steps(μ, y, "observations")
@@ -254,7 +257,9 @@ end
 _output(Z::AbstractVector, x) = vec(permutedims(Z) * x)
 _output(Z::AbstractMatrix, x) = permutedims(Z) * x
 
-# The standard draws behind the noise `e`; a block without noise has none.
-function _standard(model, θ, e)
-    return nnoise(model) == 0 ? nothing : e ./ noise_scale(model, θ)
+# The standard draws behind the series `y`; a block without noise has none.
+function _standard(model, θ, y, input, history, operators)
+    nnoise(model) == 0 && return nothing
+    e, _ = _innovations(model, θ, y, input, history, operators)
+    return e ./ noise_scale(model, θ)
 end

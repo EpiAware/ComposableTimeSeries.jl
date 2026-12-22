@@ -68,6 +68,13 @@ function _simulate(x, block, ε)
     return sum(abs2, simulate(block, θ, ε))
 end
 
+# The steps after the path that the parameters give.
+function _hsgp_forecast(x, block)
+    θ = transform(as(parameter_space(block)), x)
+    path = simulate(block, θ, nothing)
+    return sum(abs2, forecast(block(θ), path, 5))
+end
+
 # A summary of the differenced block's output and inverse for input `x`.
 function _difference(x, block)
     y = simulate(block, (;), nothing; input = x)
@@ -563,6 +570,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     hsgp = HSGP(Matern32Kernel(); m = 12, n = T)
+    hsgp_ahead = link(HSGP(Matern32Kernel(); m = 12, n = T, ahead = 5), exp)
     hsgp_counts = observe(link(hsgp, exp), (μ, θ) -> Poisson(μ))
     hsgp_x = vcat(log(8.0), 0.0, 0.3 .* randn(rng, 12))
     hsgp_y = Float64.(rand(rng, 0:5, T))
@@ -578,6 +586,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             x -> _simulate(x, hsgp, nothing), hsgp_x, (),
             "HSGP(Matern32Kernel()) simulate", with_reference
+        ),
+        _scenario(
+            x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x, (),
+            "link(HSGP, exp) forecast", with_reference
         ),
         _scenario(
             (x, y) -> _model_loglik(x, hsgp_counts, y), hsgp_x,

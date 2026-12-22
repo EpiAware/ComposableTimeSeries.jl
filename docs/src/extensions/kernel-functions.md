@@ -58,3 +58,59 @@ draw(
     axis = (xlabel = "Time", ylabel = "Count")
 )
 ```
+
+## Forecast
+
+To forecast, build the model with room for the steps `ahead`.
+Here the HSGP and the exact [`StateSpaceGP`](@ref extension-temporal-gps) continue the same series with normal noise and the same kernel.
+The bands hold 90% of the forecasts.
+For normal noise use the exact one; the HSGP forecasts counts and other noise in the same way.
+
+```@example hsgp
+using ComposableTimeSeries: StateSpaceGP, WhiteNoise, add, forecast, statespace
+using GeneralisedFilters: KalmanFilter
+using TemporalGPs: TemporalGPs
+
+kernel = (σ = 1.0, ℓ = 15.0)
+exact = StateSpaceGP(Matern32Kernel())
+noisy = add(gp = exact, noise = WhiteNoise())
+θ = (gp = kernel, noise = (; σ = 0.3))
+draws = (gp = randn(Xoshiro(1), 2, 80), noise = randn(Xoshiro(2), 80))
+y = simulate(noisy, θ, draws)
+
+P = statespace(exact, kernel).P
+filtered = noisy(θ; filter = KalmanFilter(), cov = [P zeros(2); zeros(1, 3)])
+
+approximate = observe(
+    HSGP(Matern32Kernel(); m = 40, n = 80, ahead = 20),
+    (μ, θ) -> Normal(μ, 0.3)
+)
+prior_model = approximate(
+    (; kernel..., β = zeros(40)); priors = (; β = Normal())
+)
+chain = Wren.nuts(
+    Xoshiro(6), distribution_to_wren(prior_model, [y]), 1000, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+fits = inference_to_distribution(prior_model, chain; each = true)
+
+function interval(models, name)
+    paths = stack(
+        forecast(Xoshiro(i), d, y, 20) for (i, d) in enumerate(models)
+    )
+    return (
+        t = 81:100, lower = quantile.(eachrow(paths), 0.05),
+        upper = quantile.(eachrow(paths), 0.95), model = fill(name, 20),
+    )
+end
+bands = map(
+    vcat, interval(fits, "HSGP"), interval(fill(filtered, 1000), "Exact")
+)
+draw(
+    data(bands) * mapping(:t, :lower, :upper; color = :model) *
+        visual(Band; alpha = 0.3) +
+        data((t = 1:80, y = y)) * mapping(:t, :y) *
+        visual(Scatter; markersize = 6);
+    axis = (xlabel = "Time", ylabel = "y")
+)
+```
