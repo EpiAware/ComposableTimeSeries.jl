@@ -351,10 +351,16 @@ end
 # Standard draws in the shape the block takes, or, with a noise model, noise
 # drawn from it and divided by the scale, so `simulate` gives it back.
 function _draws(rng, block, θ, noise, n)
-    nnoise(block) == 0 && return nothing
+    nnoise(block) == 0 && return _no_draws(block, n)
     noise === nothing && return randn(rng, _draw_size(block, n)...)
     return _noise_draws(rng, block, noise(θ), n) ./ noise_scale(block, θ)
 end
+
+# What a block without noise takes in place of draws for `n` steps.
+_no_draws(block, n) = nothing
+_no_draws(c::Chain, n) = _no_draws(first(c.blocks), n)
+_no_draws(r::Regression, n) = _no_draws(r.block, n)
+_no_draws(l::Loaded, n) = _no_draws(l.block, n)
 
 function _draws(rng, s::Sum, θ, noise, n)
     return map(

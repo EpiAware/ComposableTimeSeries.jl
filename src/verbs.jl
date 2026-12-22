@@ -348,6 +348,9 @@ struct _Map{F}
     f::F
 end
 _run(m::_Map, x, history) = m.f.(x)
+# A function of each step has no history to carry on from. ReverseDiff cannot
+# join an empty one to the series.
+_forward_resume(m::_Map, x, history) = (_run(m, x, history), history)
 
 # The log Jacobian of the elementwise map at `x`.
 _logjac(m::_Map, x) = sum(t -> _ladj(with_logabsdet_jacobian(m.f, t)), x)
