@@ -241,7 +241,15 @@ function _scales(b::_HSGP, ω, ℓ, σ)
     foreach(x -> _check_shared(b, x), (ℓ, σ))
     return _scales(b.density, permutedims(ω), ℓ, σ)
 end
-_scales(density, ω, ℓ, σ) = σ .* sqrt.(ℓ .* density.(ℓ .* ω ./ (2π)))
+function _scales(density, ω, ℓ, σ)
+    return σ .* sqrt.(ℓ) .* _root_density.(Ref(density), ℓ .* ω ./ (2π))
+end
+# A density rounds to zero at high frequencies, where the derivative of `sqrt`
+# is infinite.
+function _root_density(density, ξ)
+    s = density(ξ)
+    return iszero(s) ? zero(s) : sqrt(s)
+end
 
 _check_shared(b, x) = nothing
 function _check_shared(b, x::AbstractVector)
