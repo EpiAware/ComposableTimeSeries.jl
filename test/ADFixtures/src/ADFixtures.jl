@@ -56,11 +56,14 @@ function _loglik(x, block, y)
     return logpdf(block(θ; noise = θ -> Normal(0, θ.σ)), y) + lj
 end
 
-# The log likelihood with one coefficient for each step, then the log scale.
-function _varying_loglik(x, block, key, y)
+# One coefficient for each step, then the log scale.
+function _varying_values(x, key)
     c = reshape(x[1:(end - 1)], 1, length(x) - 1)
-    θ = NamedTuple{(key, :σ)}((c, exp(x[end])))
-    return logpdf(block(θ), y)
+    return NamedTuple{(key, :σ)}((c, exp(x[end])))
+end
+_varying_loglik(x, block, key, y) = logpdf(block(_varying_values(x, key)), y)
+function _varying_simulate(x, block, key, ε)
+    return sum(abs2, simulate(block, _varying_values(x, key), ε))
 end
 
 # A summary of the path simulated from fixed draws `ε`.
@@ -531,6 +534,12 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 (x, y) -> _varying_loglik(x, block, key, y),
                 0.3 .* sin.(1.0:(T + 1)), (Constant(y),),
                 "$name with coefficients that change, log likelihood",
+                with_reference
+            ),
+            _scenario(
+                (x, ε) -> _varying_simulate(x, block, key, ε),
+                0.3 .* sin.(1.0:(T + 1)), (Constant(ε),),
+                "$name with coefficients that change, simulate",
                 with_reference
             )
         )
