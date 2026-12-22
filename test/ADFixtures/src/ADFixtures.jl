@@ -28,6 +28,7 @@ using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP,
     StateSpaceGP
 using KernelFunctions: Matern32Kernel, Matern52Kernel
 using TemporalGPs: TemporalGPs
+using PrecompileTools: @compile_workload
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson, Exponential, InverseGamma, Uniform,
@@ -917,15 +918,24 @@ reason each cannot run.
 """
 backend_skip_scenarios() = Dict{String, Dict{String, String}}()
 
-# Optional, so it is not defined here: define `benchmark_scenario_names()` in
-# this module to return the scenario names the docs benchmark page measures,
-# when the full registry makes that build too slow. The managed page reads it
-# when it exists.
+@doc raw"""
+The scenarios that the docs page on AD backends measures: a recurrence, a
+Kalman filter and a Gaussian process with counts.
+The full registry takes hours to compile on every backend.
+"""
+benchmark_scenario_names() = [
+    "AR(2) log likelihood", "LocalLevelModel Kalman log likelihood",
+    "observe(link(HSGP, exp), Poisson) log likelihood",
+]
 
 @doc raw"""
 Scenarios whose ForwardDiff reference is not cross-checked against finite
 differences (non-smooth ones), as `name => reason`.
 """
 reference_skip_scenarios() = Dict{String, String}()
+
+# Each backend runs in a process of its own, and compiling the registry takes
+# over a minute.
+@compile_workload scenarios()
 
 end # module ADFixtures
