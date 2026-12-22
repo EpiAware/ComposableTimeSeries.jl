@@ -9,7 +9,7 @@ object.
 module ComposableTimeSeriesDistributionsInferenceExt
 
 using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameter_space,
-    _PartialAutocorrelations
+    _PartialAutocorrelations, _durbin_levinson, _partials
 using TransformVariables: as, dimension, transform
 import DistributionsInference: parameter_rows, reconstruct_rows
 
@@ -46,31 +46,30 @@ function _support(t::_PartialAutocorrelations)
     return -upper, upper
 end
 
-# The region of stationary or invertible coefficients is (-1, 1) for one
-# coefficient. For more it is not a product of intervals, so priors on them
-# would allow values outside it.
-_check_region(t, prior, name) = nothing
-_check_region(::_PartialAutocorrelations, ::Nothing, name) = nothing
-function _check_region(t::_PartialAutocorrelations, prior, name)
-    if t.p == 1
-        p = _element_prior(prior, 1)
-        minimum(p) >= -1 && maximum(p) <= 1 && return nothing
-        throw(
-            ArgumentError(
-                "the prior on `$name` allows values outside (-1, 1), the " *
-                    "stationary or invertible region: truncate it, as in " *
-                    "truncated(prior, -1, 1)"
-            )
-        )
-    end
-    throw(
+# A prior on stationary or invertible coefficients is one on their partial
+# autocorrelations, the last coefficient of each order from 1 to `p`. Any
+# values of these in (-1, 1) give coefficients inside the region, and for one
+# coefficient it is the coefficient itself.
+function _check_partial(p, name)
+    minimum(p) >= -1 && maximum(p) <= 1 || throw(
         ArgumentError(
-            "a prior on `$name` cannot keep it in the stationary or " *
-                "invertible region: build the block without `stationary` or " *
-                "`invertible`, or hold `$name` fixed"
+            "the prior on `$name` is for its partial autocorrelations, which " *
+                "lie in (-1, 1): truncate it, as in truncated(prior, -1, 1)"
         )
     )
+    return nothing
 end
+function _partial_rows!(out, name, θ, t, prior)
+    r = t.sign .* _partials(t, θ)
+    for i in 1:t.p
+        p = _element_prior(prior, i)
+        _check_partial(p, name)
+        key = t.p == 1 ? "$name[1]" : "$name.partial[$i]"
+        push!(out, _row(key, r[i], p, (-1.0, 1.0)))
+    end
+    return out
+end
+_from_partials(t, r) = t.sign .* _durbin_levinson(t.sign .* r)
 
 # Rows in the order of the parameter values, with dotted names for nested
 # blocks and indices for arrays.
@@ -83,7 +82,8 @@ function _rows!(out, name, θ::NamedTuple, t, priors)
 end
 function _rows!(out, name, θ::AbstractArray, t, prior)
     _check_prior(prior, θ, name)
-    _check_region(t, prior, name)
+    t isa _PartialAutocorrelations && prior !== nothing &&
+        return _partial_rows!(out, name, θ, t, prior)
     lower, upper = _support(t)
     for i in CartesianIndices(θ)
         key = string(name, "[", join(Tuple(i), ","), "]")
@@ -104,14 +104,18 @@ end
 
 # Whether each parameter is estimated, as a type, with the shape of `θ`: a
 # prior covers a whole parameter, so an array is estimated or fixed as one.
-function _estimated(θ::NamedTuple{K}, priors) where {K}
+# Estimated partial autocorrelations are marked by their transformation.
+function _estimated(θ::NamedTuple{K}, priors, t) where {K}
     flags = ntuple(
-        i -> _estimated(θ[K[i]], _prior(priors, K[i])), Val(length(K))
+        i -> _estimated(θ[K[i]], _prior(priors, K[i]), getproperty(t, K[i])),
+        Val(length(K))
     )
     return NamedTuple{K}(flags)
 end
-_estimated(::Union{Real, AbstractArray}, ::Nothing) = Val(false)
-_estimated(::Union{Real, AbstractArray}, prior) = Val(true)
+_estimated(::Union{Real, AbstractArray}, ::Nothing, t) = Val(false)
+_estimated(::Union{Real, AbstractArray}, prior, t) = Val(true)
+_estimated(::AbstractArray, ::Nothing, ::_PartialAutocorrelations) = Val(false)
+_estimated(::AbstractArray, prior, t::_PartialAutocorrelations) = t
 
 # The parameter values with estimated ones taken in order from `x`,
 # starting at `j`, and the next unread position.
@@ -135,8 +139,14 @@ function _take(θ::AbstractArray, ::Val{true}, x, j)
     return reshape(x[j:(j + n - 1)], size(θ)), j + n
 end
 
+function _take(θ::AbstractArray, t::_PartialAutocorrelations, x, j)
+    n = length(θ)
+    return _from_partials(t, x[j:(j + n - 1)]), j + n
+end
+
 function reconstruct_rows(d::BoundModel, x::AbstractVector)
-    θ, _ = _take(d.θ, _estimated(d.θ, d.priors), x, 1)
+    flags = _estimated(d.θ, d.priors, parameter_space(d.model))
+    θ, _ = _take(d.θ, flags, x, 1)
     return ComposableTimeSeries._rebind(d, θ)
 end
 

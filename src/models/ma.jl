@@ -15,6 +15,8 @@ With `invertible = true`, `θ` is mapped from unconstrained values through
 partial autocorrelations, as for a stationary [`AR`](@ref) with the sign
 flipped, so every value gives an invertible moving average; by default `θ`
 is unbounded.
+With DistributionsInference.jl, a prior on `θ` is then one on each of these,
+as for a stationary autoregression.
 For coefficients that change over time, pass `θ` as a matrix with `q` rows
 and a column for each step.
 The history is the last `q` values of ``u``, so standard draws from before

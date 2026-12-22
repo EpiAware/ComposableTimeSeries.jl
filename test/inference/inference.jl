@@ -82,10 +82,9 @@ end
     @test_throws ArgumentError s(θs; priors = (; level = Exponential(1)))
     @test_throws ArgumentError AR(2)(θ; priors = (; σ = (; σ = Normal())))
 
-    # Coefficients kept in the stationary region take no prior, and their
-    # support is the range each can take there.
+    # Coefficients held fixed in the stationary region have the range that
+    # each can take there as their support.
     ar = AR(2; stationary = true)
-    @test_throws ArgumentError parameter_rows(ar(θ; priors = (; φ = Normal())))
     rows = parameter_rows(ar(θ; priors = (; σ = Exponential(1))))
     @test [r.support for r in rows] == [(-2.0, 2.0), (-1.0, 1.0), (0.0, Inf)]
     # One coefficient takes a prior that stays inside its region.
@@ -109,4 +108,97 @@ end
     rows = parameter_rows(ma((θ = [0.1, 0.1, 0.1], σ = 1.0)))
     @test [r.support for r in rows[1:3]] ==
         [(-3.0, 3.0), (-3.0, 3.0), (-1.0, 1.0)]
+end
+
+@testitem "Priors on stationary and invertible coefficients" begin
+    using ComposableTimeSeries: AR, ARIMA, ARIMAX, MA, SARIMA, parameter_space,
+        simulate
+    using DistributionsInference: distribution_to_logdensity,
+        distribution_to_wren, inference_to_distribution, parameter_rows,
+        reconstruct_rows
+    using Distributions: Beta, Exponential, Normal, Uniform, logpdf, truncated
+    using ForwardDiff: ForwardDiff
+    using ADTypes: AutoForwardDiff
+    using LinearAlgebra: eigvals
+    using LogDensityProblems: LogDensityProblems
+    using StableRNGs: StableRNG
+    using Statistics: mean
+    using TransformVariables: as, dimension, transform
+    using Wren: Wren
+
+    rng = StableRNG(1001)
+    prior = truncated(Normal(0, 0.5), -1, 1)
+    blocks = (
+        (p -> AR(p; stationary = true), :φ, 1),
+        (p -> MA(p; invertible = true), :θ, -1),
+    )
+    for (build, key, sign) in blocks, p in (1, 2, 4)
+        block = build(p)
+        at(c) = NamedTuple{(key, :σ)}((c, 1.0))
+        d = block(at(zeros(p)); priors = NamedTuple{(key,)}((prior,)))
+        rows = parameter_rows(d)
+        @test all(r -> r.support == (-1.0, 1.0) && r.prior == prior, rows[1:p])
+        for _ in 1:5
+            # Values near the edge of the region, where most mistakes show.
+            r = 2 .* rand(rng, Beta(0.3, 0.3), p) .- 1
+            c = reconstruct_rows(d, r).θ[key]
+            # The same map as the transformation, which takes atanh values.
+            t = as(parameter_space(block))
+            @test c ≈ first(transform(t, vcat(sign .* atanh.(r), 0.0)))
+            @test c[end] ≈ r[end]
+            C = [
+                i == 1 ? sign * c[j] : Float64(i == j + 1)
+                    for i in 1:p, j in 1:p
+            ]
+            @test maximum(abs, eigvals(C)) < 1
+            # The rows give the partial autocorrelations back.
+            again = block(at(c); priors = NamedTuple{(key,)}((prior,)))
+            @test [row.value for row in parameter_rows(again)[1:p]] ≈ r
+        end
+    end
+
+    # The named models pass the choice on to each of their blocks.
+    named = (
+        ARIMA(2, 1, 1; stationary = true, invertible = true),
+        SARIMA((1, 0, 1), (1, 1, 1), 4; stationary = true, invertible = true),
+        ARIMAX(2, 0, 1, 1; stationary = true, invertible = true),
+    )
+    for m in named
+        constrained = filter(!in((:σ, :β)), keys(parameter_space(m)))
+        x = 3 .* randn(rng, dimension(as(parameter_space(m))))
+        values = transform(as(parameter_space(m)), x)
+        d = m(values; priors = map(_ -> prior, values[constrained]))
+        rows = filter(r -> r.prior !== nothing, parameter_rows(d))
+        @test length(rows) == sum(length, values[constrained])
+        @test all(r -> r.support == (-1.0, 1.0), rows)
+        θ = reconstruct_rows(d, [r.value for r in rows]).θ
+        @test all(k -> θ[k] ≈ values[k], constrained)
+    end
+
+    ar, θ = AR(2; stationary = true), (φ = [0.6, 0.3], σ = 0.5)
+    names = [r.name for r in parameter_rows(ar(θ; priors = (; φ = prior)))]
+    @test names == [Symbol("φ.partial[1]"), Symbol("φ.partial[2]"), :σ]
+    @test_throws ArgumentError parameter_rows(ar(θ; priors = (; φ = Normal())))
+    @test_throws ArgumentError parameter_rows(
+        ar((φ = [1.5, 0.3], σ = 1.0); priors = (; φ = prior))
+    )
+
+    y = simulate(ar, θ, randn(rng, 300))
+    priors = (φ = [Uniform(-1, 1), prior], σ = Exponential(1))
+    d = ar((φ = [0.0, 0.0], σ = 1.0); priors)
+    prob = distribution_to_logdensity(d, [y])
+    r = [0.5, 0.2]
+    φ = [r[1] * (1 - r[2]), r[2]]
+    @test LogDensityProblems.logdensity(prob, [r; 0.7]) ≈
+        logpdf(Uniform(-1, 1), r[1]) + logpdf(prior, r[2]) +
+        logpdf(Exponential(1), 0.7) + logpdf(ar((; φ, σ = 0.7)), y)
+    @test (@inferred reconstruct_rows(d, [r; 0.7])).θ.φ ≈ φ
+
+    chain = Wren.nuts(
+        rng, distribution_to_wren(d, [y]), 300, 1;
+        adtype = AutoForwardDiff(), progress = false
+    )
+    fitted = inference_to_distribution(d, chain, mean).θ
+    @test fitted.φ ≈ θ.φ atol = 0.2
+    @test fitted.σ ≈ θ.σ atol = 0.1
 end

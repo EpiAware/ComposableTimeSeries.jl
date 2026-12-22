@@ -1,5 +1,5 @@
 @doc raw"""
-    ARIMA(p, d, q)
+    ARIMA(p, d, q; stationary = false, invertible = false)
 
 An ARIMA model: a moving average of order `q`, then an autoregression of
 order `p`, then `d` cumulative sums.
@@ -19,6 +19,12 @@ Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
 - `d`: the order of differencing.
 - `q`: the order of the moving average.
 
+# Keyword Arguments
+- `stationary`: whether to keep the autoregression in its stationary region,
+  as for [`AR`](@ref).
+- `invertible`: whether to keep the moving average in its invertible region,
+  as for [`MA`](@ref).
+
 # Examples
 
 ```jldoctest
@@ -33,6 +39,11 @@ logpdf(ARIMA(1, 1, 1)(θ), y) ≈ -1 / 2 - 3 * log(2π) / 2
 true
 ```
 """
-function ARIMA(p::Integer, d::Integer, q::Integer)
-    return chain(MA(q), AR(p; noise = false), Differencing(d))
+function ARIMA(
+        p::Integer, d::Integer, q::Integer;
+        stationary::Bool = false, invertible::Bool = false
+    )
+    return chain(
+        MA(q; invertible), AR(p; noise = false, stationary), Differencing(d)
+    )
 end

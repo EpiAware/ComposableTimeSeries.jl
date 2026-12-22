@@ -1,5 +1,5 @@
 @doc raw"""
-    ARIMAX(p, d, q, k; max_lag = 0)
+    ARIMAX(p, d, q, k; max_lag = 0, stationary = false, invertible = false)
 
 Regression on `k` covariates with ARIMA errors:
 
@@ -19,6 +19,7 @@ Parameters: `θ`, `σ`, `φ` and `β`.
 
 # Keyword Arguments
 - `max_lag`: the number of lags of each covariate beyond lag 0.
+- `stationary`, `invertible`: as for [`ARIMA`](@ref).
 
 # Examples
 
@@ -32,7 +33,10 @@ keys(parameter_space(ARIMAX(1, 0, 1, 2; max_lag = 1)))
 ```
 """
 function ARIMAX(
-        p::Integer, d::Integer, q::Integer, k::Integer; max_lag::Integer = 0
+        p::Integer, d::Integer, q::Integer, k::Integer; max_lag::Integer = 0,
+        stationary::Bool = false, invertible::Bool = false
     )
-    return regress(ARIMA(p, d, q), Covariates(k; max_lag))
+    return regress(
+        ARIMA(p, d, q; stationary, invertible), Covariates(k; max_lag)
+    )
 end

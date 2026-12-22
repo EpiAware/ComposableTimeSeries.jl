@@ -67,32 +67,39 @@ draw(
 
 # ## Fit
 #
-# Optimisers work on unconstrained values.
-# The parameter transformations map such a vector to parameter values, so an optimiser can search over the real line.
+# Priors given with the parameter values mark the parameters to estimate.
+# DistributionsInference turns the model and the series into a Wren model, and Wren samples it.
 
-using TransformVariables: as, transform
-using Optim: Optim, LBFGS
+using DistributionsInference: distribution_to_wren, inference_to_distribution
+using Distributions: Exponential, Normal
+using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
+using Statistics: mean
 
-t = as(parameter_space(model))
-res = Optim.optimize(
-    x -> -logpdf(model(transform(t, x)), y), zeros(3), LBFGS();
-    autodiff = AutoForwardDiff()
+priors = (θ = Normal(0, 0.5), σ = Exponential(1), φ = Normal(0, 0.5))
+prior_model = model((θ = [0.0], σ = 1.0, φ = [0.0]); priors)
+chain = Wren.nuts(
+    Xoshiro(2), distribution_to_wren(prior_model, [y]), 500, 1;
+    adtype = AutoForwardDiff(), progress = false
 )
-fitted = transform(t, Optim.minimizer(res))
+
+# `inference_to_distribution` puts the draws back into the model, here at their mean.
+
+fitted = inference_to_distribution(prior_model, chain, mean)
+fitted.θ
 
 # The noise scale is close to its true value of 1.
 # The two coefficients trade off against each other, so 120 steps only roughly pin each one down.
-# `AR(p; stationary = true)` and `MA(q; invertible = true)` map unconstrained values through partial autocorrelations instead, so any value gives a stationary autoregression or an invertible moving average.
+# [Using other packages](@ref using-other-packages) also fits by maximum likelihood.
 
 # ## Forecast
 #
 # `forecast` continues the series from the fitted model's state at its end.
 # Given a number of steps it draws one path, and given draws of zero it gives the forecast without further noise.
 
-point = forecast(model(fitted), y, zeros(20))
-paths = [forecast(Xoshiro(i), model(fitted), y, 20) for i in 1:50]
+point = forecast(fitted, y, zeros(20))
+paths = [forecast(Xoshiro(i), fitted, y, 20) for i in 1:50]
 ahead = 121:140
 sampled = (
     t = repeat(ahead, 50), y = reduce(vcat, paths),
@@ -110,4 +117,4 @@ draw(
 # ## Next steps
 #
 # [Composing models](@ref composing-models) builds models from blocks with the verbs, and uses one as a latent process in a larger model.
-# [Using other packages](@ref using-other-packages) fits models with priors and with samplers.
+# [Using other packages](@ref using-other-packages) filters and fits models in more ways.
