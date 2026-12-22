@@ -233,7 +233,8 @@ function _bsm_fit()
     return BasicStructuralModel(4)(θ; filter = KalmanFilter(), cov, priors)
 end
 # The Kalman filter log likelihood of `y`, from unconstrained values `x`,
-# plus the log Jacobian, with a fixed initial state covariance.
+# plus the log Jacobian, from the initial state covariance `cov`, or the
+# stationary one for `nothing`.
 function _kalman(x, model, y, cov)
     θ, lj = transform_and_logjac(as(parameter_space(model)), x)
     return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
@@ -820,6 +821,47 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "StochasticVolatility() log likelihood", with_reference
         )
     )
+    region = (; stationary = true, invertible = true)
+    for (name, model) in (
+            ("ARIMA(2,1,2)", ARIMA(2, 1, 2; region...)),
+            (
+                "SARIMA((1,0,1),(1,1,1),4)",
+                SARIMA((1, 0, 1), (1, 1, 1), 4; region...),
+            ),
+        )
+        x = 0.3 .* randn(rng, dimension(as(parameter_space(model))))
+        push!(
+            out, _scenario(
+                (x, y) -> _model_loglik(x, model, y), x, (Constant(y),),
+                "stationary and invertible $name log likelihood", with_reference
+            )
+        )
+    end
+    arimax = ARIMAX(2, 1, 1, 2; region...)
+    push!(
+        out, _scenario(
+            (x, y, X) -> _regression_loglik(x, arimax, y, X),
+            0.3 .* randn(rng, dimension(as(parameter_space(arimax)))),
+            (Constant(y), Constant(covariates)),
+            "stationary and invertible ARIMAX(2,1,1,2) log likelihood",
+            with_reference
+        )
+    )
+    noisy_gp = add(gp = StateSpaceGP(Matern32Kernel()), noise = WhiteNoise())
+    for (name, model, data) in (
+            ("add(StateSpaceGP(Matern32Kernel()), WhiteNoise())", noisy_gp, y),
+            ("DynamicFactorModel(4, 2)", factor_model, randn(rng, 4, T)),
+        )
+        push!(
+            out, _scenario(
+                (x, y) -> _kalman(x, model, y, nothing),
+                0.2 .* randn(rng, dimension(as(parameter_space(model)))),
+                (Constant(data),),
+                "$name Kalman log likelihood from its stationary state",
+                with_reference
+            )
+        )
+    end
     return out
 end
 

@@ -76,3 +76,35 @@ function statespace(s::Sum, θ)
         Z = reduce(vcat, map(p -> p.Z, values(parts))),
     )
 end
+
+# The covariance of the state before the first step when none is given: that of
+# the stationary distribution, at the parameter values `θ`.
+function _start_covariance(block, θ)
+    ss = statespace(block, θ)
+    return _stationary_covariance(
+        ss.T, ss.R * ss.Q * permutedims(ss.R), _block_name(block)
+    )
+end
+function _start_covariance(s::Sum, θ)
+    return _blockdiag(
+        values(map(_start_covariance, s.blocks, θ[keys(s.blocks)]))...
+    )
+end
+
+# `Σ_k T^k V T'^k`, with the number of terms doubled on each pass. The number of
+# passes is fixed, so that a recorded ReverseDiff tape holds for other values.
+# It covers a transition with eigenvalues up to `1 - 1e-5`.
+function _stationary_covariance(T, V, name)
+    A, P = T, V
+    for _ in 1:21
+        P = P + A * P * permutedims(A)
+        A = A * A
+    end
+    all(a -> abs(a) < 1.0e-8, A) || throw(
+        ArgumentError(
+            "the state of $name has no stationary distribution to start " *
+                "from: give the covariance `cov` of the initial state"
+        )
+    )
+    return P
+end

@@ -8,9 +8,10 @@ and scores a series with its Kalman filter through `logpdf`.
 module ComposableTimeSeriesGeneralisedFiltersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock,
-    linear_gaussian, statespace
+    BoundModel, linear_gaussian, statespace
 using GeneralisedFilters: GeneralisedFilters, AbstractFilter,
-    marginal_loglikelihood, create_homogeneous_linear_gaussian_model
+    KalmanFilter, create_homogeneous_linear_gaussian_model, dyn, initialise,
+    marginal_loglikelihood, obs, predict, prior, rts_backward_step, update
 
 # The state noise is `R η` with covariance `R Q R'`; the output has no
 # noise of its own, as an irregular term is a state. The initial state is
@@ -59,6 +60,57 @@ function ComposableTimeSeries._forecast(
     return ComposableTimeSeries._statespace_forecast(
         statespace(model, θ), state.μ, state.Σ, ε, ε0
     )
+end
+
+@doc raw"""
+    GeneralisedFilters.filter(d, y)
+
+The state of the bound model `d` at each step of the series `y` given the steps
+up to it, as a vector of Gaussian states with a mean `μ` and covariance `Σ`.
+
+# Arguments
+- `d`: a model bound to a filter, `model(θ; filter = KalmanFilter())`.
+- `y`: the observed series, as for `logpdf(d, y)`.
+"""
+GeneralisedFilters.filter(d::BoundModel, y) = last(_filter_pass(d, y))
+
+@doc raw"""
+    GeneralisedFilters.smooth(d, y)
+
+The state of the bound model `d` at each step given the whole series `y`, as a
+vector of Gaussian states with a mean `μ` and covariance `Σ`.
+
+# Arguments
+- `d`: a model bound to a filter, `model(θ; filter = KalmanFilter())`.
+- `y`: the observed series, as for `logpdf(d, y)`.
+"""
+function GeneralisedFilters.smooth(d::BoundModel, y)
+    dynamics, predicted, states = _filter_pass(d, y)
+    for t in (length(states) - 1):-1:1
+        states[t] = rts_backward_step(
+            states[t], dynamics, states[t + 1], predicted[t + 1]
+        )
+    end
+    return states
+end
+
+# The state at each step before and after its observation.
+function _filter_pass(d, y)
+    d.filter isa KalmanFilter || throw(
+        ArgumentError("bind a Kalman filter: model(θ; filter = KalmanFilter())")
+    )
+    ssm = linear_gaussian(d.model, d.θ; d.cov, d.mean)
+    ys, dynamics = _observations(y), dyn(ssm)
+    start = initialise(prior(ssm), d.filter)
+    predicted = [predict(dynamics, d.filter, 1, start, first(ys))]
+    states = [first(update(obs(ssm), d.filter, 1, predicted[1], first(ys)))]
+    for t in 2:length(ys)
+        push!(predicted, predict(dynamics, d.filter, t, states[end], ys[t]))
+        push!(
+            states, first(update(obs(ssm), d.filter, t, predicted[t], ys[t]))
+        )
+    end
+    return dynamics, predicted, states
 end
 
 end

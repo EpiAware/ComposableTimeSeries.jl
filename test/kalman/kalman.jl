@@ -141,3 +141,85 @@ end
     end
     @test occursin("KalmanFilter()", sprint(showerror, err))
 end
+
+@testitem "A filter starts from the stationary state by default" setup = [
+    KalmanLoops,
+] begin
+    using ComposableTimeSeries: DynamicFactorModel, RandomWalk, VAR
+    using Distributions: MvNormal
+    using LinearAlgebra: Symmetric
+
+    kf = KalmanFilter()
+    # An AR(1) from its stationary state is a multivariate normal.
+    θ = (φ = [0.7], σ = 0.6)
+    V = [0.36 / (1 - 0.49) * 0.7^abs(i - j) for i in 1:20, j in 1:20]
+    y = randn(StableRNG(1), 20)
+    @test logpdf(AR(1)(θ; filter = kf), y) ≈ logpdf(MvNormal(V), y)
+    @test (@inferred logpdf(AR(1)(θ; filter = kf), y)) isa Float64
+    @test length(rand(StableRNG(2), AR(1)(θ; filter = kf, length = 9))) == 9
+
+    φ = reshape([0.5 0.2; -0.1 0.6 ;;; 0.1 0.0; 0.2 0.1], 2, 2, 2)
+    for (block, θ) in (
+            (AR(3), (φ = [0.3, 0.2, -0.4], σ = 1.2)),
+            (Cycle(), (ρ = 0.95, λ = 0.4, σ = 0.3)),
+            (VAR(2, 2), (; φ, σ = [1.0, 0.4])),
+            (
+                add(ar = AR(1), cycle = Cycle(), noise = WhiteNoise()),
+                (
+                    ar = (φ = [0.99], σ = 0.1),
+                    cycle = (ρ = 0.9, λ = 1.0, σ = 0.2), noise = (; σ = 0.5),
+                ),
+            ),
+            (
+                DynamicFactorModel(3, 1),
+                (
+                    factors = (
+                        φ = fill(0.8, 1, 1, 1), σ = [1.0], Λ = ones(3, 1),
+                    ),
+                    irregular = (φ = zeros(3, 3, 0), σ = fill(0.5, 3)),
+                ),
+            ),
+        )
+        ss = statespace(block, θ)
+        P = linear_gaussian(block, θ).prior.Σ0
+        @test ss.T * P * ss.T' + ss.R * ss.Q * ss.R' ≈ P
+    end
+
+    # A state without a stationary distribution needs its covariance.
+    level = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+    @test_throws "RandomWalk has no stationary distribution" logpdf(
+        LocalLevelModel()(level; filter = kf), y
+    )
+    @test_throws "give the covariance `cov`" logpdf(
+        AR(1)((φ = [1.1], σ = 1.0); filter = kf), y
+    )
+end
+
+@testitem "The filtered and smoothed state at every step" setup = [
+    KalmanLoops,
+] begin
+    θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+    y = cumsum(0.3 .* randn(StableRNG(3), 25))
+    start = (cov = [2.0 0.0; 0.0 0.0], mean = [0.5, 0.0])
+    d = LocalLevelModel()(θ; filter = KalmanFilter(), start...)
+    filtered = GeneralisedFilters.filter(d, y)
+    smoothed = GeneralisedFilters.smooth(d, y)
+    @test length(filtered) == length(smoothed) == 25
+    # One at a time from GeneralisedFilters.
+    ssm = linear_gaussian(LocalLevelModel(), θ; start...)
+    ys = [[v] for v in y]
+    for t in (1, 2, 13, 25)
+        one, _ = GeneralisedFilters.filter(ssm, KalmanFilter(), ys[1:t])
+        @test filtered[t].μ ≈ one.μ
+        @test filtered[t].Σ ≈ one.Σ
+        two, _ = GeneralisedFilters.smooth(
+            ssm, KalmanSmoother(), ys; t_smooth = t
+        )
+        @test smoothed[t].μ ≈ two.μ
+        @test smoothed[t].Σ ≈ two.Σ
+    end
+    # The parts of a sum add up to the series.
+    @test [sum(s.μ) for s in smoothed] ≈ y
+    unfiltered = AR(1)((φ = [0.5], σ = 1.0))
+    @test_throws ArgumentError GeneralisedFilters.smooth(unfiltered, y)
+end

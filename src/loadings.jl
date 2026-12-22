@@ -99,3 +99,4 @@ function statespace(l::Loaded, θ)
     Λ = _check_loadings(l, θ)
     return merge(ss, (; Z = ss.Z * permutedims(Λ)))
 end
+_start_covariance(l::Loaded, θ) = _start_covariance(l.block, θ)

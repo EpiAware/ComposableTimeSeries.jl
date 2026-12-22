@@ -5,14 +5,12 @@ With normal noise the [Kalman filter](@ref extension-generalised-filters) scores
 For counts, use [`HSGP`](@ref extension-kernel-functions).
 
 Here Wren fits a Gaussian process plus white noise to a series.
-`statespace(gp, θ).P` is the covariance that the process starts from.
 
 ```@example tgp
-using ComposableTimeSeries: StateSpaceGP, WhiteNoise, add, linear_gaussian,
-    simulate, statespace
+using ComposableTimeSeries: StateSpaceGP, WhiteNoise, add, simulate
 using KernelFunctions: Matern32Kernel
 using TemporalGPs: TemporalGPs
-using GeneralisedFilters: GeneralisedFilters, KalmanFilter, KalmanSmoother
+using GeneralisedFilters: GeneralisedFilters, KalmanFilter
 using Distributions: Exponential, InverseGamma
 using DistributionsInference: distribution_to_wren, inference_to_distribution
 using Wren: Wren
@@ -31,28 +29,21 @@ priors = (
     gp = (σ = Exponential(1), ℓ = InverseGamma(5, 40)),
     noise = (; σ = Exponential(1)),
 )
-P = statespace(gp, truth.gp).P
-cov = [P zeros(2); zeros(1, 3)]
-prior_model = model(truth; filter = KalmanFilter(), cov, priors)
+prior_model = model(truth; filter = KalmanFilter(), priors)
 chain = Wren.nuts(
     Xoshiro(10), distribution_to_wren(prior_model, [y]), 300, 1;
     adtype = AutoForwardDiff(), progress = false
 )
-θ = inference_to_distribution(prior_model, chain, mean).θ
+nothing # hide
 ```
 
-The Kalman smoother then gives the path from the whole series, with a 90% interval.
+`GeneralisedFilters.smooth` gives the state at each step from the whole series, here at the posterior mean and with a 90% interval for the process.
 
 ```@example tgp
 using AlgebraOfGraphics, CairoMakie
 
-ssm = linear_gaussian(model, θ; cov)
-states = map(1:100) do t
-    state, _ = GeneralisedFilters.smooth(
-        ssm, KalmanSmoother(), [[v] for v in y]; t_smooth = t
-    )
-    state
-end
+fitted = inference_to_distribution(prior_model, chain, mean)
+states = GeneralisedFilters.smooth(fitted, y)
 path = [s.μ[1] for s in states]
 width = [1.64sqrt(s.Σ[1, 1]) for s in states]
 table = (; t = 1:100, y, path, lower = path .- width, upper = path .+ width)

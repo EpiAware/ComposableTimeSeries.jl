@@ -4,10 +4,11 @@ A model with more noise terms than series, such as a sum of blocks, gets its lik
 [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) provides the Kalman filter and smoother.
 
 Here a series is a random walk plus noise.
-The filter needs the mean and covariance of the initial state, the level and the noise.
+A filter starts from the stationary distribution of the state.
+A random walk has none, so this one needs the covariance of its initial state, the level and the noise.
 
 ```@example gf
-using ComposableTimeSeries: LocalLevelModel, linear_gaussian, simulate
+using ComposableTimeSeries: LocalLevelModel, simulate
 using Distributions: logpdf
 using GeneralisedFilters: GeneralisedFilters, KalmanFilter
 using Random: Xoshiro
@@ -17,23 +18,17 @@ model = LocalLevelModel()
 draws = (level = randn(Xoshiro(2), 100), irregular = randn(Xoshiro(3), 100))
 y = simulate(model, θ, draws)
 
-start = (mean = zeros(2), cov = [1.0 0.0; 0.0 0.0])
-logpdf(model(θ; filter = KalmanFilter(), start...), y)
+d = model(θ; filter = KalmanFilter(), cov = [1.0 0.0; 0.0 0.0])
+logpdf(d, y)
 ```
 
-[`linear_gaussian`](@ref ComposableTimeSeries.linear_gaussian) gives the GeneralisedFilters model, for its own filters and smoothers.
-Here it gives the level at each step from the series up to that step, with a 90% interval.
+`GeneralisedFilters.filter` gives the state at each step from the series up to that step, here the level with a 90% interval.
+`GeneralisedFilters.smooth` does the same from the whole series.
 
 ```@example gf
 using AlgebraOfGraphics, CairoMakie
 
-ssm = linear_gaussian(model, θ; start...)
-states = map(1:100) do t
-    state, _ = GeneralisedFilters.filter(
-        ssm, KalmanFilter(), [[v] for v in y[1:t]]
-    )
-    state
-end
+states = GeneralisedFilters.filter(d, y)
 level = [s.μ[1] for s in states]
 width = [1.64sqrt(s.Σ[1, 1]) for s in states]
 table = (; t = 1:100, y, level, lower = level .- width, upper = level .+ width)
@@ -46,3 +41,5 @@ draw(
     axis = (xlabel = "Time", ylabel = "y")
 )
 ```
+
+[`linear_gaussian`](@ref ComposableTimeSeries.linear_gaussian) gives the GeneralisedFilters model itself, for its other algorithms.

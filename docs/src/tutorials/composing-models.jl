@@ -3,6 +3,10 @@
 # Verbs build models from blocks, and most return a block, so they nest.
 # Each section shows what one verb does to a series.
 
+# ```@raw html
+# <details><summary>Packages and plotting helpers</summary>
+# ```
+
 using ComposableTimeSeries: AR, Differencing, RandomWalk, WhiteNoise,
     LocalTrend, DummySeasonal, ARIMA, SARIMA, ARIMAX, INGARCH, chain, add,
     replicate, link, observe, custom, simulate
@@ -12,7 +16,7 @@ using Random: Xoshiro
 using AlgebraOfGraphics, CairoMakie
 using TransformVariables: asℝ₊, as𝕀
 
-# Two helpers plot named series, one above the other or together.
+# `stacked` plots named series one above the other, and `together` on one axis.
 
 function long(; series...)
     n = length(first(values(series)))
@@ -34,6 +38,10 @@ together(; series...) = draw(
     data(long(; series...)) * mapping(:t => "Time", :y; color = :series) *
         visual(Lines)
 );
+
+# ```@raw html
+# </details>
+# ```
 
 # ## `chain`
 #

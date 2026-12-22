@@ -14,8 +14,7 @@ the kernel's stochastic differential equation at unit length scale and
 ``P_\infty`` stays stationary.
 The draws are a ``p \times T`` matrix and the history the state before the
 first step.
-Its likelihood needs a filter, and `cov = statespace(block, θ).P` starts it
-from the stationary covariance of this block.
+Its likelihood needs a filter, which starts from ``P_\infty``.
 For counts, where the latent path is sampled, see [`HSGP`](@ref).
 
 It needs TemporalGPs.jl and KernelFunctions.jl to be loaded, and takes
