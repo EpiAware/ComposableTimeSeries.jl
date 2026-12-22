@@ -40,6 +40,34 @@ innovations(ARIMA(1, 1, 1), θ, y) ≈ θ.σ .* ε
 
 logpdf(model(θ), y), logpdf(model(θ; noise = θ -> θ.σ * TDist(4)), y)
 
+# ### Starting a series
+#
+# `history` holds the values from before the first step, oldest first, and is zero by default.
+# For an autoregression and for differencing they are past outputs, as levels.
+# A starting level and slope convert to the last two levels.
+
+level0, slope0 = 7.0, 2.0
+simulate(
+    Differencing(2), (;), nothing; input = zeros(3),
+    history = [level0 - slope0, level0]
+)
+
+# For a moving average they are the last values of its input plus noise, on the scale of the series, so standard draws are multiplied by `σ`.
+
+θ_ma = (θ = [0.5], σ = 2.0)
+simulate(MA(1), θ_ma, zeros(2); history = θ_ma.σ .* [1.0])
+
+# A chain takes a tuple with one history for each block, here none for the moving average of order zero.
+
+θ_start = (θ = Float64[], σ = 1.0, φ = [0.5])
+simulate(
+    ARIMA(1, 1, 0), θ_start, zeros(3); history = (Float64[], [2.0], [100.0])
+)
+
+# Values in another form have the right size, so they change the model without an error.
+
+# ### Seasonal blocks
+#
 # Seasonal blocks act at a lag of one period.
 # Chaining them with the other blocks multiplies the lag polynomials, which is how `SARIMA` is defined.
 

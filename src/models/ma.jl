@@ -17,7 +17,8 @@ flipped, so every value gives an invertible moving average; by default `θ`
 is unbounded.
 For coefficients that change over time, pass `θ` as a matrix with `q` rows
 and a column for each step.
-The history is the last `q` values of ``u``.
+The history is the last `q` values of ``u``, so standard draws from before
+the first step are multiplied by `σ` first.
 The order `q` is at least 0; with `q = 0` the input passes through.
 
 # Examples
