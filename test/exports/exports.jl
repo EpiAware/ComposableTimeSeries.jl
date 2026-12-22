@@ -20,8 +20,8 @@
             :StochasticVolatility, :TrigSeasonal, :VAR, :VARIMA, :VMA,
             :VSARIMA, :WhiteNoise, :add, :blocks, :build, :chain, :custom,
             :forecast, :innovations, :linear_gaussian, :link, :loadings,
-            :nhistory, :nnoise, :noise_scale, :observe, :parameter_space, :regress,
-            :replicate, :simulate, :statespace,
+            :nhistory, :nnoise, :noise_scale, :observe, :parameter_space,
+            :regress, :replicate, :simulate, :statespace,
         )
         @test Base.ispublic(ComposableTimeSeries, name)
     end
