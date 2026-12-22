@@ -40,6 +40,7 @@ pages = [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
         "Extensions" => [
+            "Bijectors" => "extensions/bijectors.md",
             "DistributionsInference" => "extensions/distributions-inference.md",
             "GPUArraysCore" => "extensions/gpuarrays-core.md",
             "GeneralisedFilters" => "extensions/generalised-filters.md",
