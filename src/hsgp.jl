@@ -1,3 +1,11 @@
+# The basis functions, one row each, at every step. The EnzymeCore extension
+# marks the type as constant, as Enzyme refuses a function that holds an array
+# it might differentiate. It is mutable so that a block stores a reference to
+# it, and not the bare array, which Enzyme would not know is constant.
+mutable struct _Basis
+    const values::Matrix{Float64}
+end
+
 # The spectral density at unit length scale, the number of steps and of steps
 # ahead, the boundary, and the basis at all of those steps, one row per basis
 # function. `S` is `Nothing` for one series, or `Int` for the number of
@@ -7,10 +15,10 @@ struct _HSGP{D, T, S} <: AbstractBlock
     n::Int
     ahead::Int
     L::T
-    basis::Matrix{Float64}
+    basis::_Basis
     series::S
 end
-_functions(b::_HSGP) = size(b.basis, 1)
+_functions(b::_HSGP) = size(b.basis.values, 1)
 
 # The square roots of the Laplacian eigenvalues.
 _frequencies(b::_HSGP) = [π * j / (2b.L) for j in 1:_functions(b)]
@@ -30,7 +38,7 @@ function _basis(m, N, L)
             previous, current = current, twice * current - previous
         end
     end
-    return Φ
+    return _Basis(Φ)
 end
 
 @doc raw"""
@@ -159,7 +167,7 @@ end
 function _simulate(b::_HSGP, θ, ε, input, history, operators)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     β = _check_weights(b, θ.β)
-    Φ = view(_given(b.basis), :, _steps(b, ε, history))
+    Φ = view(_given(b.basis.values), :, _steps(b, ε, history))
     return _path(operators.forward, β, Φ)
 end
 # The array `x`, hidden from inference. Julia works out a view of the basis of a

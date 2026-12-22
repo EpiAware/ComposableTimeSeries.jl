@@ -42,6 +42,7 @@ pages = [
         "Extensions" => [
             "Bijectors" => "extensions/bijectors.md",
             "DistributionsInference" => "extensions/distributions-inference.md",
+            "EnzymeCore" => "extensions/enzyme-core.md",
             "GPUArraysCore" => "extensions/gpuarrays-core.md",
             "GeneralisedFilters" => "extensions/generalised-filters.md",
             "KernelFunctions" => "extensions/kernel-functions.md",
