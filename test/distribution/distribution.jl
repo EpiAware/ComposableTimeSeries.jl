@@ -57,6 +57,35 @@
     @test_throws ArgumentError logpdf(counts(θc), yc)
 end
 
+@testitem "A bound model draws several series" begin
+    using ComposableTimeSeries: LocalLevelModel, AR, link, observe, replicate
+    using Distributions: MultivariateDistribution, Poisson
+    using GeneralisedFilters: KalmanFilter
+    using Random: rand!
+    using StableRNGs: StableRNG
+
+    θ = (φ = [0.5], σ = 1.0)
+    counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
+    level = LocalLevelModel()(
+        (level = (; σ = 0.3), irregular = (; σ = 0.5));
+        filter = KalmanFilter(), cov = [1.0 0.0; 0.0 0.0], length = 8
+    )
+    for d in (
+            AR(1)(θ; length = 8), counts(θ; length = 8), level,
+            replicate(AR(1), 3)(θ; length = 8),
+        )
+        rng = StableRNG(1)
+        each = [rand(rng, d) for _ in 1:4]
+        x = zeros(size(first(each)))
+        @test rand!(StableRNG(1), d, x) == first(each)
+        @test vec(rand(StableRNG(1), d, 2, 2)) == each
+        # As in Distributions.jl, series are columns, or a vector of matrices.
+        several = rand(StableRNG(1), d, 4)
+        @test (d isa MultivariateDistribution ? eachcol(several) : several) ==
+            each
+    end
+end
+
 @testitem "Every block with noise has normal noise by default" begin
     using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, RandomWalk,
         WhiteNoise, DummySeasonal, VMA, Covariates, chain, custom, regress,

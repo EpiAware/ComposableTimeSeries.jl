@@ -305,6 +305,19 @@ function Base.rand(
     )
 end
 
+# Distributions.jl draws several series, and into an array, through `_rand!`.
+function Distributions._rand!(
+        rng::AbstractRNG, d::BoundModel{Multivariate}, x::AbstractVector{<:Real}
+    )
+    return copyto!(x, rand(rng, d))
+end
+function Distributions._rand!(
+        rng::AbstractRNG, d::BoundModel{Matrixvariate},
+        x::AbstractMatrix{<:Real}
+    )
+    return copyto!(x, rand(rng, d))
+end
+
 # A path of the model a filter scores: normal noise, from an initial state
 # drawn from `mean` and `cov`.
 function _rand_statespace(rng, d, n)
