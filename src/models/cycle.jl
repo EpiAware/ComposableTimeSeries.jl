@@ -32,7 +32,10 @@ round.(y) .+ 0.0
 """
 struct Cycle <: _StateBlock end
 
-parameter_space(::Cycle) = (ρ = as𝕀, λ = as(Real, 0, π), σ = asℝ₊)
+# `as(Real, 0, π)` picks a formula by the sign of its argument, so a compiled
+# ReverseDiff tape is wrong once that sign changes.
+parameter_space(::Cycle) =
+    (ρ = as𝕀, λ = TVScale(float(π)) ∘ as𝕀, σ = asℝ₊)
 noise_scale(::Cycle, θ) = [θ.σ, θ.σ]
 function _transition(::Cycle, θ)
     c, s = θ.ρ * cos(θ.λ), θ.ρ * sin(θ.λ)

@@ -41,8 +41,8 @@ using LinearAlgebra: Diagonal, I
 using LogExpFunctions: log1pexp
 using EpiAwareADTools: psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
-using TransformVariables: LogJacFlag, NoLogJac, VectorTransform, as, asℝ,
-    asℝ₊, as𝕀
+using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
+    as, asℝ, asℝ₊, as𝕀
 import TransformVariables: dimension, inverse_at!, inverse_eltype,
     transform_with
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
