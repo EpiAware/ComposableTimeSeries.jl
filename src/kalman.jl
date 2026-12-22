@@ -54,10 +54,5 @@ end
 
 # Defined by the GeneralisedFilters.jl extension.
 function _linear_gaussian(ss, mean, cov)
-    throw(
-        ArgumentError(
-            "linear_gaussian needs GeneralisedFilters.jl: run " *
-                "`using GeneralisedFilters` first"
-        )
-    )
+    return _needs_generalised_filters("linear_gaussian")
 end

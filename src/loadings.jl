@@ -89,7 +89,6 @@ _as_rows(x::AbstractMatrix) = x
 function _innovations(::Loaded, θ, y, input, history, operators)
     return _needs_kalman("a block loaded onto more series")
 end
-_noise_model(::Loaded) = _needs_kalman("a block loaded onto more series")
 
 function statespace(l::Loaded, θ)
     ss = statespace(l.block, θ)

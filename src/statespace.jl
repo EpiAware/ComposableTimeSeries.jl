@@ -2,12 +2,13 @@
     statespace(block, θ)
 
 The linear Gaussian state-space form of `block` for parameter values `θ`,
-as a named tuple of four arrays:
+as a named tuple of arrays:
 
   - `T`, the ``m \times m`` transition;
   - `R`, the ``m \times r`` noise loading;
   - `Q`, the ``r \times r`` noise covariance;
-  - `Z`, the length-``m`` observation vector,
+  - `Z`, the length-``m`` observation vector, or for ``k`` series the
+    ``m \times k`` observation matrix,
 
 for ``m`` states and ``r`` noise terms, with
 
@@ -47,10 +48,8 @@ statespace(LocalTrend(), (σ_level = 0.2, σ_slope = 0.1)).T
 function statespace(block::AbstractBlock, θ)
     throw(
         ArgumentError(
-            "$(_block_name(block)) has no state-space form; the " *
-                "blocks with one are WhiteNoise, RandomWalk, AR with " *
-                "noise, DummySeasonal, LocalTrend, Cycle, TrigSeasonal " *
-                "and sums of them"
+            "$(_block_name(block)) has no state-space form, so a Kalman " *
+                "filter cannot score it"
         )
     )
 end

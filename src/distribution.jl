@@ -189,9 +189,14 @@ function _logpdf(
         ::Nothing, model, θ, y, noise, input, history, operators, latent,
         cov, mean
     )
-    n = noise === nothing ? _noise_model(model) : noise
     e, lj = _innovations(model, θ, y, input, history, operators)
-    dist = n(θ)
+    noise === nothing && throw(
+        ArgumentError(
+            "this block has no default noise model: bind one, e.g. " *
+                "model(θ; noise = θ -> Normal(0, θ.σ))"
+        )
+    )
+    dist = noise(θ)
     return sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
 end
 
@@ -220,12 +225,7 @@ function _logpdf(
         filter, model, θ, y, noise, input, history, operators, latent, cov,
         mean
     )
-    throw(
-        ArgumentError(
-            "a filter needs GeneralisedFilters.jl: run " *
-                "`using GeneralisedFilters` first"
-        )
-    )
+    return _needs_generalised_filters("a filter")
 end
 
 # == draws ==

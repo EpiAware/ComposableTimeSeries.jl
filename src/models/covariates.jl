@@ -44,6 +44,7 @@ end
 
 parameters(c::Covariates) = (; β = as(Array, asℝ, c.k, c.lags + 1))
 nstate(c::Covariates) = c.lags
+_takes_covariates(::Covariates) = true
 
 function build(c::Covariates, θ)
     size(θ.β) == (c.k, c.lags + 1) || throw(

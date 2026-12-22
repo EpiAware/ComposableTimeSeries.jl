@@ -56,11 +56,9 @@ function _check_states(x, m, what, per = "state")
     return nothing
 end
 
-const _MORE_NOISE = "a block with more noise terms than outputs"
 function _innovations(::_StateBlock, θ, y, input, history, operators)
-    return _needs_kalman(_MORE_NOISE)
+    return _needs_kalman("a block with a vector state")
 end
-_noise_model(::_StateBlock) = _needs_kalman(_MORE_NOISE)
 
 function statespace(b::_StateBlock, θ)
     T = _transition(b, θ)

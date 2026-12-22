@@ -74,7 +74,6 @@ end
 nstate(r::Regression) = (nstate(r.block), nstate(r.covariates))
 nnoise(r::Regression) = nnoise(r.block)
 noise_scale(r::Regression, θ) = noise_scale(r.block, θ)
-_noise_model(r::Regression) = _noise_model(r.block)
 _default_noise(r::Regression) = _default_noise(r.block)
 _takes_covariates(::Regression) = true
 _vector_state(r::Regression) = _vector_state(r.block)
