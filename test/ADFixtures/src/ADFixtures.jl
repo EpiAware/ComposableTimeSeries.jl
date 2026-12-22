@@ -837,11 +837,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
-    arimax = ARIMAX(2, 1, 1, 2; region...)
+    bounded = ARIMAX(2, 1, 1, 2; region...)
     push!(
         out, _scenario(
-            (x, y, X) -> _regression_loglik(x, arimax, y, X),
-            0.3 .* randn(rng, dimension(as(parameter_space(arimax)))),
+            (x, y, X) -> _regression_loglik(x, bounded, y, X),
+            0.3 .* randn(rng, dimension(as(parameter_space(bounded)))),
             (Constant(y), Constant(covariates)),
             "stationary and invertible ARIMAX(2,1,1,2) log likelihood",
             with_reference
