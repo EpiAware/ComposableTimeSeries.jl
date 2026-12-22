@@ -59,7 +59,7 @@ draw(
 )
 ```
 
-![](ikkpomm.png){width=600px height=450px}
+![](rezwuio.png){width=600px height=450px}
 
 ```julia
 logpdf(d, paths[1])
@@ -88,6 +88,17 @@ logpdf(d, paths[1])
 - [GPUs and threads](/tutorials/gpus-and-threads#gpus-and-threads): many series at once on GPU arrays and across CPU threads.
 
 - [Using other packages](/tutorials/using-other-packages#using-other-packages): filtering and fitting with other packages.
+    - [DistributionsInference](/extensions/distributions-inference#extension-distributions-inference): fit a model with priors.
+
+    - [Turing and Bijectors](/extensions/bijectors#extension-bijectors): sample a series inside a Turing model.
+
+    - [GeneralisedFilters](/extensions/generalised-filters#extension-generalised-filters): the Kalman filter and smoother.
+
+    - [KernelFunctions](/extensions/kernel-functions#extension-kernel-functions): Gaussian processes for counts.
+
+    - [TemporalGPs](/extensions/temporal-gps#extension-temporal-gps): exact Gaussian processes.
+
+    - [GPU arrays](/extensions/gpuarrays-core#extension-gpuarrays-core): observation models on a GPU.
 
 - [API reference](lib/public.md): every model, block and verb.
 

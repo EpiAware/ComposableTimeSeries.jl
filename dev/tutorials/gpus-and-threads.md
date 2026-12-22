@@ -19,11 +19,7 @@ using Random: Xoshiro
 ```julia
 model = replicate(ARIMA(1, 1, 1), 500)
 θ = (θ = [0.3], σ = 0.7, φ = [0.5])
-operators = adapt(JLArray, build(model, θ))
-```
-
-```ansi
-(forward = (ComposableRecurrences.Convolution{JLArrays.JLArray{Float64, 1}, ComposableRecurrences.Direct}([1.0, 0.3]), ComposableRecurrences.Recurrence{JLArrays.JLArray{Float64, 1}, LinearAlgebra.UniformScaling{Int64}, Tuple{}, nothing}([0.5], LinearAlgebra.UniformScaling{Int64}(1), ()), ComposableRecurrences.Recurrence{JLArrays.JLArray{Int64, 1}, LinearAlgebra.UniformScaling{Int64}, Tuple{}, nothing}([1], LinearAlgebra.UniformScaling{Int64}(1), ())), inverse = (ComposableRecurrences.Recurrence{JLArrays.JLArray{Float64, 1}, LinearAlgebra.UniformScaling{Int64}, Tuple{}, nothing}([-0.3], LinearAlgebra.UniformScaling{Int64}(1), ()), ComposableRecurrences.Convolution{JLArrays.JLArray{Float64, 1}, ComposableRecurrences.Direct}([1.0, -0.5]), ComposableRecurrences.Convolution{JLArrays.JLArray{Int64, 1}, ComposableRecurrences.Direct}([1, -1])))
+operators = adapt(JLArray, build(model, θ));
 ```
 
 Draws on the device give series on the device.
@@ -56,7 +52,7 @@ draw(
 )
 ```
 
-![](mnvhesy.png){width=600px height=450px}
+![](jibxrtd.png){width=600px height=450px}
 
 The model bound to the device operators scores the series on the device.
 
@@ -101,12 +97,7 @@ using Base.ScopedValues: with
 
 threaded = with(EXECUTOR => Threaded()) do
     simulate(model, θ, randn(Xoshiro(1), 500, 100))
-end
-threaded ≈ host
-```
-
-```ansi
-true
+end;
 ```
 
 ## What runs on the host

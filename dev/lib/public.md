@@ -45,6 +45,9 @@ With `stationary = true`, `φ` is mapped from unconstrained values through
 partial autocorrelations (Monahan 1984), so every value gives a stationary
 autoregression; the conditional likelihood does not need this, so the
 default leaves `φ` unbounded.
+With DistributionsInference.jl, a prior on `φ` is then one on each partial
+autocorrelation, in ``(-1, 1)``; the ``k``th is the last coefficient of the
+autoregression of order ``k``.
 Values of `φ` outside that region give an explosive path without an error.
 For coefficients that change over time, pass `φ` as a matrix with `p` rows
 and a column for each step.
@@ -64,7 +67,7 @@ keys(parameter_space(AR(2)))
 
 ## `ARIMA`
 
-    ARIMA(p, d, q)
+    ARIMA(p, d, q; stationary = false, invertible = false)
 
 An ARIMA model: a moving average of order `q`, then an autoregression of
 order `p`, then `d` cumulative sums.
@@ -84,6 +87,12 @@ Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
 - `d`: the order of differencing.
 - `q`: the order of the moving average.
 
+# Keyword Arguments
+- `stationary`: whether to keep the autoregression in its stationary region,
+  as for [`AR`](@ref).
+- `invertible`: whether to keep the moving average in its invertible region,
+  as for [`MA`](@ref).
+
 # Examples
 
 ```jldoctest
@@ -100,7 +109,7 @@ true
 
 ## `ARIMAX`
 
-    ARIMAX(p, d, q, k; max_lag = 0)
+    ARIMAX(p, d, q, k; max_lag = 0, stationary = false, invertible = false)
 
 Regression on `k` covariates with ARIMA errors:
 
@@ -120,6 +129,7 @@ Parameters: `θ`, `σ`, `φ` and `β`.
 
 # Keyword Arguments
 - `max_lag`: the number of lags of each covariate beyond lag 0.
+- `stationary`, `invertible`: as for [`ARIMA`](@ref).
 
 # Examples
 
@@ -188,6 +198,11 @@ with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()` and the
 covariance `cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
+[The GeneralisedFilters page](@ref extension-generalised-filters) has an
+example.
+
+In a Turing.jl model, `y ~ model(θ; length)` samples the series, as [the
+Bijectors page](@ref extension-bijectors) shows.
 
 # Arguments
 - `θ`: the parameter values, a named tuple with the keys of
@@ -207,6 +222,8 @@ Such a model has normal noise, and takes no `noise`, `input`, `history` or
   tuple with some of the keys of `θ`: a distribution for a scalar, and a
   distribution or an array of them for an array.
   Parameters without a prior are held fixed.
+  [The DistributionsInference page](@ref extension-distributions-inference)
+  has an example.
 
 # Examples
 
@@ -585,6 +602,8 @@ so it integrates to one.
 With KernelFunctions.jl loaded, a kernel gives its own density:
 `SqExponentialKernel()`, `ExponentialKernel()` (Matérn 1/2),
 `Matern32Kernel()` or `Matern52Kernel()`.
+[The KernelFunctions page](@ref extension-kernel-functions) fits counts with
+one.
 
 Parameters: the length scale `ℓ` and the standard deviation `σ`, both
 positive, and the weights `β`, a vector of `m` real values.
@@ -815,6 +834,8 @@ With `invertible = true`, `θ` is mapped from unconstrained values through
 partial autocorrelations, as for a stationary [`AR`](@ref) with the sign
 flipped, so every value gives an invertible moving average; by default `θ`
 is unbounded.
+With DistributionsInference.jl, a prior on `θ` is then one on each of these,
+as for a stationary autoregression.
 For coefficients that change over time, pass `θ` as a matrix with `q` rows
 and a column for each step.
 The history is the last `q` values of ``u``, so standard draws from before
@@ -865,7 +886,7 @@ simulate(RandomWalk(), (; σ = 2.0), [1.0, -1.0]; history = [5.0])
 
 ## `SARIMA`
 
-    SARIMA((p, d, q), (P, D, Q), s)
+    SARIMA((p, d, q), (P, D, Q), s; stationary = false, invertible = false)
 
 A seasonal ARIMA model with period `s`:
 
@@ -885,6 +906,12 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 - `(P, D, Q)`: the seasonal orders.
 - `s`: the period.
 
+# Keyword Arguments
+- `stationary`: whether to keep both autoregressions in their
+  stationary regions, as for [`AR`](@ref).
+- `invertible`: whether to keep both moving averages in their
+  invertible regions, as for [`MA`](@ref).
+
 # Examples
 
 ```jldoctest
@@ -898,7 +925,7 @@ keys(parameter_space(SARIMA((1, 0, 1), (1, 1, 0), 12)))
 
 ## `SeasonalAR`
 
-    SeasonalAR(P, s; noise = true)
+    SeasonalAR(P, s; noise = true, stationary = false)
 
 A seasonal autoregression of order `P` and period `s`:
 
@@ -910,6 +937,7 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `Φ`, a vector of length `P` on the real line, and, with noise,
 `σ` positive.
+`stationary = true` keeps `Φ` in the stationary region, as for [`AR`](@ref).
 The history is the last `P s` outputs.
 The order `P` is at least 0 and the period `s` at least 1.
 
@@ -930,7 +958,7 @@ simulate(SeasonalAR(1, 2), (Φ = [0.5], σ = 1.0), [1.0, 1.0, 0.0, 0.0])
 
 ## `SeasonalMA`
 
-    SeasonalMA(Q, s; noise = true)
+    SeasonalMA(Q, s; noise = true, invertible = false)
 
 A seasonal moving average of order `Q` and period `s`:
 
@@ -942,6 +970,7 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `Θ`, a vector of length `Q` on the real line, and, with noise,
 `σ` positive.
+`invertible = true` keeps `Θ` in the invertible region, as for [`MA`](@ref).
 The history is the last `Q s` values of ``u``.
 The order `Q` is at least 0 and the period `s` at least 1.
 
@@ -1067,6 +1096,7 @@ For counts, where the latent path is sampled, see [`HSGP`](@ref).
 It needs TemporalGPs.jl and KernelFunctions.jl to be loaded, and takes
 `Matern12Kernel()`, `Matern32Kernel()` or `Matern52Kernel()`, whose drifts
 and stationary covariances come from TemporalGPs.jl.
+[The TemporalGPs page](@ref extension-temporal-gps) fits one to a series.
 
 Parameters: `σ`, the marginal standard deviation, and `ℓ`, the length
 scale in steps, both positive.
@@ -1618,6 +1648,8 @@ Its arrays come from [`statespace`](@ref), with the initial state
 noise.
 For the log likelihood alone, bind the filter:
 `logpdf(block(θ; filter = KalmanFilter(), cov), y)`.
+[The GeneralisedFilters page](@ref extension-generalised-filters) filters a
+series with it.
 
 # Arguments
 - `block`: a block with a state-space form.
@@ -1806,6 +1838,8 @@ latent draws.
 `observed(θ)` scores the observations at the output they give, and
 `simulate(observed, θ, nothing, u)` draws each observation in turn,
 feeding it into the next output.
+[The GPU page](@ref extension-gpuarrays-core) scores such a model on a
+device.
 
 # Arguments
 - `block`: the block whose output is observed.

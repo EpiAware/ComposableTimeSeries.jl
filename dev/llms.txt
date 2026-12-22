@@ -19,7 +19,7 @@ Public symbols (51): `AR`, `ARIMA`, `ARIMAX`, `AbstractBlock`, `BasicStructuralM
 
 ## Tutorials
 
-- [Getting started](tutorials/getting-started.md): Build an ARIMA model, choose its parameters, simulate a series, recover the noise, score the series, then fit and forecast it.
+- [Getting started](tutorials/getting-started.md): Build an ARIMA model, simulate a series, score it, then fit the model and forecast.
 - [Composing models](tutorials/composing-models.md): Verbs build models from blocks, and most return a block, so they nest.
 - [Multivariate models](tutorials/multivariate-models.md): Vector autoregressions, seasonal vector ARIMA models and dynamic factor models describe several series together.
 - [GPUs and threads](tutorials/gpus-and-threads.md): Models run many series at once on GPU arrays and across CPU threads.
@@ -29,12 +29,12 @@ Public symbols (51): `AR`, `ARIMA`, `ARIMAX`, `AbstractBlock`, `BasicStructuralM
 
 - [Public API](lib/public.md): Full public API reference for ComposableTimeSeries.jl.
 - [Internal API](lib/internals.md): Internal implementation documentation for ComposableTimeSeries.jl.
-- [Bijectors](extensions/bijectors.md): `ComposableTimeSeriesBijectorsExt` is loaded automatically when Bijectors is available alongside ComposableTimeSeries, as it is with Turing.
-- [DistributionsInference](extensions/distributions-inference.md): `ComposableTimeSeriesDistributionsInferenceExt` is loaded automatically when DistributionsInference is available alongside ComposableTimeSeries.
-- [GPUArraysCore](extensions/gpuarrays-core.md): `ComposableTimeSeriesGPUArraysCoreExt` is loaded automatically when GPUArraysCore is available alongside ComposableTimeSeries, as it is with any GPU array package.
-- [GeneralisedFilters](extensions/generalised-filters.md): `ComposableTimeSeriesGeneralisedFiltersExt` is loaded automatically when GeneralisedFilters is available alongside ComposableTimeSeries.
-- [KernelFunctions](extensions/kernel-functions.md): `ComposableTimeSeriesKernelFunctionsExt` is loaded automatically when KernelFunctions is available alongside ComposableTimeSeries.
-- [KernelFunctions + TemporalGPs](extensions/temporal-gps.md): `ComposableTimeSeriesTemporalGPsExt` is loaded automatically when KernelFunctions and TemporalGPs are available alongside ComposableTimeSeries.
+- [Bijectors](extensions/bijectors.md): In a [Turing.jl](https://turinglang.org) model, `x ~ model(θ; length)` samples a series as a latent process.
+- [DistributionsInference](extensions/distributions-inference.md): Give a model priors, and [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit.
+- [GPUArraysCore](extensions/gpuarrays-core.md): An [`observe`](/lib/public#ComposableTimeSeries.observe) model scores a series held on a GPU, with any GPU array package, such as CUDA.
+- [GeneralisedFilters](extensions/generalised-filters.md): A model with more noise terms than series, such as a sum of blocks, gets its likelihood from a filter.
+- [KernelFunctions](extensions/kernel-functions.md): [`HSGP`](/lib/public#ComposableTimeSeries.HSGP) is a smooth latent path from a kernel of [KernelFunctions.jl](https://github.com/JuliaGaussianProcesses/KernelFunctions.jl).
+- [KernelFunctions + TemporalGPs](extensions/temporal-gps.md): [`StateSpaceGP`](/lib/public#ComposableTimeSeries.StateSpaceGP) is a Matérn Gaussian process in the state-space form of [TemporalGPs.jl](https://github.com/JuliaGaussianProcesses/TemporalGPs.jl).
 
 ## Benchmarks
 
