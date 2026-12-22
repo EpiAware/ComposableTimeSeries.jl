@@ -46,11 +46,23 @@ function _support(t::_PartialAutocorrelations)
     return -upper, upper
 end
 
-# The region of stationary or invertible coefficients is not a product of
-# intervals, so priors on the coefficients would allow values outside it.
+# The region of stationary or invertible coefficients is (-1, 1) for one
+# coefficient. For more it is not a product of intervals, so priors on them
+# would allow values outside it.
 _check_region(t, prior, name) = nothing
 _check_region(::_PartialAutocorrelations, ::Nothing, name) = nothing
-function _check_region(::_PartialAutocorrelations, prior, name)
+function _check_region(t::_PartialAutocorrelations, prior, name)
+    if t.p == 1
+        p = _element_prior(prior, 1)
+        minimum(p) >= -1 && maximum(p) <= 1 && return nothing
+        throw(
+            ArgumentError(
+                "the prior on `$name` allows values outside (-1, 1), the " *
+                    "stationary or invertible region: truncate it, as in " *
+                    "truncated(prior, -1, 1)"
+            )
+        )
+    end
     throw(
         ArgumentError(
             "a prior on `$name` cannot keep it in the stationary or " *
