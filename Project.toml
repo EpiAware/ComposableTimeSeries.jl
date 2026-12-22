@@ -13,6 +13,7 @@ ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 DensityInterface = "b429d917-457f-4dbc-8f4c-0cc954292b1d"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 InverseFunctions = "3587e190-3f89-42d0-90ee-14403ec27112"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
@@ -21,6 +22,7 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [sources]
 ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+EpiAwareADTools = {rev = "91dfa228e78b3c9369f624667fe2f4ed4b358948", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [weakdeps]
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
@@ -43,6 +45,7 @@ DensityInterface = "0.4, 1"
 Distributions = "0.25"
 DistributionsInference = "0.2"
 DocStringExtensions = "0.9.5"
+EpiAwareADTools = "0.2.5"
 GPUArraysCore = "0.2"
 GeneralisedFilters = "0.5"
 InverseFunctions = "0.1"

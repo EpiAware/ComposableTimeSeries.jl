@@ -1,15 +1,18 @@
 [deps]
 ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 
 [sources]
 ComposableRecurrences = {rev = "72b398b643fb048590ba02bc451a800ad0bd573a", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
+EpiAwareADTools = {rev = "91dfa228e78b3c9369f624667fe2f4ed4b358948", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "6603c131a6d966934d08b01473c665f27dbbfbd9", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
 ComposableRecurrences = "0.3"
+EpiAwareADTools = "0.2.5"
 EpiAwarePackageTools = "0.6"
 JET = "0.11, 0.12, 0.13"

@@ -10,21 +10,22 @@ module ComposableTimeSeriesTemporalGPsExt
 using ComposableTimeSeries: ComposableTimeSeries, _StateBlock
 using KernelFunctions: KernelFunctions, Matern12Kernel, Matern32Kernel,
     Matern52Kernel
-using LinearAlgebra: I
+using LinearAlgebra: I, Symmetric, cholesky
 using TemporalGPs: TemporalGPs, ArrayStorage, to_sde
 using TransformVariables: asℝ₊
 
 const _MATERN = Union{Matern12Kernel, Matern32Kernel, Matern52Kernel}
 
-# A Matérn process with `P` states. The block keeps the kernel's type
-# alone, so it holds no data.
-struct _StateSpaceGP{P, K} <: _StateBlock end
+# A Matérn process with `P` states, from its kernel.
+struct _StateSpaceGP{P, K} <: _StateBlock
+    kernel::K
+end
 
 function ComposableTimeSeries.StateSpaceGP(kernel::_MATERN)
     F, _, _ = to_sde(kernel, ArrayStorage(Float64))
-    return _StateSpaceGP{size(F, 1), typeof(kernel).name.wrapper}()
+    return _StateSpaceGP{size(F, 1), typeof(kernel)}(kernel)
 end
-_kernel(::_StateSpaceGP{P, K}) where {P, K} = K()
+_kernel(b::_StateSpaceGP) = b.kernel
 function ComposableTimeSeries.StateSpaceGP(kernel::KernelFunctions.Kernel)
     throw(
         ArgumentError(
@@ -94,7 +95,7 @@ end
 # covariance times standard draws.
 function ComposableTimeSeries._noise_to_states(b::_StateSpaceGP, θ, ε)
     _, _, Q = _step_covariance(b, θ)
-    return ComposableTimeSeries._mix(ComposableTimeSeries._psd_cholesky(Q), ε)
+    return cholesky(Symmetric(Q)).L * ε
 end
 
 function ComposableTimeSeries.statespace(b::_StateSpaceGP{P}, θ) where {P}
