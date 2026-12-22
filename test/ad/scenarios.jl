@@ -47,3 +47,41 @@ end
 #     [ADHelpers] begin
 #     test_working_backend("ForwardDiff"; category = :latent)
 # end
+
+# A sampler records one tape and replays it at new values, which the scenarios
+# above do not, as they record a tape for each set of values.
+@testitem "A compiled ReverseDiff tape replays at other values" tags =
+    [:ad, :reversediff_compiled] begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, Cycle, HSGP, INGARCH, LocalTrend, MA,
+        StochasticVolatility, VAR, parameter_space, simulate
+    using ADFixtures: Matern32Kernel, as, dimension, transform,
+        transform_and_logjac
+    using ForwardDiff, ReverseDiff
+
+    function replays(f, recorded, values)
+        tape = ReverseDiff.compile(ReverseDiff.GradientTape(f, recorded))
+        gradient = ReverseDiff.gradient!(similar(values), tape, values)
+        return isapprox(gradient, ForwardDiff.gradient(f, values))
+    end
+    flat(θ) = sum(sum(v .^ 2) for v in values(θ))
+    # Every value changes sign.
+    for block in (
+            AR(3; stationary = true), MA(2; invertible = true), Cycle(),
+            LocalTrend(), VAR(2, 1), ETS(:A, :Ad, :A; period = 4),
+            INGARCH(1, 1), StochasticVolatility(),
+            HSGP(Matern32Kernel(); m = 3, n = 5),
+        )
+        space = as(parameter_space(block))
+        x = [0.1 * (-1)^i * i for i in 1:dimension(space)]
+        function f(x)
+            θ, lj = transform_and_logjac(space, x)
+            return flat(θ) + lj
+        end
+        @test replays(f, x, -x)
+    end
+    ε = [sin(i * t) for i in 1:2, t in 1:30]
+    space = as(parameter_space(Cycle()))
+    path(x) = sum(abs2, simulate(Cycle(), transform(space, x), ε))
+    @test replays(path, [-0.12, -0.36, -0.02], [0.58, 0.34, 0.68])
+end

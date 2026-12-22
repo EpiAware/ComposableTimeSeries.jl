@@ -14,8 +14,8 @@ noise model divided by [`noise_scale`](@ref) give a sample path.
 
 A model bound to a filter, `model(θ; filter = KalmanFilter())` with
 GeneralisedFilters.jl loaded, starts from its filtered state at the end of
-`y`, ``\mu + L \epsilon_0`` with ``L`` the lower Cholesky factor of its
-covariance, and steps its [`statespace`](@ref) form.
+`y`, ``\mu + L \epsilon_0`` with ``L L^\top`` its covariance, and steps its
+[`statespace`](@ref) form.
 Its draws `ε` are a matrix with one row per noise term of that form, and
 standard normal `ε` and `ε0` give draws from the forecast distribution.
 
