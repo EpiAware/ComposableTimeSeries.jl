@@ -8,6 +8,7 @@ authors = ["Sam Abbott", "EpiAware contributors"]
 projects = ["test"]
 
 [deps]
+Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
 ChangesOfVariables = "9e997f8a-9a97-42d5-a9f1-ce6bfc15e2c0"
 ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 DensityInterface = "b429d917-457f-4dbc-8f4c-0cc954292b1d"
@@ -44,6 +45,7 @@ ComposableTimeSeriesKernelFunctionsExt = "KernelFunctions"
 ComposableTimeSeriesTemporalGPsExt = ["KernelFunctions", "TemporalGPs"]
 
 [compat]
+Adapt = "4"
 Bijectors = "0.16"
 ChangesOfVariables = "0.1"
 ComposableRecurrences = "0.3"
