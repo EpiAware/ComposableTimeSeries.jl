@@ -58,8 +58,8 @@ export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
 public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
     simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing,
     RandomWalk, chain, blocks, add, replicate, link, observe, custom,
-    Covariates, regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
-    TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
+    Covariates, regress, statespace, WhiteNoise, DummySeasonal, LocalTrend,
+    Cycle, TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
     VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
     StochasticVolatility, IntegratedRandomWalk, HSGP, StateSpaceGP
 
