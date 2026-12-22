@@ -12,6 +12,7 @@ using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock,
 using GeneralisedFilters: GeneralisedFilters, AbstractFilter,
     KalmanFilter, create_homogeneous_linear_gaussian_model, dyn, initialise,
     marginal_loglikelihood, obs, predict, prior, rts_backward_step, update
+using StaticArrays: SMatrix, SVector
 
 # The state noise is `R η` with covariance `R Q R'`; the output has no
 # noise of its own, as an irregular term is a state. The initial state is
@@ -37,6 +38,42 @@ end
 _observations(y::AbstractVector) = [[yt] for yt in y]
 _observations(y::AbstractMatrix) = [y[:, t] for t in axes(y, 2)]
 
+# The most states or series held in static arrays. The filter runs faster on
+# them at 14 states too, but reverse-mode Enzyme then takes minutes to compile.
+const _MOST_STATIC = 10
+
+# The model with static arrays when it is small, so that each step of the filter
+# allocates nothing. Two cases keep the arrays they have: numbers that are not
+# plain bits, as ReverseDiff's, which gain nothing, and values that are not
+# finite, which make the static Cholesky factorisation throw and not give `NaN`.
+function _static(ssm, ::Type{E}) where {E}
+    p, d, o = prior(ssm), dyn(ssm), obs(ssm)
+    arrays = (p.μ0, p.Σ0, d.A, d.b, d.Q, o.H, o.c, o.R)
+    static = maximum(size(o.H)) <= _MOST_STATIC && isbitstype(E) &&
+        all(x -> all(isfinite, x), arrays)
+    static || return ssm
+    return create_homogeneous_linear_gaussian_model(
+        map(x -> _static_array(E, x), arrays)...
+    )
+end
+_static_array(::Type{E}, x::AbstractVector) where {E} = SVector{length(x), E}(x)
+function _static_array(::Type{E}, x::AbstractMatrix) where {E}
+    return SMatrix{size(x)..., E}(x)
+end
+
+# The observations are static when the model is, which Mooncake's rule for a
+# step of the filter needs.
+_observations(H::AbstractMatrix, y) = _observations(y)
+_observations(::SMatrix{1}, y::AbstractVector) = map(SVector, y)
+function _observations(::SMatrix{K}, y::AbstractMatrix) where {K}
+    return [SVector{K}(view(y, :, t)) for t in axes(y, 2)]
+end
+
+# Compiled for the sizes of a static model.
+function _loglikelihood(ssm, filter, y)
+    return marginal_loglikelihood(ssm, filter, _observations(obs(ssm).H, y))
+end
+
 # The log density of a bound model with a GeneralisedFilters.jl filter.
 function ComposableTimeSeries._logpdf(
         filter::AbstractFilter, model, θ, y, noise, input, history,
@@ -46,7 +83,8 @@ function ComposableTimeSeries._logpdf(
     # No stationary state has zero density at every series.
     exists || return convert(float(promote_type(eltype(P), eltype(y))), -Inf)
     ssm = linear_gaussian(model, θ; cov = P, mean)
-    return marginal_loglikelihood(ssm, filter, _observations(y))
+    E = float(promote_type(eltype(dyn(ssm).Q), eltype(P), eltype(y)))
+    return _loglikelihood(_static(ssm, E), filter, y)::E
 end
 
 # The forecast of a bound model with a filter: the filtered state at the
