@@ -42,19 +42,22 @@ _observations(y::AbstractMatrix) = [y[:, t] for t in axes(y, 2)]
 # them at 14 states too, but reverse-mode Enzyme then takes minutes to compile.
 const _MOST_STATIC = 10
 
-# The model with static arrays when it is small, so that each step of the filter
-# allocates nothing. Two cases keep the arrays they have: numbers that are not
-# plain bits, as ReverseDiff's, which gain nothing, and values that are not
-# finite, which make the static Cholesky factorisation throw and not give `NaN`.
+# Whether to score a model on static arrays, so that each step of the filter
+# allocates nothing. Small models do, with two exceptions: numbers that are not
+# plain bits, as ReverseDiff's, gain nothing, and values that are not finite
+# make the static Cholesky factorisation throw where the other gives `NaN`.
+function _fits_static(ssm, ::Type{E}) where {E}
+    return isbitstype(E) && maximum(size(obs(ssm).H)) <= _MOST_STATIC &&
+        all(x -> all(isfinite, x), _arrays(ssm))
+end
 function _static(ssm, ::Type{E}) where {E}
-    p, d, o = prior(ssm), dyn(ssm), obs(ssm)
-    arrays = (p.μ0, p.Σ0, d.A, d.b, d.Q, o.H, o.c, o.R)
-    static = maximum(size(o.H)) <= _MOST_STATIC && isbitstype(E) &&
-        all(x -> all(isfinite, x), arrays)
-    static || return ssm
     return create_homogeneous_linear_gaussian_model(
-        map(x -> _static_array(E, x), arrays)...
+        map(x -> _static_array(E, x), _arrays(ssm))...
     )
+end
+function _arrays(ssm)
+    p, d, o = prior(ssm), dyn(ssm), obs(ssm)
+    return (p.μ0, p.Σ0, d.A, d.b, d.Q, o.H, o.c, o.R)
 end
 _static_array(::Type{E}, x::AbstractVector) where {E} = SVector{length(x), E}(x)
 function _static_array(::Type{E}, x::AbstractMatrix) where {E}
@@ -83,7 +86,8 @@ function ComposableTimeSeries._logpdf(
     # No stationary state has zero density at every series.
     exists || return convert(float(promote_type(eltype(P), eltype(y))), -Inf)
     ssm = linear_gaussian(model, θ; cov = P, mean)
-    E = float(promote_type(eltype(dyn(ssm).Q), eltype(P), eltype(y)))
+    E = float(promote_type(map(eltype, _arrays(ssm))..., eltype(y)))
+    _fits_static(ssm, E) || return _loglikelihood(ssm, filter, y)
     return _loglikelihood(_static(ssm, E), filter, y)::E
 end
 

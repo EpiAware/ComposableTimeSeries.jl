@@ -247,6 +247,7 @@ end
     KalmanLoops,
 ] begin
     using ComposableTimeSeries: DynamicFactorModel, parameter_space
+    using ForwardDiff: ForwardDiff
     using TransformVariables: as, dimension, transform
 
     kf = KalmanFilter()
@@ -269,6 +270,14 @@ end
         @test (@inferred logpdf(d, k == 1 ? vec(y) : y)) ≈
             plain(block, θ, cov, y)
     end
+    # The number type comes from every parameter and the series.
+    y = randn(StableRNG(4), 20)
+    at(φ) = AR(1)((; φ = [φ], σ = 1.0); filter = kf, cov = [2.0;;])
+    ahead(φ) = logpdf(at(φ), y)
+    h = 1.0e-5
+    @test ForwardDiff.derivative(ahead, 0.5) ≈
+        (ahead(0.5 + h) - ahead(0.5 - h)) / 2h rtol = 1.0e-6
+    @test logpdf(at(0.5), Float32.(y)) ≈ ahead(0.5) rtol = 1.0e-5
     # Each step of a small model takes no memory but its observation.
     θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
     d = LocalLevelModel()(θ; filter = kf, cov = Matrix(2.0I, 2, 2))
