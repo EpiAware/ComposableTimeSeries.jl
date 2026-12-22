@@ -63,8 +63,13 @@ A [`replicate`](@ref) model is a distribution over a matrix with one row
 per series.
 
 A model without an inverse, such as a sum of blocks, is scored by a filter:
-with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()` and the
-covariance `cov` of the initial state, and optionally its `mean`.
+with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()`.
+The filter starts from the stationary distribution of the state, worked out
+at `θ`.
+Values with no such distribution, as for an explosive [`AR`](@ref), have a log
+density of `-Inf`.
+A state without one at any values, such as a random walk, needs the covariance
+`cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an
@@ -136,9 +141,6 @@ function _check_filter(filter, noise, input, history, operators, cov, mean)
                 "`operators`: its noise is normal and it starts from `mean` " *
                 "and `cov`"
         )
-    )
-    cov === nothing && throw(
-        ArgumentError("a filter needs `cov`, the initial covariance")
     )
     return nothing
 end
@@ -331,7 +333,8 @@ function _rand_statespace(rng, d, n)
     ss = statespace(d.model, d.θ)
     μ = d.mean === nothing ? zeros(eltype(ss.T), size(ss.T, 1)) : d.mean
     ε, ε0 = randn(rng, size(ss.Q, 1), n), randn(rng, length(μ))
-    return _statespace_forecast(ss, μ, d.cov, ε, ε0)
+    P = d.cov === nothing ? _start_covariance(d.model, d.θ) : d.cov
+    return _statespace_forecast(ss, μ, P, ε, ε0)
 end
 
 # Observations through the observation quantile at uniform draws; a

@@ -79,7 +79,7 @@ end
 
 @testitem "HSGP forecasts approach those of the exact Gaussian process" begin
     using ComposableTimeSeries: HSGP, StateSpaceGP, WhiteNoise, add, forecast,
-        simulate, statespace
+        simulate
     using KernelFunctions: Matern32Kernel, kernelmatrix, with_lengthscale
     using TemporalGPs: TemporalGPs
     using GeneralisedFilters: KalmanFilter
@@ -115,10 +115,7 @@ end
     # The Kalman forecast is the exact one, and linear in its draws.
     exact_gp = StateSpaceGP(Matern32Kernel())
     θ = (gp = (; σ, ℓ), noise = (; σ = τ))
-    P = statespace(exact_gp, θ.gp).P
-    d = add(gp = exact_gp, noise = WhiteNoise())(
-        θ; filter = KalmanFilter(), cov = [P zeros(2); zeros(1, 3)]
-    )
+    d = add(gp = exact_gp, noise = WhiteNoise())(θ; filter = KalmanFilter())
     zero_draws = zeros(3, h)
     centre = forecast(d, y, zero_draws)
     steps = stack(

@@ -67,7 +67,7 @@ The bands hold 90% of the forecasts.
 For normal noise use the exact one; the HSGP forecasts counts and other noise in the same way.
 
 ```@example hsgp
-using ComposableTimeSeries: StateSpaceGP, WhiteNoise, add, forecast, statespace
+using ComposableTimeSeries: StateSpaceGP, WhiteNoise, add, forecast
 using GeneralisedFilters: KalmanFilter
 using TemporalGPs: TemporalGPs
 
@@ -78,8 +78,7 @@ noisy = add(gp = exact, noise = WhiteNoise())
 draws = (gp = randn(Xoshiro(1), 2, 80), noise = randn(Xoshiro(2), 80))
 y = simulate(noisy, θ, draws)
 
-P = statespace(exact, kernel).P
-filtered = noisy(θ; filter = KalmanFilter(), cov = [P zeros(2); zeros(1, 3)])
+filtered = noisy(θ; filter = KalmanFilter())
 
 approximate = observe(
     HSGP(Matern32Kernel(); m = 40, n = 80, ahead = 20),

@@ -12,7 +12,7 @@ coefficients end with `y`.
 Draws of zero give the forecast without further noise; draws from the
 noise model divided by [`noise_scale`](@ref) give a sample path.
 
-A model bound to a filter, `model(θ; filter = KalmanFilter(), cov)` with
+A model bound to a filter, `model(θ; filter = KalmanFilter())` with
 GeneralisedFilters.jl loaded, starts from its filtered state at the end of
 `y`, ``\mu + L \epsilon_0`` with ``L`` the lower Cholesky factor of its
 covariance, and steps its [`statespace`](@ref) form.

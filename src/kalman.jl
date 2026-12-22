@@ -1,5 +1,5 @@
 @doc raw"""
-    linear_gaussian(block, θ; cov, mean = zeros)
+    linear_gaussian(block, θ; cov = nothing, mean = zeros)
 
 The linear Gaussian state-space model of `block` at parameter values `θ`,
 as a GeneralisedFilters.jl model.
@@ -12,7 +12,7 @@ Its arrays come from [`statespace`](@ref), with the initial state
 ``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})`` and no observation
 noise.
 For the log likelihood alone, bind the filter:
-`logpdf(block(θ; filter = KalmanFilter(), cov), y)`.
+`logpdf(block(θ; filter = KalmanFilter()), y)`.
 [The GeneralisedFilters page](@ref extension-generalised-filters) filters a
 series with it.
 
@@ -23,6 +23,8 @@ series with it.
 # Keyword Arguments
 - `cov`: the covariance of the initial state, an ``m \times m`` matrix for
   ``m`` states.
+  By default it is that of the stationary distribution at `θ`, and a state
+  without one, such as a random walk, needs `cov`.
 - `mean`: the mean of the initial state, zeros by default.
 
 # Examples
@@ -39,17 +41,20 @@ round(marginal_loglikelihood(model, KalmanFilter(), [[0.1], [0.4]]); digits = 4)
 -1.7764
 ```
 """
-function linear_gaussian(block::AbstractBlock, θ; cov, mean = nothing)
+function linear_gaussian(
+        block::AbstractBlock, θ; cov = nothing, mean = nothing
+    )
     ss = statespace(block, θ)
     m = size(ss.T, 1)
     μ0 = mean === nothing ? zeros(eltype(ss.T), m) : mean
     length(μ0) == m || throw(
         DimensionMismatch("the initial mean needs $m values, one per state")
     )
-    size(cov) == (m, m) || throw(
+    P0 = cov === nothing ? _start_covariance(block, θ) : cov
+    size(P0) == (m, m) || throw(
         DimensionMismatch("the initial covariance needs to be $m × $m")
     )
-    return _linear_gaussian(ss, μ0, cov)
+    return _linear_gaussian(ss, μ0, P0)
 end
 
 # Defined by the GeneralisedFilters.jl extension.

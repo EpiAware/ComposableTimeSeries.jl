@@ -132,10 +132,15 @@ function ComposableTimeSeries._noise_to_states(b::_StateSpaceGP, θ, ε)
 end
 
 function ComposableTimeSeries.statespace(b::_StateSpaceGP{P}, θ) where {P}
-    A, P∞, Q = _step_covariance(b, θ)
+    A, _, Q = _step_covariance(b, θ)
     R = Matrix{eltype(A)}(I, P, P)
     Z = ComposableTimeSeries._observation(b)
-    return (T = A, R = R, Q = Q, Z = Z, P = P∞)
+    return (T = A, R = R, Q = Q, Z = Z)
+end
+
+# In closed form, as it holds at any length scale.
+function ComposableTimeSeries._stationary_start(b::_StateSpaceGP, θ)
+    return _stationary(b, θ), true
 end
 
 function Base.show(io::IO, b::_StateSpaceGP)

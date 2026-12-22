@@ -1,7 +1,7 @@
 @testitem "StateSpaceGP is the exact Matérn Gaussian process" begin
     using ComposableTimeSeries
-    using ComposableTimeSeries: StateSpaceGP, statespace, simulate,
-        parameter_space
+    using ComposableTimeSeries: StateSpaceGP, _start_covariance, statespace,
+        simulate, parameter_space
     using KernelFunctions: Matern12Kernel, Matern32Kernel, Matern52Kernel,
         SqExponentialKernel, kernelmatrix, with_lengthscale
     using TemporalGPs: TemporalGPs
@@ -20,12 +20,13 @@
         ss = statespace(b, θ)
         @test size(ss.T) == (p, p)
         # A stationary state stays stationary.
-        @test ss.T * ss.P * permutedims(ss.T) + ss.Q ≈ ss.P
+        P = _start_covariance(b, θ)
+        @test ss.T * P * permutedims(ss.T) + ss.Q ≈ P
         # The Kalman likelihood from the stationary state is the exact one.
         steps = collect(1.0:15)
         K = θ.σ^2 .* kernelmatrix(with_lengthscale(k, θ.ℓ), steps)
         y = rand(rng, MvNormal(Symmetric(K)))
-        d = b(θ; filter = KalmanFilter(), cov = ss.P)
+        d = b(θ; filter = KalmanFilter())
         @test logpdf(d, y) ≈ logpdf(MvNormal(Symmetric(K)), y)
         # Simulation steps the state with correlated noise.
         ε = randn(rng, p, 20)

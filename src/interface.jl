@@ -299,7 +299,7 @@ function _needs_kalman(what)
     throw(
         ArgumentError(
             "$what has no inverse; bind a filter, e.g. " *
-                "model(θ; filter = KalmanFilter(), cov), after loading " *
+                "model(θ; filter = KalmanFilter()), after loading " *
                 "GeneralisedFilters"
         )
     )
