@@ -67,6 +67,11 @@ with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()` and the
 covariance `cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
+[The GeneralisedFilters page](@ref extension-generalised-filters) has an
+example.
+
+In a Turing.jl model, `y ~ model(θ; length)` samples the series, as [the
+Bijectors page](@ref extension-bijectors) shows.
 
 # Arguments
 - `θ`: the parameter values, a named tuple with the keys of
@@ -86,6 +91,8 @@ Such a model has normal noise, and takes no `noise`, `input`, `history` or
   tuple with some of the keys of `θ`: a distribution for a scalar, and a
   distribution or an array of them for an array.
   Parameters without a prior are held fixed.
+  [The DistributionsInference page](@ref extension-distributions-inference)
+  has an example.
 
 # Examples
 

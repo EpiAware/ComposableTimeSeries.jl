@@ -21,6 +21,7 @@ For counts, where the latent path is sampled, see [`HSGP`](@ref).
 It needs TemporalGPs.jl and KernelFunctions.jl to be loaded, and takes
 `Matern12Kernel()`, `Matern32Kernel()` or `Matern52Kernel()`, whose drifts
 and stationary covariances come from TemporalGPs.jl.
+[The TemporalGPs page](@ref extension-temporal-gps) fits one to a series.
 
 Parameters: `σ`, the marginal standard deviation, and `ℓ`, the length
 scale in steps, both positive.

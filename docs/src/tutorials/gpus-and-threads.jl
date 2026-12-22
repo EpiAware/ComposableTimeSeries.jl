@@ -20,7 +20,7 @@ using Random: Xoshiro
 
 model = replicate(ARIMA(1, 1, 1), 500)
 θ = (θ = [0.3], σ = 0.7, φ = [0.5])
-operators = adapt(JLArray, build(model, θ))
+operators = adapt(JLArray, build(model, θ));
 
 # Draws on the device give series on the device.
 
@@ -74,8 +74,7 @@ using Base.ScopedValues: with
 
 threaded = with(EXECUTOR => Threaded()) do
     simulate(model, θ, randn(Xoshiro(1), 500, 100))
-end
-threaded ≈ host
+end;
 
 # ## What runs on the host
 #
