@@ -39,11 +39,11 @@ function MA(q::Integer; noise::Bool = true, invertible::Bool = false)
     return MA{noise, invertible}(_order(q))
 end
 
-parameters(b::MA{false}) = (; θ = _coefficients(b))
-parameters(b::MA{true}) = (; θ = _coefficients(b), σ = asℝ₊)
+parameter_space(b::MA{false}) = (; θ = _coefficients(b))
+parameter_space(b::MA{true}) = (; θ = _coefficients(b), σ = asℝ₊)
 _coefficients(b::MA{<:Any, false}) = as(Vector, asℝ, b.q)
 _coefficients(b::MA{<:Any, true}) = _PartialAutocorrelations(b.q, -1)
-nstate(b::MA) = b.q
+nhistory(b::MA) = b.q
 nnoise(::MA{true}) = 1
 noise_scale(::MA{true}, θ) = θ.σ
 

@@ -9,7 +9,7 @@
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: LocalLevelModel, linear_gaussian, parameters,
+using ComposableTimeSeries: LocalLevelModel, linear_gaussian, parameter_space,
     simulate
 using Distributions: Exponential, Normal, logpdf
 using TransformVariables: as, dimension, transform
@@ -55,7 +55,7 @@ using Optim: Optim, LBFGS
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
 
-t = as(parameters(model))
+t = as(parameter_space(model))
 function maximise(loglik, t)
     res = Optim.optimize(
         x -> -loglik(transform(t, x)), zeros(dimension(t)), LBFGS();
@@ -84,7 +84,7 @@ draw(
 # The same works for the exact likelihood of the local level model from the Kalman filter.
 
 exact(θ) = logpdf(level(θ; filter = KalmanFilter(), cov = P, mean = μ), z)
-maximise(exact, as(parameters(level)))
+maximise(exact, as(parameter_space(level)))
 
 # ## Priors with DistributionsInference
 #

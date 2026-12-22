@@ -1,5 +1,5 @@
 @doc raw"""
-    Difference(d; period = 1)
+    Differencing(d; period = 1)
 
 Differencing of order `d` at lag `period`, with no parameters and no noise.
 
@@ -18,8 +18,8 @@ the period at least 1.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: Difference, simulate
-simulate(Difference(1), (;), nothing; input = [1.0, 2.0, 3.0])
+using ComposableTimeSeries: Differencing, simulate
+simulate(Differencing(1), (;), nothing; input = [1.0, 2.0, 3.0])
 
 # output
 
@@ -29,18 +29,18 @@ simulate(Difference(1), (;), nothing; input = [1.0, 2.0, 3.0])
  6.0
 ```
 """
-struct Difference <: AbstractBlock
+struct Differencing <: AbstractBlock
     d::Int
     period::Int
-    function Difference(d::Integer; period::Integer = 1)
+    function Differencing(d::Integer; period::Integer = 1)
         return new(_order(d), _period(period))
     end
 end
 
-parameters(::Difference) = (;)
-nstate(b::Difference) = b.d * b.period
+parameter_space(::Differencing) = (;)
+nhistory(b::Differencing) = b.d * b.period
 
-function build(b::Difference, θ)
+function build(b::Differencing, θ)
     # Integer coefficients keep the element type of the series.
     c = _spread([(-1)^k * binomial(b.d, k) for k in 1:(b.d)], b.period)
     return (forward = Recurrence(-c), inverse = Convolution(vcat(1, c)))

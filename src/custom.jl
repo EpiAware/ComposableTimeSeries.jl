@@ -1,12 +1,12 @@
 struct Custom{N, F, G, P <: NamedTuple} <: AbstractBlock
     forward::F
     inverse::G
-    parameters::P
-    nstate::Int
+    parameter_space::P
+    nhistory::Int
 end
 
 @doc raw"""
-    custom(forward; parameters, nstate, inverse = nothing, noise = true)
+    custom(forward; parameter_space, nhistory, inverse = nothing, noise = true)
 
 A block from a user's own ComposableRecurrences operators.
 
@@ -23,9 +23,9 @@ To add a block as a new type instead, implement the
 - `forward`: a function from the parameter values to the forward operator.
 
 # Keyword Arguments
-- `parameters`: a named tuple of TransformVariables transformations; with
+- `parameter_space`: a named tuple of TransformVariables transformations; with
   noise it includes `σ`, the scale of the noise.
-- `nstate`: the number of past values the operators start from.
+- `nhistory`: the number of past values the operators start from.
 - `inverse`: a function from the parameter values to the inverse operator,
   or `nothing`.
 - `noise`: whether the block adds `σ` times a standard draw to its input.
@@ -37,8 +37,8 @@ using ComposableTimeSeries: custom, simulate
 using ComposableRecurrences: Recurrence
 using TransformVariables: as, asℝ, asℝ₊
 ar = custom(
-    θ -> Recurrence(θ.φ); parameters = (φ = as(Vector, asℝ, 1), σ = asℝ₊),
-    nstate = 1
+    θ -> Recurrence(θ.φ); parameter_space = (φ = as(Vector, asℝ, 1), σ = asℝ₊),
+    nhistory = 1
 )
 simulate(ar, (φ = [0.5], σ = 1.0), [1.0, 0.0])
 
@@ -50,19 +50,21 @@ simulate(ar, (φ = [0.5], σ = 1.0), [1.0, 0.0])
 ```
 """
 function custom(
-        forward; parameters::NamedTuple, nstate::Integer, inverse = nothing,
-        noise::Bool = true
+        forward; parameter_space::NamedTuple, nhistory::Integer,
+        inverse = nothing, noise::Bool = true
     )
-    noise && !haskey(parameters, :σ) && throw(
+    noise && !haskey(parameter_space, :σ) && throw(
         ArgumentError("a block with noise needs a parameter `σ`")
     )
-    return Custom{noise, typeof(forward), typeof(inverse), typeof(parameters)}(
-        forward, inverse, parameters, _order(nstate)
+    return Custom{
+        noise, typeof(forward), typeof(inverse), typeof(parameter_space),
+    }(
+        forward, inverse, parameter_space, _order(nhistory)
     )
 end
 
-parameters(c::Custom) = c.parameters
-nstate(c::Custom) = c.nstate
+parameter_space(c::Custom) = c.parameter_space
+nhistory(c::Custom) = c.nhistory
 nnoise(::Custom{N}) where {N} = N ? 1 : 0
 noise_scale(::Custom{true}, θ) = θ.σ
 function build(c::Custom, θ)
@@ -83,10 +85,10 @@ function _check_operator(c::Custom, op, which)
         )
     )
     n = _lags(op)
-    n === nothing || n == c.nstate || throw(
+    n === nothing || n == c.nhistory || throw(
         ArgumentError(
-            "the $which operator reads $n lags but the block has nstate = " *
-                "$(c.nstate)"
+            "the $which operator reads $n lags but the block has nhistory = " *
+                "$(c.nhistory)"
         )
     )
     return op
@@ -102,7 +104,7 @@ function Base.show(io::IO, c::Custom)
     noise = nnoise(c) > 0 ? "with" : "without"
     return print(
         io, "custom block $noise noise, parameters ",
-        join(keys(c.parameters), ", "), ", nstate ", c.nstate
+        join(keys(c.parameter_space), ", "), ", nhistory ", c.nhistory
     )
 end
 

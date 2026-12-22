@@ -1,6 +1,6 @@
 @testsnippet VARLoop begin
-    using ComposableTimeSeries: VAR, AR, chain, Difference, replicate,
-        simulate, innovations, parameters, nstate, nnoise
+    using ComposableTimeSeries: VAR, AR, chain, Differencing, replicate,
+        simulate, innovations, parameter_space, nhistory, nnoise
     using Distributions: MvNormal, Normal, logpdf
     using LinearAlgebra: Diagonal
     using StableRNGs: StableRNG
@@ -31,9 +31,9 @@ end
     Σ = [1.0 0.3 0.0; 0.3 1.0 0.0; 0.0 0.0 1.0]
     d = b(θ; history = h, noise = θ -> MvNormal(Σ))
     @test logpdf(d, y) ≈ sum(logpdf(MvNormal(Σ), e) for e in eachcol(θ.σ .* ε))
-    @test keys(parameters(b)) == (:φ, :σ)
-    @test dimension(as(parameters(b))) == 3 * 3 * 2 + 3
-    @test nstate(b) == 2
+    @test keys(parameter_space(b)) == (:φ, :σ)
+    @test dimension(as(parameter_space(b))) == 3 * 3 * 2 + 3
+    @test nhistory(b) == 2
     @test nnoise(b) == 3
 end
 
@@ -51,7 +51,7 @@ end
     φ = 0.3 .* randn(rng, 2, 2, 1)
     u = randn(rng, 2, 20)
     quiet = VAR(2, 1; noise = false)
-    @test keys(parameters(quiet)) == (:φ,)
+    @test keys(parameter_space(quiet)) == (:φ,)
     @test nnoise(quiet) == 0
     y = simulate(quiet, (; φ), nothing; input = u)
     @test y ≈ var_loop(φ, u, zeros(2, 1))
@@ -70,22 +70,22 @@ end
     y = rand(StableRNG(1), d)
     @test size(y) == (2, 25)
     @test isfinite(logpdf(d, y))
-    m = chain(VAR(2, 1), Difference(1))
+    m = chain(VAR(2, 1), Differencing(1))
     z = rand(StableRNG(2), m(θ; length = 25))
     Δz = diff(hcat(zeros(2), z); dims = 2)
     @test innovations(m, θ, z) ≈ innovations(VAR(2, 1), θ, Δz)
     @test logpdf(m(θ), z) ≈ logpdf(d, Δz)
     @test_throws ArgumentError VAR(0, 1)
     @test_throws ArgumentError VAR(2, -1)
-    @test_throws ArgumentError simulate(VAR(2, 1), θ, randn(3, 5))
-    @test_throws ArgumentError simulate(VAR(2, 1), θ, randn(5))
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(VAR(2, 1), θ, randn(3, 5))
+    @test_throws DimensionMismatch simulate(VAR(2, 1), θ, randn(5))
+    @test_throws DimensionMismatch simulate(
         VAR(2, 1), θ, randn(2, 5); history = zeros(3, 1)
     )
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         VAR(2, 1), (φ = zeros(2, 2, 2), σ = θ.σ), randn(2, 5)
     )
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         VAR(2, 1), (φ = θ.φ, σ = [1.0]), randn(2, 5)
     )
     @test_throws ArgumentError replicate(VAR(2, 1), 2)

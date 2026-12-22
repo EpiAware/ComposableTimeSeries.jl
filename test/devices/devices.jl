@@ -1,6 +1,6 @@
 @testsnippet Devices begin
     using ComposableTimeSeries: ARIMA, GARCH, INGARCH, StochasticVolatility,
-        build, forecast, observe, parameters, replicate, simulate
+        build, forecast, observe, parameter_space, replicate, simulate
     using ComposableRecurrences: EXECUTOR, Threaded
     using Adapt: adapt
     using Base.ScopedValues: with
@@ -24,7 +24,7 @@ end
     @test Array(Yd) ≈ simulate(model, θ, E)
     @test logpdf(model(θ; operators = ops), JLArray(Y)) ≈ logpdf(model(θ), Y)
     # Forward-mode gradients run with dual numbers on the device.
-    t = as(parameters(model))
+    t = as(parameter_space(model))
     function loglik(x, Y, device)
         θx = transform(t, x)
         device || return logpdf(model(θx), Y)

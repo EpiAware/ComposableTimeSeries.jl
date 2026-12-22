@@ -52,7 +52,7 @@ function inverse_at!(
         y::AbstractVector
     )
     length(y) == t.p || throw(
-        ArgumentError("expected $(t.p) coefficients, got $(length(y))")
+        DimensionMismatch("expected $(t.p) coefficients, got $(length(y))")
     )
     φ = t.sign .* float.(y)
     for k in t.p:-1:1

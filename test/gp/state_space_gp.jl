@@ -1,7 +1,7 @@
 @testitem "StateSpaceGP is the exact Matérn Gaussian process" begin
     using ComposableTimeSeries
     using ComposableTimeSeries: StateSpaceGP, statespace, simulate,
-        parameters
+        parameter_space
     using KernelFunctions: Matern12Kernel, Matern32Kernel, Matern52Kernel,
         SqExponentialKernel, kernelmatrix, with_lengthscale
     using TemporalGPs: TemporalGPs
@@ -41,6 +41,6 @@
     end
     @test statespace(StateSpaceGP(Matern12Kernel()), θ).T[1, 1] ≈
         exp(-1 / θ.ℓ)
-    @test keys(parameters(StateSpaceGP(Matern32Kernel()))) == (:σ, :ℓ)
+    @test keys(parameter_space(StateSpaceGP(Matern32Kernel()))) == (:σ, :ℓ)
     @test_throws ArgumentError StateSpaceGP(SqExponentialKernel())
 end

@@ -1,5 +1,5 @@
 @testsnippet PartialAutocorrelations begin
-    using ComposableTimeSeries: AR, MA, ARIMA, parameters, simulate
+    using ComposableTimeSeries: AR, MA, ARIMA, parameter_space, simulate
     using TransformVariables: as, transform, transform_and_logjac, inverse,
         dimension
     using ForwardDiff: ForwardDiff
@@ -31,7 +31,7 @@ end
     rng = StableRNG(211)
     for p in (0, 1, 2, 5)
         b = AR(p; stationary = true, noise = false)
-        t = as(parameters(b))
+        t = as(parameter_space(b))
         x = 2 .* randn(rng, p)
         φ = transform(t, x).φ
         @test φ ≈ durbin_levinson_loop(tanh.(x))
@@ -41,16 +41,17 @@ end
         J = ForwardDiff.jacobian(z -> transform(t, z).φ, x)
         @test ℓ ≈ (p == 0 ? 0.0 : first(logabsdet(J)))
     end
-    @test keys(parameters(AR(2; stationary = true))) == (:φ, :σ)
+    @test keys(parameter_space(AR(2; stationary = true))) == (:φ, :σ)
     @test_throws ArgumentError inverse(
-        as(parameters(AR(1; stationary = true, noise = false))), (φ = [1.5],)
+        as(parameter_space(AR(1; stationary = true, noise = false))),
+        (φ = [1.5],)
     )
 end
 
 @testitem "Invertible MA coefficients" setup = [PartialAutocorrelations] begin
     rng = StableRNG(212)
     b = MA(3; invertible = true, noise = false)
-    t = as(parameters(b))
+    t = as(parameter_space(b))
     x = 2 .* randn(rng, 3)
     θ = transform(t, x).θ
     @test θ ≈ -durbin_levinson_loop(tanh.(x))
@@ -58,16 +59,16 @@ end
     @test inverse(t, (; θ)) ≈ x
     _, ℓ = transform_and_logjac(t, x)
     @test ℓ ≈ first(logabsdet(ForwardDiff.jacobian(z -> transform(t, z).θ, x)))
-    @test keys(parameters(MA(1; invertible = true))) == (:θ, :σ)
+    @test keys(parameter_space(MA(1; invertible = true))) == (:θ, :σ)
 end
 
 @testitem "Constrained coefficients run as the unbounded ones" setup =
     [PartialAutocorrelations] begin
     rng = StableRNG(213)
     x = randn(rng, 3)
-    θ = transform(as(parameters(AR(2; stationary = true))), x)
+    θ = transform(as(parameter_space(AR(2; stationary = true))), x)
     ε = randn(rng, 30)
     @test simulate(AR(2; stationary = true), θ, ε) == simulate(AR(2), θ, ε)
-    @inferred parameters(AR(2; stationary = true))
-    @inferred parameters(MA(2; invertible = true, noise = false))
+    @inferred parameter_space(AR(2; stationary = true))
+    @inferred parameter_space(MA(2; invertible = true, noise = false))
 end

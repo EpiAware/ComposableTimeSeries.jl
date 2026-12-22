@@ -27,7 +27,7 @@ end
 
 function _check_coupling(c, m, k, name)
     size(c) == (m, m, k) || throw(
-        ArgumentError(
+        DimensionMismatch(
             "`$name` has size $(size(c)); the block needs $((m, m, k))"
         )
     )
@@ -93,7 +93,7 @@ end
 _check_vector_rows(b::_VectorBlock, ::Nothing, what) = nothing
 function _check_vector_rows(b::_VectorBlock, x, what)
     x isa AbstractMatrix && size(x, 1) == b.m || throw(
-        ArgumentError(
+        DimensionMismatch(
             "the $what of a block over $(b.m) series need a matrix with " *
                 "$(_rows_text(b.m)), one per series"
         )

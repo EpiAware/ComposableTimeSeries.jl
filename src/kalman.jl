@@ -44,10 +44,10 @@ function linear_gaussian(block::AbstractBlock, θ; cov, mean = nothing)
     m = size(ss.T, 1)
     μ0 = mean === nothing ? zeros(eltype(ss.T), m) : mean
     length(μ0) == m || throw(
-        ArgumentError("the initial mean needs $m values, one per state")
+        DimensionMismatch("the initial mean needs $m values, one per state")
     )
     size(cov) == (m, m) || throw(
-        ArgumentError("the initial covariance needs to be $m × $m")
+        DimensionMismatch("the initial covariance needs to be $m × $m")
     )
     return _linear_gaussian(ss, μ0, cov)
 end

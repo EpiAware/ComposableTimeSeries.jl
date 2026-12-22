@@ -1,6 +1,6 @@
 @testsnippet FeedbackLoops begin
     using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, AR,
-        observe, simulate, innovations, parameters
+        observe, simulate, innovations, parameter_space
     using ComposableRecurrences: Resume
     using Distributions: Normal, Poisson, NegativeBinomial, logpdf, quantile
     using StableRNGs: StableRNG
@@ -48,7 +48,7 @@ end
     @test logpdf(o(θ; history = h), y) ≈ sum(
         logpdf.(Poisson.(feedback_loop(θ, identity, y, h.input, h.output)), y)
     )
-    @test keys(parameters(m)) == (:ω, :α, :β)
+    @test keys(parameter_space(m)) == (:ω, :α, :β)
 end
 
 @testitem "Log-linear INGARCH matches a hand loop" setup = [FeedbackLoops] begin
@@ -87,7 +87,7 @@ end
     θn = (ω = 0.3, α = [0.5], β = [0.2], r = 4.0)
     nb(λ, θ) = NegativeBinomial(θ.r, θ.r / (θ.r + λ))
     on = observe(
-        INGARCH(1, 1; loglinear = true), nb; parameters = (; r = asℝ₊)
+        INGARCH(1, 1; loglinear = true), nb; parameter_space = (; r = asℝ₊)
     )
     @test simulate(on, θn, nothing, u) ==
         first(draw_loop(θn, log1p, exp, nb, u))
@@ -129,7 +129,7 @@ end
     y = simulate(m, θ, η, rand(rng, 40))
     @test logpdf(m(θ; latent = η), y) ≈
         sum(logpdf.(Normal.(0, θ.τ .* exp.(hv ./ 2)), y))
-    @test keys(parameters(StochasticVolatility(2))) == (:φ, :σ, :τ)
+    @test keys(parameter_space(StochasticVolatility(2))) == (:φ, :σ, :τ)
 end
 
 @testitem "Feedback blocks fail visibly" setup = [FeedbackLoops] begin
@@ -145,10 +145,10 @@ end
     @test_throws ArgumentError simulate(
         m, θ, nothing; input = y, history = ([1.0], [1.0])
     )
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         m, θ, nothing; input = y, history = (input = [1.0, 2.0], output = [1.0])
     )
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         m, (ω = 1.0, α = [0.5], β = Float64[]),
         nothing; input = y
     )

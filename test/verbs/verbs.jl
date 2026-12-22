@@ -1,7 +1,7 @@
 @testsnippet VerbLoops begin
-    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Difference,
+    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Differencing,
         RandomWalk, ARIMA, SARIMA, chain, add, replicate, link, observe,
-        simulate, innovations, parameters
+        simulate, innovations, parameter_space
     using Distributions: Normal, Poisson, logpdf, quantile
     using StableRNGs: StableRNG
 
@@ -44,9 +44,9 @@ end
     @test innovations(m, θ, y) ≈ θ.σ .* ε
     @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
     @test logpdf(m(θ), y) ≈ logpdf(m(θ; noise = θ -> Normal(0, θ.σ)), y)
-    hand = chain(MA(2), AR(2; noise = false), Difference(1))
+    hand = chain(MA(2), AR(2; noise = false), Differencing(1))
     @test simulate(hand, θ, ε) == y
-    @test parameters(hand) == parameters(m)
+    @test parameter_space(hand) == parameter_space(m)
 end
 
 @testitem "SARIMA matches a hand loop" setup = [VerbLoops] begin
@@ -79,7 +79,7 @@ end
         simulate(AR(2), θ.cycle, ε.cycle; input = x)
     @test y ≈ cumsum(0.5 .* ε.level .+ x) .+
         arma_loop([1.0, -0.5, 0.2], [1.0], ε.cycle .+ x)
-    @test keys(parameters(m)) == (:level, :cycle)
+    @test keys(parameter_space(m)) == (:level, :cycle)
     @test_throws ArgumentError innovations(m, θ, y)
     @test_throws ArgumentError logpdf(m(θ; noise = θ -> Normal(0, 1)), y)
     @test_throws ArgumentError add()
@@ -115,7 +115,7 @@ end
     @test y == quantile.(Poisson.(μ), u)
     @test logpdf(o(θ; latent = ε), y) ≈ sum(logpdf.(Poisson.(μ), y))
     @test_throws ArgumentError logpdf(o(θ; latent = ε), Int[])
-    @test keys(parameters(o)) == (:φ, :σ)
+    @test keys(parameter_space(o)) == (:φ, :σ)
 end
 
 @testitem "A linked log likelihood is the density of the series" setup = [
@@ -150,12 +150,12 @@ end
     @test_throws ArgumentError simulate(s, (; level = θs.level), θs)
     clash = observe(
         AR(1), (μ, θ) -> Normal(μ, 1.0);
-        parameters = (; σ = parameters(AR(1)).σ)
+        parameter_space = (; σ = parameter_space(AR(1)).σ)
     )
-    @test_throws ArgumentError parameters(clash)
+    @test_throws ArgumentError parameter_space(clash)
     r = replicate(ARIMA(1, 0, 0), 2)
     θr = (θ = Float64[], σ = 1.0, φ = [0.5])
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         r, θr, ones(2, 3); history = (zeros(3, 0), zeros(3, 1), zeros(3, 0))
     )
     @test_throws ArgumentError replicate(r, 2)
@@ -163,14 +163,16 @@ end
     # A function with an inverse but no log Jacobian is rejected by `link`.
     @test_throws ArgumentError link(AR(1), Doubler())
     @test_throws ArgumentError chain(MA(1), AR(1))
-    @test_throws ArgumentError parameters(chain(AR(1), AR(1; noise = false)))
+    @test_throws ArgumentError parameter_space(
+        chain(AR(1), AR(1; noise = false))
+    )
     @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), [1.0])
     @test_throws ArgumentError chain()
     @test_throws ArgumentError SeasonalAR(1, 0)
-    @test_throws ArgumentError Difference(1; period = 0)
+    @test_throws ArgumentError Differencing(1; period = 0)
     m = ARIMA(1, 1, 0)
     θ = (θ = Float64[], σ = 1.0, φ = [0.5])
-    @test_throws ArgumentError simulate(m, θ, [1.0]; history = ([0.0],))
+    @test_throws DimensionMismatch simulate(m, θ, [1.0]; history = ([0.0],))
     # The AR step gives 0.5 * 2 + 1 = 2, and the sum adds it to 3.
     h = (Float64[], [2.0], [3.0])
     @test simulate(m, θ, [1.0]; history = h) ≈ [5.0]
@@ -183,18 +185,18 @@ end
     rng = StableRNG(16)
     y = randn(rng, 40)
     function objective(model, x, y)
-        θ, lj = transform_and_logjac(as(parameters(model)), x)
+        θ, lj = transform_and_logjac(as(parameter_space(model)), x)
         return logpdf(model(θ), y) + lj
     end
     for model in (
             ARIMA(2, 1, 1), SARIMA((1, 0, 1), (1, 1, 0), 4),
             link(ARIMA(1, 0, 0), identity),
         )
-        x = randn(rng, dimension(as(parameters(model))))
+        x = randn(rng, dimension(as(parameter_space(model))))
         @test (@inferred objective(model, x, y)) isa Float64
     end
     positive = link(ARIMA(1, 0, 0), exp)
-    x = randn(rng, dimension(as(parameters(positive))))
+    x = randn(rng, dimension(as(parameter_space(positive))))
     @test (@inferred objective(positive, x, exp.(y))) isa Float64
     s = add(level = RandomWalk(), cycle = AR(1))
     θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))

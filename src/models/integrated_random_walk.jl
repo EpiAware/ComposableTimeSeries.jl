@@ -45,7 +45,7 @@ struct IntegratedRandomWalk <: _StateBlock
     end
 end
 
-parameters(::IntegratedRandomWalk) = (; σ = asℝ₊)
+parameter_space(::IntegratedRandomWalk) = (; σ = asℝ₊)
 noise_scale(::IntegratedRandomWalk, θ) = θ.σ
 nnoise(::IntegratedRandomWalk) = 1
 _observation(b::IntegratedRandomWalk) = [i == 1 ? 1 : 0 for i in 1:(b.k)]

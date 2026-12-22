@@ -37,9 +37,9 @@ function SeasonalAR(P::Integer, s::Integer; noise::Bool = true)
     return SeasonalAR{noise}(_order(P), _period(s))
 end
 
-parameters(b::SeasonalAR{false}) = (; Φ = as(Vector, asℝ, b.P))
-parameters(b::SeasonalAR{true}) = (; Φ = as(Vector, asℝ, b.P), σ = asℝ₊)
-nstate(b::SeasonalAR) = b.P * b.s
+parameter_space(b::SeasonalAR{false}) = (; Φ = as(Vector, asℝ, b.P))
+parameter_space(b::SeasonalAR{true}) = (; Φ = as(Vector, asℝ, b.P), σ = asℝ₊)
+nhistory(b::SeasonalAR) = b.P * b.s
 nnoise(::SeasonalAR{true}) = 1
 noise_scale(::SeasonalAR{true}, θ) = θ.σ
 

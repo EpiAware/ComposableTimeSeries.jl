@@ -35,7 +35,7 @@ function ComposableTimeSeries.StateSpaceGP(kernel::KernelFunctions.Kernel)
     )
 end
 
-function ComposableTimeSeries.parameters(::_StateSpaceGP)
+function ComposableTimeSeries.parameter_space(::_StateSpaceGP)
     return (σ = asℝ₊, ℓ = asℝ₊)
 end
 ComposableTimeSeries.nnoise(::_StateSpaceGP{P}) where {P} = P

@@ -48,8 +48,8 @@ function SeasonalVAR(m::Integer, P::Integer, s::Integer; noise::Bool = true)
     return SeasonalVAR{noise}(_series_count(m), _order(P), _period(s))
 end
 
-parameters(b::SeasonalVAR) = _with_scales(b, (; Φ = _couplings(b, b.P)))
-nstate(b::SeasonalVAR) = b.P * b.s
+parameter_space(b::SeasonalVAR) = _with_scales(b, (; Φ = _couplings(b, b.P)))
+nhistory(b::SeasonalVAR) = b.P * b.s
 
 function build(b::SeasonalVAR, θ)
     Φ = _check_coupling(θ.Φ, b.m, b.P, "Φ")

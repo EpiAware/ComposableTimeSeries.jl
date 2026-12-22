@@ -99,8 +99,10 @@ end
     m = LocalLevelModel()
     kf = KalmanFilter()
     y = ones(3)
-    @test_throws ArgumentError logpdf(m(θ; cov = zeros(3, 3), filter = kf), y)
-    @test_throws ArgumentError logpdf(
+    @test_throws DimensionMismatch logpdf(
+        m(θ; cov = zeros(3, 3), filter = kf), y
+    )
+    @test_throws DimensionMismatch logpdf(
         m(θ; cov = zeros(2, 2), mean = zeros(3), filter = kf), y
     )
     @test_throws ArgumentError logpdf(m(θ; filter = kf), y)

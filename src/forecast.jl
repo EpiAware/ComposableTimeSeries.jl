@@ -148,7 +148,7 @@ function _statespace_forecast(ss, μ, Σ, ε, ε0)
     m = size(ss.T, 1)
     n = size(ss.Q, 1)
     ε isa AbstractMatrix && size(ε, 1) == n || throw(
-        ArgumentError(
+        DimensionMismatch(
             "the draws need a matrix with $(_rows_text(n)), one per noise " *
                 "term of the state-space form"
         )
@@ -167,7 +167,7 @@ _start(μ, Σ, ::Nothing) = reshape(copy(μ), length(μ), 1)
 function _start(μ, Σ, ε0)
     m = length(μ)
     length(ε0) == m ||
-        throw(ArgumentError("`ε0` needs $m values, one per state"))
+        throw(DimensionMismatch("`ε0` needs $m values, one per state"))
     return reshape(μ .+ psd_sqrt(Σ) * ε0, m, 1)
 end
 

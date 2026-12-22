@@ -38,8 +38,8 @@ simulate(LocalTrend(), (σ_level = 1.0, σ_slope = 1.0), ε)
 struct LocalTrend{D} <: _StateBlock end
 LocalTrend(; damped::Bool = false) = LocalTrend{damped}()
 
-parameters(::LocalTrend{false}) = (σ_level = asℝ₊, σ_slope = asℝ₊)
-parameters(::LocalTrend{true}) = (σ_level = asℝ₊, σ_slope = asℝ₊, φ = as𝕀)
+parameter_space(::LocalTrend{false}) = (σ_level = asℝ₊, σ_slope = asℝ₊)
+parameter_space(::LocalTrend{true}) = (σ_level = asℝ₊, σ_slope = asℝ₊, φ = as𝕀)
 noise_scale(::LocalTrend, θ) = [θ.σ_level, θ.σ_slope]
 _damping(::LocalTrend{false}, θ) = one(θ.σ_slope)
 _damping(::LocalTrend{true}, θ) = θ.φ

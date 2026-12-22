@@ -13,19 +13,19 @@ per series.
 
 # Interface
 
-  - [`parameters`](@ref): the parameters as a named tuple of
+  - [`parameter_space`](@ref): the parameters as a named tuple of
     TransformVariables.jl transformations, which map unconstrained values to
     the parameters and give the log Jacobian.
-  - [`nstate`](@ref): the number of past values the block starts from.
+  - [`nhistory`](@ref): the number of past values the block starts from.
   - [`nnoise`](@ref): the number of standard draws the block takes per step.
   - [`build`](@ref): the `forward` and `inverse` operators from parameter
     values.
   - [`noise_scale`](@ref): the scale on the standard draws, for a block with
     noise.
 
-Every block implements `parameters`, `nstate`, `nnoise` and `build`; only a
-block with noise implements `noise_scale`, and `build` may give
-`inverse = nothing` for a block with no inverse.
+Every block implements `parameter_space`, `nhistory` and `build`, which may
+give `inverse = nothing` for a block with no inverse.
+A block with noise also implements `nnoise` and `noise_scale`.
 [`simulate`](@ref), [`innovations`](@ref) and the distribution
 `block(θ)`, with `logpdf` and `rand`, work for any block that implements
 these.
@@ -34,7 +34,7 @@ these.
 abstract type AbstractBlock end
 
 @doc raw"""
-    parameters(block)
+    parameter_space(block)
 
 The parameters of `block`, as a named tuple of TransformVariables
 transformations from unconstrained values.
@@ -45,19 +45,19 @@ transformations from unconstrained values.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, parameters
+using ComposableTimeSeries: AR, parameter_space
 using TransformVariables: as, dimension
-dimension(as(parameters(AR(2))))
+dimension(as(parameter_space(AR(2))))
 
 # output
 
 3
 ```
 """
-function parameters end
+function parameter_space end
 
 @doc raw"""
-    nstate(block)
+    nhistory(block)
 
 The number of past values that `block` starts from.
 
@@ -70,15 +70,15 @@ operator.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, nstate
-nstate(AR(3))
+using ComposableTimeSeries: AR, nhistory
+nhistory(AR(3))
 
 # output
 
 3
 ```
 """
-function nstate end
+function nhistory end
 
 @doc raw"""
     nnoise(block)
@@ -91,8 +91,8 @@ The number of standard draws that `block` takes at each step.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, Difference, nnoise
-(nnoise(AR(1)), nnoise(AR(1; noise = false)), nnoise(Difference(1)))
+using ComposableTimeSeries: AR, Differencing, nnoise
+(nnoise(AR(1)), nnoise(AR(1; noise = false)), nnoise(Differencing(1)))
 
 # output
 
@@ -112,7 +112,7 @@ Only a block with noise defines it.
 # Arguments
 - `block`: a block with noise.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Examples
 
@@ -137,7 +137,7 @@ input).
 # Arguments
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Examples
 
@@ -168,14 +168,14 @@ ranges would.
 # Arguments
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 - `ε`: the standard draws, a vector with one per step, or `nothing`.
   A block without noise takes `nothing` and needs `input`.
 
 # Keyword Arguments
 - `input`: a series added to the noise before the forward operator, or
   `nothing`.
-- `history`: the [`nstate`](@ref) values before the first step, oldest
+- `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
 - `operators`: the operators to run, by default [`build`](@ref) of
   `block` and `θ`.
@@ -252,13 +252,13 @@ This passes `y` through the inverse operator and subtracts `input`.
 # Arguments
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 - `y`: the output series.
 
 # Keyword Arguments
 - `input`: a series subtracted after the inverse operator, or
   `nothing`.
-- `history`: the [`nstate`](@ref) values before the first step, oldest
+- `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
 - `operators`: the operators to run, by default [`build`](@ref) of
   `block` and `θ`.
@@ -343,14 +343,14 @@ _undrive(u, input) = u .- input
 # The starting values: zeros of the series' type when no history is given.
 # A matrix of series gets one row of starting values per series.
 function _history(block, x, ::Nothing)
-    return fill!(similar(x, Base.front(size(x))..., nstate(block)), 0)
+    return fill!(similar(x, Base.front(size(x))..., nhistory(block)), 0)
 end
 function _history(block, x, history)
     n = size(history, ndims(history))
-    n == nstate(block) || throw(
-        ArgumentError(
+    n == nhistory(block) || throw(
+        DimensionMismatch(
             "the history has $n values per series; " *
-                "the block needs $(nstate(block))"
+                "the block needs $(nhistory(block))"
         )
     )
     return history

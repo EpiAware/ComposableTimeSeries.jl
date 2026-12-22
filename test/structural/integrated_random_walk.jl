@@ -1,6 +1,6 @@
 @testsnippet SmoothBlocks begin
     using ComposableTimeSeries: IntegratedRandomWalk, RandomWalk,
-        statespace, simulate, innovations, parameters
+        statespace, simulate, innovations, parameter_space
     using Distributions: MvNormal, logpdf
     using GeneralisedFilters: KalmanFilter
     using LinearAlgebra: Symmetric
@@ -32,10 +32,10 @@ end
     ε = randn(rng, 1, 30)
     @test simulate(IntegratedRandomWalk(1), (; σ = 0.7), ε) ≈
         simulate(RandomWalk(), (; σ = 0.7), vec(ε))
-    @test keys(parameters(IntegratedRandomWalk(2))) == (:σ,)
-    @inferred parameters(IntegratedRandomWalk(2))
+    @test keys(parameter_space(IntegratedRandomWalk(2))) == (:σ,)
+    @inferred parameter_space(IntegratedRandomWalk(2))
     @test_throws ArgumentError IntegratedRandomWalk(0)
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         IntegratedRandomWalk(2), (; σ = 1.0), randn(rng, 2, 5)
     )
     @test_throws ArgumentError innovations(

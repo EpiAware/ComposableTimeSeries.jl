@@ -1,7 +1,7 @@
 @testsnippet VectorSpread begin
     using ComposableTimeSeries: VAR, VMA, SeasonalVAR, SeasonalVMA, VARIMA,
-        VSARIMA, SARIMA, ARIMA, chain, Difference, simulate, innovations,
-        parameters, nstate
+        VSARIMA, SARIMA, ARIMA, chain, Differencing, simulate, innovations,
+        parameter_space, nhistory
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -33,8 +33,8 @@ end
     @test innovations(b, θ, y; history = h) ≈ θ.σ .* ε
     @test logpdf(b(θ; history = h), y) ≈
         sum(logpdf.(Normal.(0, θ.σ), θ.σ .* ε))
-    @test keys(parameters(b)) == (:θ, :σ)
-    @test nstate(b) == 2
+    @test keys(parameter_space(b)) == (:θ, :σ)
+    @test nhistory(b) == 2
 end
 
 @testitem "Seasonal vector blocks spread their couplings" setup =
@@ -45,7 +45,7 @@ end
     y = simulate(SeasonalVAR(2, 2, 3), (; Φ, σ), ε)
     @test y ≈ simulate(VAR(2, 6), (φ = spread_loop(Φ, 3), σ), ε)
     @test innovations(SeasonalVAR(2, 2, 3), (; Φ, σ), y) ≈ σ .* ε
-    @test nstate(SeasonalVAR(2, 2, 3)) == 6
+    @test nhistory(SeasonalVAR(2, 2, 3)) == 6
     z = simulate(SeasonalVMA(2, 2, 3), (Θ = Φ, σ), ε)
     @test z ≈ simulate(VMA(2, 6), (θ = spread_loop(Φ, 3), σ), ε)
     @test innovations(SeasonalVMA(2, 2, 3), (Θ = Φ, σ), z) ≈ σ .* ε
@@ -64,7 +64,7 @@ end
     @test vec(y) ≈ simulate(SARIMA((1, 1, 1), (1, 1, 1), 4), θ, ε)
     @test logpdf(m(vθ), y) ≈
         logpdf(SARIMA((1, 1, 1), (1, 1, 1), 4)(θ), vec(y))
-    @test keys(parameters(m)) == (:θ, :σ, :Θ, :φ, :Φ)
+    @test keys(parameter_space(m)) == (:θ, :σ, :Θ, :φ, :Φ)
     a = VARIMA(1, 2, 1, 1)
     aθ = (θ = as_coupling([0.2]), σ = [0.8], φ = as_coupling([0.4, -0.2]))
     z = simulate(a, aθ, permutedims(ε))
@@ -80,7 +80,7 @@ end
     )
     ε = randn(rng, 3, 50)
     m = VARIMA(3, 2, 1, 1)
-    hand = chain(VMA(3, 1), VAR(3, 2; noise = false), Difference(1))
+    hand = chain(VMA(3, 1), VAR(3, 2; noise = false), Differencing(1))
     y = simulate(m, θ, ε)
     @test y == simulate(hand, θ, ε)
     @test innovations(m, θ, y) ≈ θ.σ .* ε
@@ -88,7 +88,7 @@ end
     @test size(rand(StableRNG(1), m(θ; length = 20))) == (3, 20)
     @test_throws ArgumentError VMA(0, 1)
     @test_throws ArgumentError SeasonalVAR(2, 1, 0)
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(
         VMA(2, 1), (θ = zeros(2, 2, 2), σ = [1.0, 1.0]), randn(2, 5)
     )
 end
@@ -99,7 +99,7 @@ end
             VAR(2, 1), VAR(2, 1; noise = false), VMA(2, 2),
             SeasonalVAR(2, 1, 4), SeasonalVMA(2, 1, 4; noise = false),
         )
-        @inferred parameters(b)
+        @inferred parameter_space(b)
     end
-    @inferred parameters(VSARIMA(2, (1, 1, 1), (1, 0, 1), 4))
+    @inferred parameter_space(VSARIMA(2, (1, 1, 1), (1, 0, 1), 4))
 end

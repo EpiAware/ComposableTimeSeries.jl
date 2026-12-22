@@ -10,7 +10,7 @@ end
 
 function _check_length(x, n, name)
     length(x) == n || throw(
-        ArgumentError("`$name` has length $(length(x)); the block needs $n")
+        DimensionMismatch("`$name` has length $(length(x)); the block needs $n")
     )
     return x
 end
