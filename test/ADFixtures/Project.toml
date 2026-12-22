@@ -20,6 +20,7 @@ GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
+SentinelArrays = "91c51154-3ec4-41a3-a24f-3f23e20d615c"
 StableRNGs = "860ef19b-820b-49d6-a774-d7a799459cd3"
 TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
@@ -31,7 +32,7 @@ ComposableTimeSeries = {path = "../.."}
 ComposedDistributions = {rev = "851d9f00e1551984470efc299ed9d25b91a15624", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {rev = "576ab4dc1f2b9b85c83144b3acf65d33bb98365b", url = "https://github.com/EpiAware/DistributionsInference.jl"}
-EpiAwareADTools = {rev = "91dfa228e78b3c9369f624667fe2f4ed4b358948", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwareADTools = {rev = "4794d0c32678f1b43312f5d7f974c30c70b2f6d4", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]
 ADTypes = "1"
@@ -49,6 +50,7 @@ GeneralisedFilters = "0.5"
 KernelFunctions = "0.10, 0.11"
 Mooncake = "0.5"
 ReverseDiff = "1"
+SentinelArrays = "1"
 StableRNGs = "1"
 TemporalGPs = "0.7"
 TransformVariables = "0.8"
