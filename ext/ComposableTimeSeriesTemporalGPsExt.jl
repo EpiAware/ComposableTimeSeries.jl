@@ -84,10 +84,44 @@ function _stationary(b::_StateSpaceGP{P}, θ) where {P}
     return s .* _unit_stationary(b) .* permutedims(s)
 end
 
-function _step_covariance(b::_StateSpaceGP, θ)
+function _step_covariance(b::_StateSpaceGP{P}, θ) where {P}
     A = ComposableTimeSeries._transition(b, θ)
     P∞ = _stationary(b, θ)
-    return A, P∞, P∞ - A * P∞ * permutedims(A)
+    λ = sqrt(2P - 1) / θ.ℓ
+    # At long length scales the difference cancels, so the covariance is
+    # integrated; at short ones `A P∞ Aᵀ` is small and the difference is exact.
+    Q = λ < 5 ? _integrated_noise(λ, θ.σ, Val(P)) : P∞ - A * P∞ * permutedims(A)
+    return A, P∞, Q
+end
+
+# White noise of variance `q` drives the last derivative of `(D + λ)^P x`, and
+# state `i` responds after time `s` by `gᵢ(s) e^{-λs}`, a polynomial, so the
+# covariance is `q ∫₀¹ gᵢ(s) gⱼ(s) e^{-2λs} ds`.
+function _integrated_noise(λ, σ, ::Val{P}) where {P}
+    q = σ^2 * λ^(2P - 1) * 2 * 4^(P - 1) * factorial(P - 1)^2 /
+        factorial(2P - 2)
+    G = [_response(λ, i, j, P) for i in 0:(P - 1), j in 0:(P - 1)]
+    M = [_moment(j + k, 2λ) for j in 0:(P - 1), k in 0:(P - 1)]
+    return q .* (G * M * permutedims(G))
+end
+
+# The coefficient of `s^j` in the `i`th derivative of `s^(P - 1) e^{-λs}`,
+# over `(P - 1)! e^{-λs}`.
+function _response(λ, i, j, P)
+    n = P - 1 - j
+    0 <= n <= i || return zero(λ)
+    return binomial(i, n) * (-λ)^(i - n) / factorial(j)
+end
+
+# `∫₀¹ s^m e^{-cs} ds`, by a series of positive terms.
+function _moment(m, c)
+    term = inv(oftype(c, m + 1))
+    total = term
+    for k in 1:60
+        term = term * c / (m + 1 + k)
+        total += term
+    end
+    return exp(-c) * total
 end
 
 # Correlated noise across the states: the lower Cholesky factor of the step

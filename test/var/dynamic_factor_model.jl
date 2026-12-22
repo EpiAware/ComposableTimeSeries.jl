@@ -77,5 +77,6 @@ end
     @test_throws DimensionMismatch simulate(
         l, merge(θ, (; Λ = ones(2, 1))), [1.0, 0.0]
     )
-    @test_throws ArgumentError loadings(AR(1), 0, 3)
+    @test_throws DimensionMismatch loadings(AR(1), 0, 3)
+    @test_throws DimensionMismatch loadings(VAR(2, 1), 3, 4)
 end

@@ -37,6 +37,7 @@ using Random: AbstractRNG
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
+using LogExpFunctions: log1pexp
 using EpiAwareADTools: psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, VectorTransform, as, asℝ,

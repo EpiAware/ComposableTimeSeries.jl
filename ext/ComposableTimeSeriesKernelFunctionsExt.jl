@@ -64,6 +64,7 @@ function ComposableTimeSeries.parameter_space(b::_HSGP)
     return (ℓ = asℝ₊, σ = asℝ₊, β = as(Vector, asℝ, b.m))
 end
 ComposableTimeSeries.nhistory(::_HSGP) = 0
+ComposableTimeSeries._runs_operators(::_HSGP) = false
 
 function ComposableTimeSeries.build(b::_HSGP, θ)
     scale = _scales(b.kernel, _frequencies(b), θ.ℓ, θ.σ)

@@ -1,6 +1,6 @@
 @testsnippet FeedbackLoops begin
     using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, AR,
-        observe, simulate, innovations, parameter_space
+        observe, simulate, innovations, parameter_space, link, chain
     using ComposableRecurrences: Resume
     using Distributions: Normal, Poisson, NegativeBinomial, logpdf, quantile
     using StableRNGs: StableRNG
@@ -156,4 +156,20 @@ end
     @test_throws ArgumentError logpdf(o(θ; latent = y), y)
     @test_throws ArgumentError logpdf(o(θ; input = y), y)
     @test_throws ArgumentError simulate(o, θ, y, [0.5, 0.5, 0.5])
+    @test_throws ArgumentError observe(link(m, log), (l, θ) -> Poisson(exp(l)))
+    @test_throws ArgumentError chain(AR(1), m)
+end
+
+@testitem "Feedback draws keep the type of the intercept" setup = [
+    FeedbackLoops,
+] begin
+    using ForwardDiff: ForwardDiff
+    o = observe(GARCH(1, 1), (v, θ) -> Normal(0, sqrt(v)))
+    u = [0.2, 0.7, 0.9]
+    f(ω) = sum(abs2, simulate(o, (; ω, α = [0.3], β = [0.2]), nothing, u))
+    h = 1.0e-6
+    slope = (f(1 + h) - f(1 - h)) / 2h
+    @test ForwardDiff.derivative(f, 1.0) ≈ slope rtol = 1.0e-6
+    θ32 = (ω = 0.1, α = [0.3f0], β = [0.2f0])
+    @test eltype(simulate(o, θ32, nothing, u)) == Float64
 end

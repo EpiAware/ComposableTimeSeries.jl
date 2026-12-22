@@ -4,6 +4,7 @@
     using DistributionsInference: DistributionsInference as DI,
         parameter_rows, reconstruct_rows, distribution_to_logdensity
     using Distributions: Normal, Exponential, Beta, logpdf
+    using GeneralisedFilters: KalmanFilter
     using LogDensityProblems: LogDensityProblems
     using StableRNGs: StableRNG
 
@@ -53,13 +54,42 @@
     )
 
     # The rebuilt model owns copies of the template's arrays.
-    cov = [2.0 0.0; 0.0 2.0]
+    θa = (φ = [0.5, -0.2], σ = 1.0)
+    priors = (; σ = Exponential(1))
     h = [0.1, 0.2]
-    dc = AR(2)(
-        (φ = [0.5, -0.2], σ = 1.0); cov, history = h,
-        priors = (; σ = Exponential(1))
-    )
-    rc = reconstruct_rows(dc, [0.8])
-    @test rc.cov == cov && rc.cov !== cov
-    @test rc.history == h && rc.history !== h
+    rh = reconstruct_rows(AR(2)(θa; history = h, priors), [0.8])
+    @test rh.history == h
+    @test rh.history !== h
+    cov = [2.0 0.0; 0.0 2.0]
+    filtered = AR(2)(θa; filter = KalmanFilter(), cov, priors)
+    rc = reconstruct_rows(filtered, [0.8])
+    @test rc.cov == cov
+    @test rc.cov !== cov
+end
+
+@testitem "Priors that would be ignored are errors" begin
+    using ComposableTimeSeries: AR, MA, RandomWalk, add, observe
+    using DistributionsInference: parameter_rows
+    using Distributions: Exponential, Normal
+
+    θ = (φ = [0.5, 0.1], σ = 1.0)
+    @test_throws ArgumentError AR(2)(θ; priors = (; phi = Normal()))
+    counts = observe(AR(2), (μ, θ) -> Normal(μ, 1))
+    @test_throws ArgumentError counts(θ; priors = (; phi = Normal()))
+    s = add(level = RandomWalk(), cycle = AR(2))
+    θs = (level = (; σ = 1.0), cycle = θ)
+    @test_throws ArgumentError s(θs; priors = (; level = (; s = Normal())))
+    @test_throws ArgumentError s(θs; priors = (; level = Exponential(1)))
+    @test_throws ArgumentError AR(2)(θ; priors = (; σ = (; σ = Normal())))
+
+    # Coefficients kept in the stationary region take no prior, and their
+    # support is the range each can take there.
+    ar = AR(2; stationary = true)
+    @test_throws ArgumentError parameter_rows(ar(θ; priors = (; φ = Normal())))
+    rows = parameter_rows(ar(θ; priors = (; σ = Exponential(1))))
+    @test [r.support for r in rows] == [(-2.0, 2.0), (-1.0, 1.0), (0.0, Inf)]
+    ma = MA(3; invertible = true)
+    rows = parameter_rows(ma((θ = [0.1, 0.1, 0.1], σ = 1.0)))
+    @test [r.support for r in rows[1:3]] ==
+        [(-3.0, 3.0), (-3.0, 3.0), (-1.0, 1.0)]
 end

@@ -21,12 +21,14 @@ end
 
 # Step k maps φ⁽ᵏ⁻¹⁾ through `I - rₖ J`, with `J` the reversal of k - 1
 # values, whose eigenvalues are 1 (⌈(k-1)/2⌉ times) and -1 (⌊(k-1)/2⌋ times);
-# `tanh` adds log(1 - rₖ²).
-function _partial_logjac(r)
-    ℓ = sum(log1p.(-r .^ 2); init = zero(eltype(r)))
-    for k in eachindex(r)
+# `tanh` adds log(1 - rₖ²). `tanh(x)` rounds to ±1 at large x, so log(1 ± rₖ)
+# is log(2) - log(1 + exp(∓2xₖ)).
+function _partial_logjac(x)
+    ℓ = zero(float(eltype(x)))
+    for k in eachindex(x)
         n = k - 1
-        ℓ += cld(n, 2) * log1p(-r[k]) + fld(n, 2) * log1p(r[k])
+        ℓ += (n + 2) * log(oftype(ℓ, 2)) - (cld(n, 2) + 1) * log1pexp(2x[k]) -
+            (fld(n, 2) + 1) * log1pexp(-2x[k])
     end
     return ℓ
 end
@@ -35,9 +37,9 @@ function transform_with(
         flag::LogJacFlag, t::_PartialAutocorrelations, x::AbstractVector,
         index
     )
-    r = tanh.(x[index:(index + t.p - 1)])
-    φ = t.sign .* _durbin_levinson(r)
-    ℓ = flag isa NoLogJac ? flag : _partial_logjac(r)
+    z = x[index:(index + t.p - 1)]
+    φ = t.sign .* _durbin_levinson(tanh.(z))
+    ℓ = flag isa NoLogJac ? flag : _partial_logjac(z)
     return φ, ℓ, index + t.p
 end
 

@@ -62,6 +62,28 @@ end
     @test keys(parameter_space(MA(1; invertible = true))) == (:θ, :σ)
 end
 
+@testitem "The log Jacobian holds where tanh rounds to one" setup = [
+    PartialAutocorrelations,
+] begin
+    for b in (
+            AR(3; stationary = true, noise = false),
+            MA(3; invertible = true, noise = false),
+        )
+        t = as(parameter_space(b))
+        ℓ(x) = last(transform_and_logjac(t, x))
+        for x in ([19.0, -0.3, 25.0], [-400.0, 1.0, 0.2])
+            @test ℓ(x) ≈ Float64(ℓ(big.(x)))
+            @test ForwardDiff.gradient(ℓ, x) ≈
+                Float64.(ForwardDiff.gradient(ℓ, big.(x)))
+        end
+    end
+    t = as(parameter_space(AR(1; stationary = true, noise = false)))
+    ℓ(x) = last(transform_and_logjac(t, [x]))
+    # log(1 - tanh(x)^2) tends to 2 log(2) - 2x.
+    @test ℓ(30.0) ≈ 2 * log(2) - 60
+    @test ForwardDiff.derivative(ℓ, 30.0) ≈ -2
+end
+
 @testitem "Constrained coefficients run as the unbounded ones" setup =
     [PartialAutocorrelations] begin
     rng = StableRNG(213)

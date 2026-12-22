@@ -320,6 +320,16 @@ function _check_series(x, what)
     return nothing
 end
 
+# `map` over series of different lengths would stop at the shorter one.
+function _check_steps(μ, x, what)
+    size(μ) == size(x) || throw(
+        DimensionMismatch(
+            "the $what have size $(size(x)), but the model gives $(size(μ))"
+        )
+    )
+    return nothing
+end
+
 _noise(block, θ, ::Nothing) = nothing
 function _noise(block, θ, ε)
     nnoise(block) > 0 || throw(

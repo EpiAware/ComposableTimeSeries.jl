@@ -46,7 +46,11 @@ simulate(m, θ, [1.0 0.0])
 ```
 """
 function loadings(block::AbstractBlock, k::Integer, m::Integer)
-    return Loaded(block, _series_count(k), _series_count(m))
+    n = _nseries(block)
+    k == n || throw(
+        DimensionMismatch("the block has $n series, but `k` is $k")
+    )
+    return Loaded(block, Int(k), _series_count(m))
 end
 
 function parameter_space(l::Loaded)
@@ -60,6 +64,7 @@ nnoise(l::Loaded) = nnoise(l.block)
 noise_scale(l::Loaded, θ) = noise_scale(l.block, θ)
 build(l::Loaded, θ) = build(l.block, θ)
 _vector_state(::Loaded) = true
+_runs_operators(::Loaded) = false
 
 function _check_loadings(l::Loaded, θ)
     size(θ.Λ) == (l.m, l.k) || throw(
