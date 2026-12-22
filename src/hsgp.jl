@@ -7,13 +7,25 @@ struct _HSGP{D, T} <: AbstractBlock
     L::T
 end
 
-# The square roots of the Laplacian eigenvalues, and the basis at the
-# centred steps.
+# The square roots of the Laplacian eigenvalues.
 _frequencies(b::_HSGP) = [π * j / (2b.L) for j in 1:b.m]
+
+# The basis, one row per step. With `a = π (x + L) / 2L` the functions are
+# `sin(j a)`, from `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so
+# each step takes one sine. It is built on each call, as Enzyme needs runtime
+# activity for a block that holds an array.
 function _basis(b::_HSGP)
-    x = (1:b.n) .- (b.n + 1) / 2
-    ω = _frequencies(b)
-    return [sin(ω[j] * (x[t] + b.L)) / sqrt(b.L) for t in 1:b.n, j in 1:b.m]
+    Φ = Matrix{Float64}(undef, b.n, b.m)
+    for t in 1:b.n
+        a = π * (t - (b.n + 1) / 2 + b.L) / (2b.L)
+        twice = 2cos(a)
+        previous, current = 0.0, sin(a) / sqrt(b.L)
+        for j in 1:b.m
+            Φ[t, j] = current
+            previous, current = current, twice * current - previous
+        end
+    end
+    return Φ
 end
 
 @doc raw"""
