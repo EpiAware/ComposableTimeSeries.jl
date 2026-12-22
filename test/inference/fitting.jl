@@ -1,6 +1,6 @@
 @testsnippet Fitting begin
     using ComposableTimeSeries: ARIMA, INGARCH, LocalLevelModel, observe,
-        simulate, parameters
+        simulate, parameter_space
     using ADTypes: AutoForwardDiff
     using DistributionsInference: DistributionsInference as DI,
         distribution_to_logdensity, distribution_to_turing,
@@ -31,7 +31,7 @@ end
 @testitem "Maximum likelihood on the conditional likelihood" setup = [
     Fitting,
 ] begin
-    θ = maximise(θ -> logpdf(m(θ), y), as(parameters(m)))
+    θ = maximise(θ -> logpdf(m(θ), y), as(parameter_space(m)))
     # The conditional likelihood from a zero history has a closed form.
     x = vcat(0.0, y[1:(end - 1)])
     φ = sum(y .* x) / sum(abs2, x)
@@ -49,7 +49,7 @@ end
     z = simulate(ll, θ0, (level = randn(rng, 200), irregular = randn(rng, 200)))
     cov, mean = [1.0e6 0.0; 0.0 0.0], [z[1], 0.0]
     exact(θ) = logpdf(ll(θ; filter = KalmanFilter(), cov, mean), z)
-    θ = maximise(exact, as(parameters(ll)))
+    θ = maximise(exact, as(parameter_space(ll)))
     s = SSM.LocalLevel(z)
     SSM.fit!(s)
     σε, σl = sqrt.(SSM.get_constrained_values(s))

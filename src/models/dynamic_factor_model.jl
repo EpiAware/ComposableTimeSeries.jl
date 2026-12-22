@@ -14,11 +14,8 @@ Its parameters are `factors`, with `φ`, `σ` and `Λ`, and `irregular`, with
 an empty `φ` and `σ`.
 Draws are named tuples of a `k`-row matrix for the factors and an `m`-row
 matrix for the irregular terms.
-The model has more noise terms than series, so its likelihood needs a
-filter: with GeneralisedFilters.jl loaded,
-`logpdf(model(θ; filter = KalmanFilter(), cov), y)` gives it.
-The scales of `Λ` and of the factors' noise are not separately identified;
-fix the factors' `σ`, such as to ones, when fitting.
+The model has more noise terms than series, so its likelihood needs a filter.
+Fix the factors' `σ`, such as to ones, when fitting; see [`loadings`](@ref).
 
 # Arguments
 - `m`: the number of series.
@@ -30,8 +27,8 @@ fix the factors' `σ`, such as to ones, when fitting.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: DynamicFactorModel, parameters
-keys(parameters(DynamicFactorModel(5, 2)))
+using ComposableTimeSeries: DynamicFactorModel, parameter_space
+keys(parameter_space(DynamicFactorModel(5, 2)))
 
 # output
 

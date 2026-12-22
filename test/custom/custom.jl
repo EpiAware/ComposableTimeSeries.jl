@@ -1,6 +1,6 @@
 @testsnippet SmoothCapBlock begin
-    using ComposableTimeSeries: AR, Difference, custom, chain, add, simulate,
-        innovations, parameters, nnoise
+    using ComposableTimeSeries: AR, Differencing, custom, chain, add, simulate,
+        innovations, parameter_space, nnoise
     using ComposableRecurrences: ComposableRecurrences, Recurrence,
         Convolution
     using Distributions: Normal, logpdf
@@ -21,10 +21,10 @@
 
     capped = custom(
         θ -> Recurrence(θ.φ; modifiers = (SmoothCap(θ.a, θ.c),));
-        parameters = (
+        parameter_space = (
             φ = as(Vector, asℝ, 1), σ = asℝ₊, a = as𝕀, c = asℝ₊,
         ),
-        nstate = 1
+        nhistory = 1
     )
 
     function capped_loop(θ, u)
@@ -47,7 +47,7 @@ end
     y = simulate(capped, θ, ε; input = x)
     @test y ≈ capped_loop(θ, θ.σ .* ε .+ x)
     @test nnoise(capped) == 1
-    @test keys(parameters(capped)) == (:φ, :σ, :a, :c)
+    @test keys(parameter_space(capped)) == (:φ, :σ, :a, :c)
     @test_throws ArgumentError innovations(capped, θ, y)
 end
 
@@ -55,7 +55,7 @@ end
     rng = StableRNG(22)
     θ = (φ = [0.7], σ = 0.6, a = 0.4, c = 1.5)
     ε = randn(rng, 40)
-    y = simulate(chain(capped, Difference(1)), θ, ε)
+    y = simulate(chain(capped, Differencing(1)), θ, ε)
     @test y ≈ cumsum(capped_loop(θ, θ.σ .* ε))
     m = add(capped = capped, cycle = AR(1))
     θs = (capped = θ, cycle = (φ = [0.5], σ = 1.0))
@@ -71,7 +71,7 @@ end
     ar = custom(
         θ -> Recurrence(θ.φ);
         inverse = θ -> Convolution(vcat(1.0, -θ.φ)),
-        parameters = (φ = as(Vector, asℝ, 2), σ = asℝ₊), nstate = 2
+        parameter_space = (φ = as(Vector, asℝ, 2), σ = asℝ₊), nhistory = 2
     )
     θ = (φ = [0.5, -0.2], σ = 0.8)
     ε = randn(rng, 40)
@@ -84,42 +84,43 @@ end
 
 @testitem "custom checks its arguments" setup = [SmoothCapBlock] begin
     @test_throws ArgumentError custom(
-        θ -> Recurrence(θ.φ); parameters = (; φ = as(Vector, asℝ, 1)),
-        nstate = 1
+        θ -> Recurrence(θ.φ); parameter_space = (; φ = as(Vector, asℝ, 1)),
+        nhistory = 1
     )
     quiet = custom(
-        θ -> Recurrence(θ.φ); parameters = (; φ = as(Vector, asℝ, 1)),
-        nstate = 1, noise = false
+        θ -> Recurrence(θ.φ); parameter_space = (; φ = as(Vector, asℝ, 1)),
+        nhistory = 1, noise = false
     )
     @test nnoise(quiet) == 0
     @test simulate(quiet, (; φ = [0.5]), nothing; input = [1.0, 0.0]) ≈
         [1.0, 0.5]
     @test_throws ArgumentError custom(
-        θ -> Recurrence(θ.φ); parameters = (; φ = as(Vector, asℝ, 1)),
-        nstate = -1, noise = false
+        θ -> Recurrence(θ.φ); parameter_space = (; φ = as(Vector, asℝ, 1)),
+        nhistory = -1, noise = false
     )
 end
 
 @testitem "custom checks its operators" setup = [SmoothCapBlock] begin
     bad_type = custom(
-        θ -> θ.φ; parameters = (; φ = as(Vector, asℝ, 1)), nstate = 1,
+        θ -> θ.φ; parameter_space = (; φ = as(Vector, asℝ, 1)), nhistory = 1,
         noise = false
     )
     @test_throws ArgumentError simulate(
         bad_type, (; φ = [0.5]), nothing; input = [1.0]
     )
     short = custom(
-        θ -> Recurrence(θ.φ); parameters = (; φ = as(Vector, asℝ, 2)),
-        nstate = 1, noise = false
+        θ -> Recurrence(θ.φ); parameter_space = (; φ = as(Vector, asℝ, 2)),
+        nhistory = 1, noise = false
     )
     @test_throws ArgumentError simulate(
         short, (; φ = [0.5, 0.1]), nothing; input = [1.0]
     )
     bad_inverse = custom(
         θ -> Recurrence(θ.φ); inverse = θ -> Convolution([1.0]),
-        parameters = (; φ = as(Vector, asℝ, 1)), nstate = 1, noise = false
+        parameter_space = (; φ = as(Vector, asℝ, 1)), nhistory = 1,
+        noise = false
     )
     @test_throws ArgumentError innovations(bad_inverse, (; φ = [0.5]), [1.0])
     @test sprint(show, capped) ==
-        "custom block with noise, parameters φ, σ, a, c, nstate 1"
+        "custom block with noise, parameters φ, σ, a, c, nhistory 1"
 end

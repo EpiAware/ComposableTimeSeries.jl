@@ -10,15 +10,12 @@ end
 
 function _check_length(x, n, name)
     length(x) == n || throw(
-        ArgumentError("`$name` has length $(length(x)); the block needs $n")
+        DimensionMismatch("`$name` has length $(length(x)); the block needs $n")
     )
     return x
 end
 
 # Lag coefficients `c` placed at every `s`-th lag, zero between them.
-# The kernels stay dense: ComposableRecurrences' sparse `Lags` takes no empty
-# lag list, so an order of 0 would change the kernel type, and it is a
-# recurrence kernel only, while the inverses are convolutions.
 _spread(c, s) = vec(permutedims(c) .* vcat(zeros(Int, s - 1), 1))
 
 _autoregression(φ) = (

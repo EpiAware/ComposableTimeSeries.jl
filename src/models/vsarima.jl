@@ -13,7 +13,7 @@ each series is differenced on its own.
 
 This is `chain(VMA(m, q), SeasonalVMA(m, Q, s; noise = false),
 VAR(m, p; noise = false), SeasonalVAR(m, P, s; noise = false),
-Difference(d), Difference(D; period = s))`, with independent normal noise as
+Differencing(d), Differencing(D; period = s))`, with independent normal noise as
 the default noise model for its distribution.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`, as for [`SARIMA`](@ref) but with an
@@ -28,8 +28,8 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`, as for [`SARIMA`](@ref) but with an
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: VSARIMA, parameters
-keys(parameters(VSARIMA(2, (1, 0, 1), (1, 1, 0), 12)))
+using ComposableTimeSeries: VSARIMA, parameter_space
+keys(parameter_space(VSARIMA(2, (1, 0, 1), (1, 1, 0), 12)))
 
 # output
 
@@ -43,7 +43,7 @@ function VSARIMA(
     return chain(
         VMA(m, q), SeasonalVMA(m, Q, s; noise = false),
         VAR(m, p; noise = false), SeasonalVAR(m, P, s; noise = false),
-        Difference(d), Difference(D; period = s)
+        Differencing(d), Differencing(D; period = s)
     )
 end
 
@@ -56,7 +56,7 @@ A vector ARIMA model over `m` series:
 \phi(B) (1 - B)^d y_t = \theta(B) (\sigma \odot \epsilon_t).
 ```
 
-This is `chain(VMA(m, q), VAR(m, p; noise = false), Difference(d))`, with
+This is `chain(VMA(m, q), VAR(m, p; noise = false), Differencing(d))`, with
 independent normal noise as the default noise model for its distribution.
 
 Parameters: `θ`, `σ` and `φ`, as for [`VSARIMA`](@ref).
@@ -68,8 +68,8 @@ Parameters: `θ`, `σ` and `φ`, as for [`VSARIMA`](@ref).
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: VARIMA, parameters
-keys(parameters(VARIMA(2, 1, 1, 1)))
+using ComposableTimeSeries: VARIMA, parameter_space
+keys(parameter_space(VARIMA(2, 1, 1, 1)))
 
 # output
 
@@ -77,5 +77,5 @@ keys(parameters(VARIMA(2, 1, 1, 1)))
 ```
 """
 function VARIMA(m::Integer, p::Integer, d::Integer, q::Integer)
-    return chain(VMA(m, q), VAR(m, p; noise = false), Difference(d))
+    return chain(VMA(m, q), VAR(m, p; noise = false), Differencing(d))
 end

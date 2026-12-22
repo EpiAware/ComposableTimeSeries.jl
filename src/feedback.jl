@@ -10,7 +10,7 @@
 # Each block gives `_feed` and `_unfeed`, the maps `f` and `g`.
 abstract type _FeedbackBlock <: AbstractBlock end
 
-nstate(b::_FeedbackBlock) = (input = b.p, output = b.q)
+nhistory(b::_FeedbackBlock) = (input = b.p, output = b.q)
 
 function build(b::_FeedbackBlock, θ)
     α = _check_length(θ.α, b.p, "α")
@@ -53,8 +53,8 @@ function _feedback_history(b::_FeedbackBlock, x, T, ::Nothing)
 end
 function _feedback_history(b::_FeedbackBlock, x, T, history::NamedTuple)
     _check_keys(history, (:input, :output), "the history")
-    _check_length(history.input, b.p, "the input history")
-    _check_length(history.output, b.q, "the output history")
+    _check_length(history.input, b.p, "history.input")
+    _check_length(history.output, b.q, "history.output")
     return history
 end
 function _feedback_history(b::_FeedbackBlock, x, T, history)

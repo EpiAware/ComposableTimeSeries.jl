@@ -20,9 +20,8 @@ A few latent factors loaded onto many series, plus noise for each series,
 is a dynamic factor model, as [`DynamicFactorModel`](@ref) builds.
 Its parameters are those of `block` and `Λ`, an `m × k` array on the real
 line, and its draws and history are those of `block`.
-With `m > k` the map has no inverse, so the likelihood needs a filter:
-with GeneralisedFilters.jl loaded, `logpdf(model(θ; filter = KalmanFilter(),
-cov), y)` gives it, through the state-space form of `block`.
+It has no inverse, so its likelihood needs a filter and a state-space form of
+`block`.
 The scales of `Λ` and of the factors' noise are not separately identified;
 fix one of them when fitting.
 
@@ -50,13 +49,13 @@ function loadings(block::AbstractBlock, k::Integer, m::Integer)
     return Loaded(block, _series_count(k), _series_count(m))
 end
 
-function parameters(l::Loaded)
+function parameter_space(l::Loaded)
     return _merge(
-        (parameters(l.block), (; Λ = as(Array, asℝ, l.m, l.k))),
+        (parameter_space(l.block), (; Λ = as(Array, asℝ, l.m, l.k))),
         "the block and its loadings"
     )
 end
-nstate(l::Loaded) = nstate(l.block)
+nhistory(l::Loaded) = nhistory(l.block)
 nnoise(l::Loaded) = nnoise(l.block)
 noise_scale(l::Loaded, θ) = noise_scale(l.block, θ)
 build(l::Loaded, θ) = build(l.block, θ)
@@ -64,7 +63,7 @@ _vector_state(::Loaded) = true
 
 function _check_loadings(l::Loaded, θ)
     size(θ.Λ) == (l.m, l.k) || throw(
-        ArgumentError(
+        DimensionMismatch(
             "`Λ` has size $(size(θ.Λ)); the block needs $((l.m, l.k))"
         )
     )
@@ -89,7 +88,6 @@ _as_rows(x::AbstractMatrix) = x
 function _innovations(::Loaded, θ, y, input, history, operators)
     return _needs_kalman("a block loaded onto more series")
 end
-_noise_model(::Loaded) = _needs_kalman("a block loaded onto more series")
 
 function statespace(l::Loaded, θ)
     ss = statespace(l.block, θ)

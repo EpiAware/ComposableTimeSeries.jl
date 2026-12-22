@@ -8,7 +8,7 @@ object.
 """
 module ComposableTimeSeriesDistributionsInferenceExt
 
-using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameters
+using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameter_space
 using TransformVariables: as, dimension, transform
 import DistributionsInference: parameter_rows, reconstruct_rows
 
@@ -59,7 +59,7 @@ function _rows!(out, name, θ::Real, lower, upper, prior)
 end
 
 function parameter_rows(d::BoundModel)
-    t = as(parameters(d.model))
+    t = as(parameter_space(d.model))
     lower = transform(t, fill(-Inf, dimension(t)))
     upper = transform(t, fill(Inf, dimension(t)))
     return _rows!(Any[], "", d.θ, lower, upper, d.priors)

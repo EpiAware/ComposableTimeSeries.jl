@@ -35,8 +35,8 @@ struct DummySeasonal <: AbstractBlock
     end
 end
 
-parameters(::DummySeasonal) = (; σ = asℝ₊)
-nstate(b::DummySeasonal) = b.s - 1
+parameter_space(::DummySeasonal) = (; σ = asℝ₊)
+nhistory(b::DummySeasonal) = b.s - 1
 nnoise(::DummySeasonal) = 1
 noise_scale(::DummySeasonal, θ) = θ.σ
 function build(b::DummySeasonal, θ)

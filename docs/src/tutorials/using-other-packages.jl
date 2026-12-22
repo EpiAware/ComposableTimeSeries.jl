@@ -1,15 +1,11 @@
 # # [Using other packages](@id using-other-packages)
 #
-# This page uses other packages to filter and fit models: GeneralisedFilters for the Kalman filter, Optim for maximum likelihood, DistributionsInference for priors, and Turing and Wren for sampling.
-# The core package does no filtering or fitting itself; a model with parameter values is a distribution with a log density, which these packages take.
-#
-# ## Packages
-#
-# This page uses ComposableTimeSeries, Distributions, TransformVariables, GeneralisedFilters, Optim, ADTypes, ForwardDiff, DistributionsInference, Bijectors, LogDensityProblems, DynamicPPL, Wren, KernelFunctions, TemporalGPs, AlgebraOfGraphics and CairoMakie.
+# A model with parameter values is a distribution with a log density, which other packages filter and fit.
+# GeneralisedFilters gives the Kalman filter, Optim maximum likelihood, DistributionsInference priors, and Turing and Wren sampling.
 # DistributionsInference installs from GitHub, as `Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")`.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: LocalLevelModel, linear_gaussian, parameters,
+using ComposableTimeSeries: LocalLevelModel, linear_gaussian, parameter_space,
     simulate
 using Distributions: Exponential, Normal, logpdf
 using TransformVariables: as, dimension, transform
@@ -49,13 +45,12 @@ y = simulate(model, truth, randn(Xoshiro(1), 300))
 # ## Maximum likelihood with Optim
 #
 # `logpdf(model(θ), y)` is the likelihood conditional on the history, zeros by default.
-# The parameter transformations map unconstrained values to parameter values, so an optimiser can search over the real line.
 
 using Optim: Optim, LBFGS
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
 
-t = as(parameters(model))
+t = as(parameter_space(model))
 function maximise(loglik, t)
     res = Optim.optimize(
         x -> -loglik(transform(t, x)), zeros(dimension(t)), LBFGS();
@@ -84,7 +79,7 @@ draw(
 # The same works for the exact likelihood of the local level model from the Kalman filter.
 
 exact(θ) = logpdf(level(θ; filter = KalmanFilter(), cov = P, mean = μ), z)
-maximise(exact, as(parameters(level)))
+maximise(exact, as(parameter_space(level)))
 
 # ## Priors with DistributionsInference
 #
@@ -147,7 +142,9 @@ inference_to_distribution(d, chain, mean).θ
 # A model bound to the Kalman filter fits the same way, with the latent level integrated out by the filter.
 # Here Wren samples the two noise scales of the local level model from the filtering section.
 
-priors_level = (level = (; σ = Exponential(1)), irregular = (; σ = Exponential(1)))
+priors_level = (
+    level = (; σ = Exponential(1)), irregular = (; σ = Exponential(1)),
+)
 d_level = level(
     θ_level; filter = KalmanFilter(), cov = P, mean = μ, priors = priors_level
 )
@@ -164,7 +161,9 @@ function filtered_level(ssm, z)
         GeneralisedFilters.SSMProblems.prior(ssm), KalmanFilter()
     )
     return map(eachindex(z)) do t
-        state, _ = GeneralisedFilters.step(ssm, KalmanFilter(), t, state, [z[t]])
+        state, _ = GeneralisedFilters.step(
+            ssm, KalmanFilter(), t, state, [z[t]]
+        )
         return state.μ[1]
     end
 end

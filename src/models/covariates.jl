@@ -1,20 +1,20 @@
 @doc raw"""
-    Covariates(k; lags = 0)
+    Covariates(k; max_lag = 0)
 
 The effect of `k` covariates, each with its own weights on lags 0 to
-`lags`:
+`max_lag`:
 
 ```math
 y_t = \sum_{j=1}^{k} \sum_{l=0}^{L} \beta_{j,l} x_{j,t-l},
 ```
 
-where ``L`` is `lags`.
+where ``L`` is `max_lag`.
 The input is a `k × T` matrix of covariates, and the output one series.
 It has no noise and no inverse, so on its own it has no likelihood; it
 enters a model through [`regress`](@ref).
 
-Parameters: `β`, a `k × (lags + 1)` matrix on the real line, lag 0 first.
-The history is the last `lags` values of each covariate, a `k × lags`
+Parameters: `β`, a `k × (max_lag + 1)` matrix on the real line, lag 0 first.
+The history is the last `max_lag` values of each covariate, a `k × max_lag`
 matrix.
 
 # Examples
@@ -23,7 +23,7 @@ matrix.
 using ComposableTimeSeries: Covariates, simulate
 x = [1.0 2.0 3.0; 0.0 1.0 0.0]
 β = [1.0 0.5; 2.0 0.0]
-simulate(Covariates(2; lags = 1), (; β), nothing; input = x)
+simulate(Covariates(2; max_lag = 1), (; β), nothing; input = x)
 
 # output
 
@@ -35,19 +35,20 @@ simulate(Covariates(2; lags = 1), (; β), nothing; input = x)
 """
 struct Covariates <: AbstractBlock
     k::Int
-    lags::Int
-    function Covariates(k::Integer; lags::Integer = 0)
+    max_lag::Int
+    function Covariates(k::Integer; max_lag::Integer = 0)
         k >= 1 || throw(ArgumentError("Covariates needs at least one"))
-        return new(Int(k), _order(lags))
+        return new(Int(k), _order(max_lag))
     end
 end
 
-parameters(c::Covariates) = (; β = as(Array, asℝ, c.k, c.lags + 1))
-nstate(c::Covariates) = c.lags
+parameter_space(c::Covariates) = (; β = as(Array, asℝ, c.k, c.max_lag + 1))
+nhistory(c::Covariates) = c.max_lag
+_takes_covariates(::Covariates) = true
 
 function build(c::Covariates, θ)
-    size(θ.β) == (c.k, c.lags + 1) || throw(
-        ArgumentError("`β` must be $(c.k) × $(c.lags + 1)")
+    size(θ.β) == (c.k, c.max_lag + 1) || throw(
+        DimensionMismatch("`β` must be $(c.k) × $(c.max_lag + 1)")
     )
     return (forward = Convolution(PerStratum(θ.β)), inverse = nothing)
 end
@@ -59,7 +60,7 @@ function _covariate_effect(c::Covariates, x, history, op, T)
         ArgumentError("covariates need the covariate matrix as the input")
     )
     x isa AbstractMatrix && size(x) == (c.k, T) || throw(
-        ArgumentError(
+        DimensionMismatch(
             "the covariate input must be $(c.k) × $T, one row per covariate " *
                 "and one column per step, got $(size(x))"
         )
@@ -78,13 +79,13 @@ function _resume(c::Covariates, θ, ε, input, history, operators)
 end
 
 function _history(c::Covariates, x, ::Nothing)
-    return fill!(similar(x, c.k, c.lags), 0)
+    return fill!(similar(x, c.k, c.max_lag), 0)
 end
 function _history(c::Covariates, x, history)
-    size(history) == (c.k, c.lags) || throw(
-        ArgumentError(
+    size(history) == (c.k, c.max_lag) || throw(
+        DimensionMismatch(
             "the covariate history needs one row for each of $(c.k) " *
-                "covariates and $(c.lags) columns, got $(size(history))"
+                "covariates and $(c.max_lag) columns, got $(size(history))"
         )
     )
     return history

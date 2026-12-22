@@ -25,7 +25,6 @@ function ComposableTimeSeries.StateSpaceGP(kernel::_MATERN)
     F, _, _ = to_sde(kernel, ArrayStorage(Float64))
     return _StateSpaceGP{size(F, 1), typeof(kernel)}(kernel)
 end
-_kernel(b::_StateSpaceGP) = b.kernel
 function ComposableTimeSeries.StateSpaceGP(kernel::KernelFunctions.Kernel)
     throw(
         ArgumentError(
@@ -36,7 +35,7 @@ function ComposableTimeSeries.StateSpaceGP(kernel::KernelFunctions.Kernel)
     )
 end
 
-function ComposableTimeSeries.parameters(::_StateSpaceGP)
+function ComposableTimeSeries.parameter_space(::_StateSpaceGP)
     return (σ = asℝ₊, ℓ = asℝ₊)
 end
 ComposableTimeSeries.nnoise(::_StateSpaceGP{P}) where {P} = P
@@ -47,11 +46,11 @@ end
 # The drift at unit length scale, with the single eigenvalue `-√(2ν)`, and
 # the stationary covariance at unit length scale and variance.
 function _drift(b::_StateSpaceGP)
-    return Matrix(first(to_sde(_kernel(b), ArrayStorage(Float64))))
+    return Matrix(first(to_sde(b.kernel, ArrayStorage(Float64))))
 end
 function _unit_stationary(b::_StateSpaceGP)
     x = TemporalGPs.stationary_distribution(
-        _kernel(b), ArrayStorage(Float64)
+        b.kernel, ArrayStorage(Float64)
     )
     return Matrix(x.P)
 end
@@ -106,7 +105,7 @@ function ComposableTimeSeries.statespace(b::_StateSpaceGP{P}, θ) where {P}
 end
 
 function Base.show(io::IO, b::_StateSpaceGP)
-    return print(io, "StateSpaceGP(", _kernel(b), ")")
+    return print(io, "StateSpaceGP(", b.kernel, ")")
 end
 
 end

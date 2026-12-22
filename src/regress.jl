@@ -22,16 +22,10 @@ and `logpdf` work when they work for `block`.
 The parameters are those of `block` and `β`, and the history is a tuple of
 the history of `block` and that of the covariates.
 
-Three differences from R's `arima(xreg = )`:
-
-  - `logpdf` is conditional on the history, zeros by default, not
-    R's exact likelihood from the Kalman filter, so values and estimates
-    differ slightly in short series.
-  - R adds an intercept when `d = 0`; here a constant is a covariate of
-    ones.
-  - The history of `block` is that of the errors ``\eta``, not of ``y``:
-    to condition on observed values before the first step, subtract the
-    covariate effect from them first.
+Unlike R's `arima(xreg = )`, `logpdf` is conditional on the history, and there
+is no intercept unless a covariate of ones gives one.
+The history of `block` is that of the errors ``\eta``, so subtract the
+covariate effect from observed values before passing them as history.
 
 # Arguments
 - `block`: the block for the errors.
@@ -65,20 +59,19 @@ function regress(block::AbstractBlock, covariates::Covariates)
     return Regression(block, covariates)
 end
 
-function parameters(r::Regression)
+function parameter_space(r::Regression)
     return _merge(
-        (parameters(r.block), parameters(r.covariates)),
+        (parameter_space(r.block), parameter_space(r.covariates)),
         "the block and the covariates"
     )
 end
-nstate(r::Regression) = (nstate(r.block), nstate(r.covariates))
+nhistory(r::Regression) = (nhistory(r.block), nhistory(r.covariates))
 nnoise(r::Regression) = nnoise(r.block)
 noise_scale(r::Regression, θ) = noise_scale(r.block, θ)
-_noise_model(r::Regression) = _noise_model(r.block)
 _default_noise(r::Regression) = _default_noise(r.block)
 _takes_covariates(::Regression) = true
 _vector_state(r::Regression) = _vector_state(r.block)
-# The block's own operators ride along whole, so the errors can be any
+# The block's operators are stored unchanged, so the errors can be any
 # block, a sum included. A regression runs through its own `_simulate` and
 # `_innovations`, which read both parts, so `forward` and `inverse` hold the
 # same pair rather than single operators.

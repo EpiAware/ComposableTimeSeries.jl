@@ -1,19 +1,14 @@
 # # [Getting started](@id getting-started)
 #
-# This page takes one model from start to end: build it, choose its parameters, simulate a series, recover the noise, score the series, fit it and forecast it.
-#
-# ## Packages
-#
-# This page uses ComposableTimeSeries, Distributions, AlgebraOfGraphics, CairoMakie, TransformVariables, Optim, ADTypes and ForwardDiff.
-# The [README](https://github.com/EpiAware/ComposableTimeSeries.jl#installation) shows how to install ComposableTimeSeries.
+# Build an ARIMA model, choose its parameters, simulate a series, recover the noise, score the series, then fit and forecast it.
 #
 # ## Load the package
 #
-# The named models, such as `ARIMA`, are exported.
-# The other functions have generic names, so import them by name.
+# `ARIMA`, `SARIMA`, `ARIMAX`, `ETS` and the structural models are exported.
+# Import everything else by name.
 
 using ComposableTimeSeries
-using ComposableTimeSeries: parameters, simulate, innovations, forecast
+using ComposableTimeSeries: parameter_space, simulate, innovations, forecast
 using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
@@ -26,7 +21,7 @@ model = ARIMA(1, 1, 1)
 
 # Its parameters are a named tuple of TransformVariables.jl transformations, one per parameter.
 
-parameters(model)
+parameter_space(model)
 
 # ## Choose parameter values
 #
@@ -80,7 +75,7 @@ using Optim: Optim, LBFGS
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
 
-t = as(parameters(model))
+t = as(parameter_space(model))
 res = Optim.optimize(
     x -> -logpdf(model(transform(t, x)), y), zeros(3), LBFGS();
     autodiff = AutoForwardDiff()

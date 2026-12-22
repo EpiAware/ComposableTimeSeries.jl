@@ -21,8 +21,8 @@ The order `p` is at least 0; with `p = 0` the input passes through.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, parameters
-keys(parameters(AR(2)))
+using ComposableTimeSeries: AR, parameter_space
+keys(parameter_space(AR(2)))
 
 # output
 
@@ -36,11 +36,11 @@ function AR(p::Integer; noise::Bool = true, stationary::Bool = false)
     return AR{noise, stationary}(_order(p))
 end
 
-parameters(b::AR{false}) = (; φ = _coefficients(b))
-parameters(b::AR{true}) = (; φ = _coefficients(b), σ = asℝ₊)
+parameter_space(b::AR{false}) = (; φ = _coefficients(b))
+parameter_space(b::AR{true}) = (; φ = _coefficients(b), σ = asℝ₊)
 _coefficients(b::AR{<:Any, false}) = as(Vector, asℝ, b.p)
 _coefficients(b::AR{<:Any, true}) = _PartialAutocorrelations(b.p, 1)
-nstate(b::AR) = b.p
+nhistory(b::AR) = b.p
 nnoise(::AR{true}) = 1
 noise_scale(::AR{true}, θ) = θ.σ
 

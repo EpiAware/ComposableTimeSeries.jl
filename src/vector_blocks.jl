@@ -1,4 +1,4 @@
-# A block over `m` series, run as the strata of one recurrence with a dense
+# A block over `m` series, run as the rows of one recurrence with a dense
 # coupling per lag. Draws, inputs, outputs and history are matrices with one
 # row per series, and the noise at each step is a vector with one scale per
 # series.
@@ -27,7 +27,7 @@ end
 
 function _check_coupling(c, m, k, name)
     size(c) == (m, m, k) || throw(
-        ArgumentError(
+        DimensionMismatch(
             "`$name` has size $(size(c)); the block needs $((m, m, k))"
         )
     )
@@ -42,7 +42,7 @@ function _spread_lags(c, s)
 end
 
 # The recurrence with couplings `φ` runs forwards; its inverse subtracts the
-# pressure the recurrence draws against, the lagged outputs mixed by `φ`.
+# lagged outputs mixed by `φ`.
 function _vector_autoregression(φ)
     r = Recurrence(Pairwise(φ))
     return (forward = r, inverse = _Residual(r))
@@ -93,7 +93,7 @@ end
 _check_vector_rows(b::_VectorBlock, ::Nothing, what) = nothing
 function _check_vector_rows(b::_VectorBlock, x, what)
     x isa AbstractMatrix && size(x, 1) == b.m || throw(
-        ArgumentError(
+        DimensionMismatch(
             "the $what of a block over $(b.m) series need a matrix with " *
                 "$(_rows_text(b.m)), one per series"
         )

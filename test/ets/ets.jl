@@ -1,6 +1,6 @@
 @testsnippet ETSLoops begin
     using ComposableTimeSeries: ETS, statespace, simulate, innovations,
-        parameters, replicate, chain, Difference
+        parameter_space, replicate, chain, Differencing
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -48,7 +48,7 @@ end
 @testitem "ETS matches the error-correction form" setup = [ETSLoops] begin
     ε = randn(StableRNG(51), 30)
     for (block, θ, m) in ETS_CASES
-        @test keys(parameters(block)) == keys(θ)
+        @test keys(parameter_space(block)) == keys(θ)
         y = simulate(block, θ, ε)
         @test y ≈ ets_loop(θ, θ.σ .* ε, m)
         @test statespace_loop(statespace(block, θ), θ.σ .* ε) ≈ y
@@ -64,7 +64,7 @@ end
 @testitem "ETS composes with chain" setup = [ETSLoops] begin
     ε = randn(StableRNG(53), 20)
     θ = (α = 0.3, β = 0.1, σ = 0.5)
-    m = chain(ETS(:A, :A, :N), Difference(1))
+    m = chain(ETS(:A, :A, :N), Differencing(1))
     y = simulate(m, θ, ε)
     @test diff(vcat(0.0, y)) ≈ simulate(ETS(:A, :A, :N), θ, ε)
     @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
@@ -116,8 +116,12 @@ end
     @test_throws ArgumentError simulate(b, θ, nothing)
     @test_throws ArgumentError simulate(b, θ, ones(1, 3))
     @test_throws ArgumentError innovations(b, θ, ones(1, 3))
-    @test_throws ArgumentError simulate(b, θ, ones(3); history = zeros(2, 1))
-    @test_throws ArgumentError innovations(b, θ, ones(3); history = zeros(1))
+    @test_throws DimensionMismatch simulate(
+        b, θ, ones(3); history = zeros(2, 1)
+    )
+    @test_throws DimensionMismatch innovations(
+        b, θ, ones(3); history = zeros(1)
+    )
     err = try
         simulate(b, θ, ones(3); history = zeros(2, 1))
     catch e

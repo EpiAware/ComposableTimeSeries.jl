@@ -23,8 +23,8 @@ The chain keeps the default noise model of its first block, if it has one.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: chain, MA, AR, Difference, parameters
-keys(parameters(chain(MA(1), AR(1; noise = false), Difference(1))))
+using ComposableTimeSeries: chain, MA, AR, Differencing, parameter_space
+keys(parameter_space(chain(MA(1), AR(1; noise = false), Differencing(1))))
 
 # output
 
@@ -59,10 +59,6 @@ _takes_covariates(c::Chain) = _takes_covariates(first(c.blocks))
 _default_noise(block) = nothing
 _default_noise(c::Chain) = c.noise
 
-_noise_model(c::Chain) = _noise_model(c, c.noise)
-_noise_model(c::Chain, ::Nothing) = invoke(_noise_model, Tuple{Any}, c)
-_noise_model(::Chain, noise) = noise
-
 function _merge(nts::Tuple, what = "blocks in a chain")
     merged = merge(nts...)
     length(merged) == sum(length, nts) || throw(
@@ -71,8 +67,8 @@ function _merge(nts::Tuple, what = "blocks in a chain")
     return merged
 end
 
-parameters(c::Chain) = _merge(map(parameters, c.blocks))
-nstate(c::Chain) = map(nstate, c.blocks)
+parameter_space(c::Chain) = _merge(map(parameter_space, c.blocks))
+nhistory(c::Chain) = map(nhistory, c.blocks)
 nnoise(c::Chain) = nnoise(first(c.blocks))
 noise_scale(c::Chain, θ) = noise_scale(first(c.blocks), θ)
 
@@ -89,7 +85,7 @@ end
 _histories(c::Chain, ::Nothing) = map(_ -> nothing, c.blocks)
 function _histories(c::Chain, history::Tuple)
     length(history) == length(c.blocks) || throw(
-        ArgumentError("a chain needs one history per block")
+        DimensionMismatch("a chain needs one history per block")
     )
     return history
 end
@@ -152,9 +148,8 @@ The sum of named blocks, each run on the same input with its own noise.
 
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
-A sum has no inverse, so [`innovations`](@ref) raises an error for it;
-with GeneralisedFilters.jl loaded,
-`logpdf(model(θ; filter = KalmanFilter(), cov), y)` gives its likelihood.
+A sum has no inverse, so [`innovations`](@ref) raises an error for it and its
+likelihood needs a filter.
 
 # Keyword Arguments
 - `blocks`: the blocks, each under its own name.
@@ -185,19 +180,12 @@ function add(; blocks...)
     return Sum(NamedTuple(blocks))
 end
 
-parameters(s::Sum) = map(b -> as(parameters(b)), s.blocks)
-nstate(s::Sum) = map(nstate, s.blocks)
+parameter_space(s::Sum) = map(b -> as(parameter_space(b)), s.blocks)
+nhistory(s::Sum) = map(nhistory, s.blocks)
 nnoise(s::Sum) = sum(nnoise, s.blocks)
 function build(s::Sum, θ)
     _check_keys(θ, keys(s.blocks), "the parameter values")
     return map(build, s.blocks, θ[keys(s.blocks)])
-end
-
-function simulate(
-        s::Sum, θ, ε; input = nothing, history = nothing,
-        operators = build(s, θ), record = nothing
-    )
-    return _record(s, θ, ε, input, history, operators, record)
 end
 
 # Checks only, so the selections below stay type stable.
@@ -234,7 +222,6 @@ end
 function _innovations(::Sum, θ, y, input, history, operators)
     return _needs_kalman("a sum of blocks")
 end
-_noise_model(::Sum) = _needs_kalman("a sum of blocks")
 
 # == replicate ==
 
@@ -291,12 +278,11 @@ end
 _vector_state(block) = false
 _vector_state(c::Chain) = _vector_state(first(c.blocks))
 
-parameters(r::Replicate) = parameters(r.block)
-nstate(r::Replicate) = nstate(r.block)
+parameter_space(r::Replicate) = parameter_space(r.block)
+nhistory(r::Replicate) = nhistory(r.block)
 nnoise(r::Replicate) = nnoise(r.block)
 noise_scale(r::Replicate, θ) = noise_scale(r.block, θ)
 build(r::Replicate, θ) = build(r.block, θ)
-_noise_model(r::Replicate) = _noise_model(r.block)
 _default_noise(r::Replicate) = _default_noise(r.block)
 _takes_covariates(r::Replicate) = _takes_covariates(r.block)
 
@@ -314,7 +300,7 @@ function _check_rows(r::Replicate, history::Tuple)
 end
 function _check_rows(r::Replicate, history)
     size(history, 1) == r.n || throw(
-        ArgumentError("the history needs one row for each of $(r.n) series")
+        DimensionMismatch("the history needs one row for each of $(r.n) series")
     )
     return history
 end
@@ -406,8 +392,8 @@ function link(block::AbstractBlock, f)
     return chain(block, Link(f, finv))
 end
 
-parameters(::Link) = (;)
-nstate(::Link) = 0
+parameter_space(::Link) = (;)
+nhistory(::Link) = 0
 build(l::Link, θ) = (forward = _Map(l.f), inverse = _Map(l.finv))
 
 # == observe ==
@@ -415,11 +401,11 @@ build(l::Link, θ) = (forward = _Map(l.f), inverse = _Map(l.finv))
 struct Observed{B <: AbstractBlock, O, P <: NamedTuple}
     block::B
     obs::O
-    parameters::P
+    parameter_space::P
 end
 
 @doc raw"""
-    observe(block, obs; parameters = (;))
+    observe(block, obs; parameter_space = (;))
 
 Observations of the output of `block`.
 
@@ -427,7 +413,7 @@ Observations of the output of `block`.
 output is `μ`: a Distributions.jl distribution or any object with
 `DensityInterface.logdensityof` and `Distributions.quantile` methods.
 The observed model's parameters are those of `block` merged with
-`parameters`, the observation model's own transformations.
+`parameter_space`, the observation model's own transformations.
 
 Simulate with `simulate(observed, θ, ε, u)`, where `u` are uniform draws
 passed through the observation quantile.
@@ -447,7 +433,7 @@ feeding it into the next output.
 - `obs`: a function from an output and the parameters to a distribution.
 
 # Keyword Arguments
-- `parameters`: a named tuple of TransformVariables transformations for
+- `parameter_space`: a named tuple of TransformVariables transformations for
   the observation model.
 
 # Examples
@@ -465,13 +451,13 @@ simulate(m, (; σ = 1.0), [0.0, 1.0], [0.5, 0.5])
  3
 ```
 """
-function observe(block::AbstractBlock, obs; parameters::NamedTuple = (;))
-    return Observed(block, obs, parameters)
+function observe(block::AbstractBlock, obs; parameter_space::NamedTuple = (;))
+    return Observed(block, obs, parameter_space)
 end
 
-function parameters(o::Observed)
+function parameter_space(o::Observed)
     return _merge(
-        (ComposableTimeSeries.parameters(o.block), o.parameters),
+        (ComposableTimeSeries.parameter_space(o.block), o.parameter_space),
         "the observed block and the observation model"
     )
 end

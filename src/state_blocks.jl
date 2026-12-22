@@ -5,7 +5,7 @@
 # it has no inverse.
 abstract type _StateBlock <: AbstractBlock end
 
-nstate(::_StateBlock) = 1
+nhistory(::_StateBlock) = 1
 _vector_state(::_StateBlock) = true
 _nstates(b::_StateBlock) = length(_observation(b))
 nnoise(b::_StateBlock) = _nstates(b)
@@ -48,7 +48,7 @@ end
 # one row per state.
 function _check_states(x, m, what, per = "state")
     x isa AbstractMatrix && size(x, 1) == m || throw(
-        ArgumentError(
+        DimensionMismatch(
             "expected a matrix with $(_rows_text(m)), one per $per, " *
                 "for $what"
         )
@@ -56,11 +56,9 @@ function _check_states(x, m, what, per = "state")
     return nothing
 end
 
-const _MORE_NOISE = "a block with more noise terms than outputs"
 function _innovations(::_StateBlock, θ, y, input, history, operators)
-    return _needs_kalman(_MORE_NOISE)
+    return _needs_kalman("a block with a vector state")
 end
-_noise_model(::_StateBlock) = _needs_kalman(_MORE_NOISE)
 
 function statespace(b::_StateBlock, θ)
     T = _transition(b, θ)

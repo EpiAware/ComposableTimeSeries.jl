@@ -14,8 +14,7 @@ Order 1 is a random walk, and order 2 is the discrete prior of a cubic
 smoothing spline.
 The draws are a `1 × T` matrix; the history is the states before the
 first step, a `k × 1` matrix.
-Its likelihood needs a filter: `model(θ; filter = KalmanFilter(), cov)`
-with GeneralisedFilters.jl loaded.
+Its likelihood needs a filter.
 
 Parameters: `σ` positive.
 
@@ -45,7 +44,7 @@ struct IntegratedRandomWalk <: _StateBlock
     end
 end
 
-parameters(::IntegratedRandomWalk) = (; σ = asℝ₊)
+parameter_space(::IntegratedRandomWalk) = (; σ = asℝ₊)
 noise_scale(::IntegratedRandomWalk, θ) = θ.σ
 nnoise(::IntegratedRandomWalk) = 1
 _observation(b::IntegratedRandomWalk) = [i == 1 ? 1 : 0 for i in 1:(b.k)]
@@ -56,20 +55,14 @@ end
 
 # The noise enters the last state only, through a `k × 1` loading.
 function _noise_to_states(b::IntegratedRandomWalk, θ, ε)
-    return _last_state(b) * _noise(b, θ, ε)
+    return _noise_loading(b) * _noise(b, θ, ε)
 end
-function _last_state(b::IntegratedRandomWalk)
+function _noise_loading(b::IntegratedRandomWalk)
     return [i == b.k ? 1 : 0 for i in 1:(b.k), _ in 1:1]
 end
 
-const _IRW = "an integrated random walk"
-function _innovations(::IntegratedRandomWalk, θ, y, input, history, operators)
-    return _needs_kalman(_IRW)
-end
-_noise_model(::IntegratedRandomWalk) = _needs_kalman(_IRW)
-
 function statespace(b::IntegratedRandomWalk, θ)
     T = _transition(b, θ)
-    R = reshape([i == b.k ? one(θ.σ) : zero(θ.σ) for i in 1:(b.k)], b.k, 1)
+    R = _noise_loading(b) .* one(θ.σ)
     return (T = T, R = R, Q = fill(θ.σ^2, 1, 1), Z = _observation(b))
 end

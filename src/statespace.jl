@@ -2,12 +2,13 @@
     statespace(block, θ)
 
 The linear Gaussian state-space form of `block` for parameter values `θ`,
-as a named tuple of four arrays:
+as a named tuple of arrays:
 
   - `T`, the ``m \times m`` transition;
   - `R`, the ``m \times r`` noise loading;
   - `Q`, the ``r \times r`` noise covariance;
-  - `Z`, the length-``m`` observation vector,
+  - `Z`, the length-``m`` observation vector, or for ``k`` series the
+    ``m \times k`` observation matrix,
 
 for ``m`` states and ``r`` noise terms, with
 
@@ -18,9 +19,6 @@ y_t = Z^\top \alpha_t.
 ```
 
 The output at ``t`` already includes that step's noise.
-A filter that updates the state before the noise enters, as in the
-Durbin–Koopman form that StateSpaceModels.jl uses, starts from
-``T \alpha_0`` with covariance ``T P_0 T^\top + R Q R^\top``.
 There is no observation variance `H`: an irregular term is a state with no
 memory, as [`WhiteNoise`](@ref) gives.
 [`linear_gaussian`](@ref) builds a GeneralisedFilters.jl model from these
@@ -29,7 +27,7 @@ arrays.
 # Arguments
 - `block`: a block with a linear Gaussian state-space form.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Examples
 
@@ -47,10 +45,8 @@ statespace(LocalTrend(), (σ_level = 0.2, σ_slope = 0.1)).T
 function statespace(block::AbstractBlock, θ)
     throw(
         ArgumentError(
-            "$(_block_name(block)) has no state-space form; the " *
-                "blocks with one are WhiteNoise, RandomWalk, AR with " *
-                "noise, DummySeasonal, LocalTrend, Cycle, TrigSeasonal " *
-                "and sums of them"
+            "$(_block_name(block)) has no state-space form, so a Kalman " *
+                "filter cannot score it"
         )
     )
 end

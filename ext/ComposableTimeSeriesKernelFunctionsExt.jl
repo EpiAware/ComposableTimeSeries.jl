@@ -60,10 +60,10 @@ function ComposableTimeSeries.HSGP(kernel::KernelFunctions.Kernel; kwargs...)
     )
 end
 
-function ComposableTimeSeries.parameters(b::_HSGP)
+function ComposableTimeSeries.parameter_space(b::_HSGP)
     return (ℓ = asℝ₊, σ = asℝ₊, β = as(Vector, asℝ, b.m))
 end
-ComposableTimeSeries.nstate(::_HSGP) = 0
+ComposableTimeSeries.nhistory(::_HSGP) = 0
 
 function ComposableTimeSeries.build(b::_HSGP, θ)
     scale = _scales(b.kernel, _frequencies(b), θ.ℓ, θ.σ)
@@ -81,7 +81,7 @@ function ComposableTimeSeries._simulate(
     )
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     length(θ.β) == b.m || throw(
-        ArgumentError("`β` needs $(b.m) values, one per basis function")
+        DimensionMismatch("`β` needs $(b.m) values, one per basis function")
     )
     return _basis(b) * (operators.forward .* θ.β)
 end

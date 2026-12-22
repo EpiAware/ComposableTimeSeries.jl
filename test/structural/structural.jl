@@ -1,8 +1,8 @@
 @testsnippet StructuralLoops begin
     using ComposableTimeSeries: LocalTrend, DummySeasonal, TrigSeasonal, Cycle,
         WhiteNoise, RandomWalk, AR, LocalLevelModel, LocalLinearTrendModel,
-        BasicStructuralModel, statespace, simulate, innovations, parameters,
-        replicate, chain
+        BasicStructuralModel, statespace, simulate, innovations,
+        parameter_space, replicate, chain
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
 
@@ -92,9 +92,9 @@ end
     η = vcat(ε.trend, ε.season', ε.irregular')
     @test y ≈ statespace_loop(ss, sqrt.(ss.Q) * η)
     @test size(ss.T) == (6, 6)
-    @test keys(parameters(LocalTrend(; damped = true))) ==
+    @test keys(parameter_space(LocalTrend(; damped = true))) ==
         (:σ_level, :σ_slope, :φ)
-    @test keys(parameters(LocalLinearTrendModel(; damped = true))) ==
+    @test keys(parameter_space(LocalLinearTrendModel(; damped = true))) ==
         (:trend, :irregular)
     @test_throws ArgumentError innovations(m, θ, y)
     @test (@inferred simulate(m, θ, ε)) isa Vector{Float64}
@@ -151,15 +151,15 @@ end
     @test c ≈ -0.5^2 rtol = 0.1
 end
 
-@testitem "State-space blocks fail visibly" setup = [StructuralLoops] begin
-    using ComposableTimeSeries: MA, ARIMA, Difference, add, chain
+@testitem "State-space blocks throw clear errors" setup = [StructuralLoops] begin
+    using ComposableTimeSeries: MA, ARIMA, Differencing, add, chain
     θ = (σ_level = 0.3, σ_slope = 0.1)
     b = LocalTrend()
     for (block, θb) in (
             (MA(1), (θ = [0.3], σ = 1.0)),
             (ARIMA(1, 1, 0), (φ = [0.3], θ = Float64[], σ = 1.0)),
-            (chain(AR(1), Difference(1)), (φ = [0.3], σ = 1.0)),
-            (Difference(1), (;)),
+            (chain(AR(1), Differencing(1)), (φ = [0.3], σ = 1.0)),
+            (Differencing(1), (;)),
             (AR(1; noise = false), (; φ = [0.3])),
             (AR(0), (φ = Float64[], σ = 1.0)),
             (
@@ -198,9 +198,9 @@ end
         @test err isa ArgumentError
         @test occursin("KalmanFilter", sprint(showerror, err))
     end
-    @test_throws ArgumentError simulate(b, θ, [1.0, 0.0])
-    @test_throws ArgumentError simulate(b, θ, zeros(3, 4))
-    @test_throws ArgumentError simulate(
+    @test_throws DimensionMismatch simulate(b, θ, [1.0, 0.0])
+    @test_throws DimensionMismatch simulate(b, θ, zeros(3, 4))
+    @test_throws DimensionMismatch simulate(
         b, θ, zeros(2, 4); history = zeros(5, 1)
     )
 end

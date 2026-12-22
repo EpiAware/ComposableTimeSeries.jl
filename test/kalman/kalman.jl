@@ -94,13 +94,15 @@ end
     @test logpdf(known, y) ≈ logpdf(block(θ; history = h), y)
 end
 
-@testitem "logpdf with a filter fails visibly" setup = [KalmanLoops] begin
+@testitem "logpdf with a filter throws clear errors" setup = [KalmanLoops] begin
     θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
     m = LocalLevelModel()
     kf = KalmanFilter()
     y = ones(3)
-    @test_throws ArgumentError logpdf(m(θ; cov = zeros(3, 3), filter = kf), y)
-    @test_throws ArgumentError logpdf(
+    @test_throws DimensionMismatch logpdf(
+        m(θ; cov = zeros(3, 3), filter = kf), y
+    )
+    @test_throws DimensionMismatch logpdf(
         m(θ; cov = zeros(2, 2), mean = zeros(3), filter = kf), y
     )
     @test_throws ArgumentError logpdf(m(θ; filter = kf), y)

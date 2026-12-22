@@ -22,8 +22,8 @@ simulate(WhiteNoise(), (; σ = 2.0), [1.0, -1.0])
 """
 struct WhiteNoise <: AbstractBlock end
 
-parameters(::WhiteNoise) = (; σ = asℝ₊)
-nstate(::WhiteNoise) = 0
+parameter_space(::WhiteNoise) = (; σ = asℝ₊)
+nhistory(::WhiteNoise) = 0
 nnoise(::WhiteNoise) = 1
 noise_scale(::WhiteNoise, θ) = θ.σ
 function build(::WhiteNoise, θ)

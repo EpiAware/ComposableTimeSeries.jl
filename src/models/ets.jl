@@ -10,8 +10,9 @@ y_t = w' x_{t-1} + \epsilon_t, \quad x_t = F x_{t-1} + g \epsilon_t,
 
 with ``\epsilon_t \sim N(0, \sigma^2)`` by default.
 The state ``x_t`` holds the level ``\ell_t``, the slope ``b_t`` when
-there is a trend, and the last `period` seasonal terms
-``s_t, \dots, s_{t - m + 1}`` when there is a season, so that
+there is a trend, and the last ``m`` seasonal terms
+``s_t, \dots, s_{t - m + 1}`` when there is a season, with ``m`` equal to
+`period`, so that
 
 ```math
 \begin{aligned}
@@ -40,8 +41,12 @@ state.
 Parameters: `α`, then `β` with a trend, `φ` with a damped trend and `γ`
 with a season, each in ``(0, 1)``, and `σ` positive.
 The usual extra limits, such as ``\beta < \alpha``, are not imposed.
-The type is `ETS{trend, season}`: the error code, always `:A`, is not part
-of it.
+
+# Arguments
+- `error`, `trend`, `season`: the ETS codes above.
+
+# Keyword Arguments
+- `period`: the length of the season, given only with a season.
 
 # Examples
 
@@ -87,16 +92,15 @@ _trend_parameters(::ETS{:A}) = (; β = as𝕀)
 _trend_parameters(::ETS{:Ad}) = (β = as𝕀, φ = as𝕀)
 _season_parameters(::ETS{T, :N}) where {T} = (;)
 _season_parameters(::ETS{T, :A}) where {T} = (; γ = as𝕀)
-function parameters(b::ETS)
+function parameter_space(b::ETS)
     return merge(
         (; α = as𝕀), _trend_parameters(b), _season_parameters(b),
         (; σ = asℝ₊)
     )
 end
-nstate(::ETS) = 1
+nhistory(::ETS) = 1
 nnoise(::ETS) = 1
 noise_scale(::ETS, θ) = θ.σ
-_noise_model(::ETS) = _normal_noise
 _default_noise(::ETS) = _normal_noise
 _vector_state(::ETS) = true
 
@@ -104,16 +108,12 @@ _ntrend(::ETS{:N}) = 0
 _ntrend(::ETS) = 1
 _damping(::ETS{:Ad}, θ) = θ.φ
 _damping(::ETS, θ) = one(θ.α)
-_slope_gain(::ETS{:N}, θ) = zero(θ.α)
-_slope_gain(::ETS, θ) = θ.β
-_season_gain(::ETS{T, :N}, θ) where {T} = zero(θ.α)
-_season_gain(::ETS{T, :A}, θ) where {T} = θ.γ
 
 # The transition `F`, gain `g` and observation `w` of the state
 # (level, slope, seasonal terms from newest to oldest), built element by
 # element from the state layout.
 function _ets_arrays(b::ETS, θ)
-    k = _last_state(b)
+    k = _nstates(b)
     φ = _damping(b, θ)
     F = [_ets_transition(b, φ, i, j) for i in 1:k, j in 1:k]
     g = [_ets_gain(b, θ, i) for i in 1:k]
@@ -123,20 +123,20 @@ end
 
 _has_trend(b::ETS) = _ntrend(b) == 1
 _first_season(b::ETS) = 2 + _ntrend(b)
-_last_state(b::ETS) = 1 + _ntrend(b) + b.period
+_nstates(b::ETS) = 1 + _ntrend(b) + b.period
 
 function _ets_transition(b::ETS, φ, i, j)
     o, z = one(φ), zero(φ)
     i == 1 && return j == 1 ? o : (_has_trend(b) && j == 2 ? φ : z)
     _has_trend(b) && i == 2 && return j == 2 ? φ : z
-    i == _first_season(b) && return j == _last_state(b) ? o : z
+    i == _first_season(b) && return j == _nstates(b) ? o : z
     return j == i - 1 ? o : z
 end
 
 function _ets_gain(b::ETS, θ, i)
     i == 1 && return θ.α
-    _has_trend(b) && i == 2 && return _slope_gain(b, θ)
-    b.period > 0 && i == _first_season(b) && return _season_gain(b, θ)
+    _has_trend(b) && i == 2 && return θ.β
+    b.period > 0 && i == _first_season(b) && return θ.γ
     return zero(θ.α)
 end
 
@@ -144,7 +144,7 @@ function _ets_observation(b::ETS, φ, j)
     o, z = one(φ), zero(φ)
     j == 1 && return o
     _has_trend(b) && j == 2 && return φ
-    b.period > 0 && j == _last_state(b) && return o
+    b.period > 0 && j == _nstates(b) && return o
     return z
 end
 
@@ -170,19 +170,13 @@ end
 function _check_ets(b::ETS, input, history)
     input === nothing ||
         throw(ArgumentError("an exponential smoothing model takes no input"))
-    k = _last_state(b)
+    k = _nstates(b)
     history === nothing ||
         history isa AbstractMatrix && size(history, 1) == k || throw(
-        ArgumentError(
+        DimensionMismatch(
             "the history needs a matrix with $(_rows_text(k)), one per state"
         )
     )
-    return nothing
-end
-
-function _check_series(x, what)
-    x isa AbstractVector ||
-        throw(ArgumentError("$what of one series need a vector"))
     return nothing
 end
 
@@ -220,8 +214,8 @@ function _innovations(b::ETS, θ, y, input, history, operators)
     _check_ets(b, input, history)
     _check_series(y, "the data")
     op = operators.inverse
-    # A broadcast rather than a matrix product: Enzyme needs runtime
-    # activity for the product of the gain with constant data.
+    # Enzyme needs runtime activity for a matrix product of the gain with
+    # constant data, so this is a broadcast.
     drive = op.gain .* permutedims(y)
     h = _history(b, drive, history)
     x = _forward(op.states, drive, h)

@@ -3,15 +3,14 @@
 
 Composable time series models built from small blocks.
 
-Each block is a light specification of one part of a model, such as
+Each block describes one part of a model, such as
 autoregression or differencing.
 Verbs combine blocks into larger models, and named models such as ARIMA are
 constructors over blocks and verbs.
-All computation runs through the operators in ComposableRecurrences.
 
-The named models are exported.
-The blocks, verbs and interface functions have generic names, so they are
-public but not exported: import them by name, as in
+`ARIMA`, `SARIMA`, `ARIMAX`, `ETS` and the structural models are exported.
+The other models, the blocks, the verbs and the interface functions are public
+but not exported: import them by name, as in
 `using ComposableTimeSeries: chain, simulate`.
 
 # Examples
@@ -29,8 +28,6 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0])
 """
 module ComposableTimeSeries
 
-# All genuine module-scope `using`/`import` statements live here, in
-# the main module file, rather than scattered across included files.
 using ComposableRecurrences: ComposableRecurrences, Convolution, Pairwise,
     PerStratum, Recurrence, Resume, TimeVarying, pressure
 using DensityInterface: logdensityof
@@ -53,13 +50,12 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
 # docstrings are defined (see src/docstrings.jl).
 include("docstrings.jl")
 
-# Named models have distinctive names, so they are exported; the interface,
-# verbs and blocks have generic names, so they are public but not exported.
+# Only names unlikely to clash with other packages are exported.
 export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
     BasicStructuralModel
 
-public AbstractBlock, parameters, nstate, nnoise, noise_scale, build, simulate,
-    innovations, AR, MA, SeasonalAR, SeasonalMA, Difference,
+public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
+    simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing,
     RandomWalk, chain, add, replicate, link, observe, custom, Covariates,
     regress, statespace, WhiteNoise, DummySeasonal, LocalTrend, Cycle,
     TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,

@@ -35,7 +35,7 @@ struct TrigSeasonal <: _StateBlock
     end
 end
 
-parameters(::TrigSeasonal) = (; σ = asℝ₊)
+parameter_space(::TrigSeasonal) = (; σ = asℝ₊)
 noise_scale(b::TrigSeasonal, θ) = fill(θ.σ, b.s - 1)
 function _transition(b::TrigSeasonal, θ)
     blocks = map(1:(b.s ÷ 2)) do j

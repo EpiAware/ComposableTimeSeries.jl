@@ -37,8 +37,8 @@ function _rebind(d::BoundModel{V}, θ) where {V}
     )
 end
 
-# The template's arrays are copied, so the rebound model owns its memory
-# rather than holding constant arrays next to the new parameter values.
+# Enzyme needs runtime activity when constant arrays sit next to active
+# parameter values, so the rebound model owns copies of the arrays.
 _own(x) = x
 _own(x::AbstractArray) = copy(x)
 _build(model, θ) = build(model, θ)
@@ -50,6 +50,7 @@ _build(o::Observed, θ) = build(o.block, θ)
         mean = nothing, operators = build(model, θ), priors = nothing)
 
 The distribution of the series under `model` with parameter values `θ`.
+This binds the model to `θ` and to any keywords given.
 
 The result works with Distributions.jl: `logpdf(d, y)` and
 `loglikelihood(d, y)` score a series, and `rand(d)` draws one.
@@ -67,7 +68,7 @@ covariance `cov` of the initial state, and optionally its `mean`.
 
 # Arguments
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Keyword Arguments
 - `length`: the number of steps, needed for `rand` without an input.
@@ -109,7 +110,8 @@ end
 
 @doc raw"""
     (observed::Observed)(θ; latent = nothing, length = nothing,
-        input = nothing, history = nothing)
+        input = nothing, history = nothing,
+        operators = build(observed.block, θ), priors = nothing)
 
 The distribution of the observations under an [`observe`](@ref) model,
 conditional on the latent draws `latent`.
@@ -117,6 +119,7 @@ conditional on the latent draws `latent`.
 `logpdf(d, y)` is the log density of `y` given the output from `latent`,
 and `rand(d)` draws observations through the observation quantile, with
 fresh latent draws when `latent` is `nothing`.
+The other keywords are as for a model without observations.
 """
 function (o::Observed)(
         θ; latent = nothing, length = nothing, input = nothing,
@@ -189,9 +192,14 @@ function _logpdf(
         ::Nothing, model, θ, y, noise, input, history, operators, latent,
         cov, mean
     )
-    n = noise === nothing ? _noise_model(model) : noise
     e, lj = _innovations(model, θ, y, input, history, operators)
-    dist = n(θ)
+    noise === nothing && throw(
+        ArgumentError(
+            "this block has no default noise model: bind one, e.g. " *
+                "model(θ; noise = θ -> Normal(0, θ.σ))"
+        )
+    )
+    dist = noise(θ)
     return sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
 end
 
@@ -220,12 +228,7 @@ function _logpdf(
         filter, model, θ, y, noise, input, history, operators, latent, cov,
         mean
     )
-    throw(
-        ArgumentError(
-            "a filter needs GeneralisedFilters.jl: run " *
-                "`using GeneralisedFilters` first"
-        )
-    )
+    return _needs_generalised_filters("a filter")
 end
 
 # == draws ==
