@@ -600,6 +600,14 @@ functions and weights.
 In place of draws the block takes a number of steps, as in
 `forecast(d, y, h, u)`.
 
+[`replicate`](@ref) runs several series, each with its own row of weights, so
+``\beta`` is a matrix with a column per basis function.
+They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
+each series.
+
+To run on a device, move the operators there with `adapt`, as for any block, and
+pass ``\beta`` as an array on the device.
+
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
 
@@ -1536,8 +1544,8 @@ noise model divided by [`noise_scale`](@ref) give a sample path.
 
 A model bound to a filter, `model(θ; filter = KalmanFilter())` with
 GeneralisedFilters.jl loaded, starts from its filtered state at the end of
-`y`, ``\mu + L \epsilon_0`` with ``L`` the lower Cholesky factor of its
-covariance, and steps its [`statespace`](@ref) form.
+`y`, ``\mu + L \epsilon_0`` with ``L L^\top`` its covariance, and steps its
+[`statespace`](@ref) form.
 Its draws `ε` are a matrix with one row per noise term of that form, and
 standard normal `ε` and `ε0` give draws from the forecast distribution.
 
@@ -1980,7 +1988,8 @@ simulate(m, (φ = [0.5], σ = 1.0, β = fill(2.0, 1, 1)), [1.0, 0.0];
 
 `n` series of `block` with shared parameters, run as the rows of one call.
 
-Draws, inputs, outputs and history are matrices with one row per series.
+Draws, inputs, outputs and history are matrices with one row per series, and so
+are the weights of an [`HSGP`](@ref).
 A block with a vector state, such as [`LocalTrend`](@ref), already uses the
 rows of its draws, so it cannot be replicated.
 

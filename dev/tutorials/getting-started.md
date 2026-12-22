@@ -62,7 +62,7 @@ draw(
 Priors mark the parameters to estimate. [DistributionsInference](/extensions/distributions-inference#extension-distributions-inference) turns the model and the first 120 steps into a Wren model, and Wren samples it.
 
 ```julia
-using DistributionsInference: distribution_to_wren, inference_to_distribution
+using DistributionsInference: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
@@ -71,19 +71,19 @@ seen = y[1:120]
 priors = (θ = Uniform(-1, 1), σ = Exponential(1), φ = Uniform(-1, 1))
 prior_model = model((θ = [0.0], σ = 1.0, φ = [0.0]); priors)
 chain = Wren.nuts(
-    Xoshiro(2), distribution_to_wren(prior_model, [seen]), 500, 1;
+    Xoshiro(2), to_wren(prior_model, [seen]), 500, 1;
     adtype = AutoForwardDiff(), progress = false
 );
 ```
 
 ## Forecast
 
-`inference_to_distribution` gives the fitted model at each posterior draw, and `forecast` draws a path from each. The band holds 90% of the paths, and the dashed line is the rest of the series.
+`from_inference` gives the fitted model at each posterior draw, and `forecast` draws a path from each. The band holds 90% of the paths, and the dashed line is the rest of the series.
 
 ```julia
 using Statistics: quantile
 
-fits = inference_to_distribution(prior_model, chain; each = true)
+fits = from_inference(prior_model, chain; each = true)
 paths = [forecast(Xoshiro(i), fit, seen, 20) for (i, fit) in enumerate(fits)]
 interval(p) = [quantile(getindex.(paths, t), p) for t in 1:20]
 band = (t = 121:140, lower = interval(0.05), upper = interval(0.95))
