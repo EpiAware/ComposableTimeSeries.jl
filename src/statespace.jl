@@ -80,31 +80,45 @@ end
 # The covariance of the state before the first step when none is given: that of
 # the stationary distribution, at the parameter values `θ`.
 function _start_covariance(block, θ)
-    ss = statespace(block, θ)
-    return _stationary_covariance(
-        ss.T, ss.R * ss.Q * permutedims(ss.R), _block_name(block)
-    )
+    P, exists = _stationary_start(block, θ)
+    exists || _no_stationary_start(block)
+    return P
 end
-function _start_covariance(s::Sum, θ)
-    return _blockdiag(
-        values(map(_start_covariance, s.blocks, θ[keys(s.blocks)]))...
+
+function _no_stationary_start(block)
+    throw(
+        ArgumentError(
+            "the state of $(_block_name(block)) has no stationary " *
+                "distribution to start from: give the covariance `cov` of " *
+                "the initial state"
+        )
     )
 end
 
+# The stationary covariance and whether it exists at `θ`. A block that has
+# none at any `θ`, such as a random walk, raises an error.
+function _stationary_start(block, θ)
+    _can_be_stationary(block) || _no_stationary_start(block)
+    ss = statespace(block, θ)
+    return _stationary_covariance(ss.T, ss.R * ss.Q * permutedims(ss.R))
+end
+function _stationary_start(s::Sum, θ)
+    starts = map(_stationary_start, s.blocks, θ[keys(s.blocks)])
+    return _blockdiag(map(first, values(starts))...), all(map(last, starts))
+end
+
+_can_be_stationary(block) = false
+
 # `Σ_k T^k V T'^k`, with the number of terms doubled on each pass. The number of
 # passes is fixed, so that a recorded ReverseDiff tape holds for other values.
-# It covers a transition with eigenvalues up to `1 - 1e-5`.
-function _stationary_covariance(T, V, name)
+# The powers of `T` vanish when its eigenvalues are inside the unit circle. A
+# `NaN` parameter is not outside it, and carries through.
+function _stationary_covariance(T, V)
     A, P = T, V
-    for _ in 1:21
+    for _ in 1:36
         P = P + A * P * permutedims(A)
         A = A * A
     end
-    all(a -> abs(a) < 1.0e-8, A) || throw(
-        ArgumentError(
-            "the state of $name has no stationary distribution to start " *
-                "from: give the covariance `cov` of the initial state"
-        )
-    )
-    return P
+    exists = all(a -> abs(a) < 1.0e-8, A) || any(isnan, T) || any(isnan, V)
+    return P, exists
 end

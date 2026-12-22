@@ -48,6 +48,7 @@ _coefficients(b::AR{<:Any, false}) = as(Vector, asℝ, b.p)
 _coefficients(b::AR{<:Any, true}) = _PartialAutocorrelations(b.p, 1)
 nhistory(b::AR) = b.p
 nnoise(::AR{true}) = 1
+_can_be_stationary(::AR{true}) = true
 noise_scale(::AR{true}, θ) = θ.σ
 
 build(b::AR, θ) = _autoregression(_check_coefficients(θ.φ, b.p, "φ"))

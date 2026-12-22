@@ -58,6 +58,7 @@ end
 # The companion form: the state is the last `p` outputs, newest first, and
 # the output is the first `m` states. With `p = 0` the state is the noise of
 # the current step, as for `WhiteNoise`.
+_can_be_stationary(::VAR{true}) = true
 function statespace(b::VAR{true}, θ)
     m, k = b.m, max(b.p, 1)
     φ = _check_coupling(θ.φ, b.m, b.p, "φ")

@@ -39,3 +39,4 @@ function _transition(::Cycle, θ)
     return [c s; -s c]
 end
 _observation(::Cycle) = [1, 0]
+_can_be_stationary(::Cycle) = true

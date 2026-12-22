@@ -847,6 +847,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             with_reference
         )
     )
+    edge = add(ar = AR(1), noise = WhiteNoise())
+    push!(
+        out, _scenario(
+            (x, y) -> _kalman(x, edge, y, nothing), [0.9999, 0.0, 0.0],
+            (Constant(y),),
+            "AR(1) Kalman log likelihood near the edge of its stationary set",
+            with_reference
+        )
+    )
     noisy_gp = add(gp = StateSpaceGP(Matern32Kernel()), noise = WhiteNoise())
     for (name, model, data) in (
             ("add(StateSpaceGP(Matern32Kernel()), WhiteNoise())", noisy_gp, y),

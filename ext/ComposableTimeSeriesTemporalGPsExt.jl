@@ -139,7 +139,9 @@ function ComposableTimeSeries.statespace(b::_StateSpaceGP{P}, θ) where {P}
 end
 
 # In closed form, as it holds at any length scale.
-ComposableTimeSeries._start_covariance(b::_StateSpaceGP, θ) = _stationary(b, θ)
+function ComposableTimeSeries._stationary_start(b::_StateSpaceGP, θ)
+    return _stationary(b, θ), true
+end
 
 function Base.show(io::IO, b::_StateSpaceGP)
     return print(io, "StateSpaceGP(", b.kernel, ")")

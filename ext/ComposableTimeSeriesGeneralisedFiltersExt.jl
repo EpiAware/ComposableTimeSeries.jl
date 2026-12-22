@@ -8,7 +8,7 @@ and scores a series with its Kalman filter through `logpdf`.
 module ComposableTimeSeriesGeneralisedFiltersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock,
-    BoundModel, linear_gaussian, statespace
+    BoundModel, _stationary_start, linear_gaussian, statespace
 using GeneralisedFilters: GeneralisedFilters, AbstractFilter,
     KalmanFilter, create_homogeneous_linear_gaussian_model, dyn, initialise,
     marginal_loglikelihood, obs, predict, prior, rts_backward_step, update
@@ -42,7 +42,10 @@ function ComposableTimeSeries._logpdf(
         filter::AbstractFilter, model, θ, y, noise, input, history,
         operators, latent, cov, mean
     )
-    ssm = linear_gaussian(model, θ; cov, mean)
+    P, exists = cov === nothing ? _stationary_start(model, θ) : (cov, true)
+    # No stationary state has zero density at every series.
+    exists || return convert(float(promote_type(eltype(P), eltype(y))), -Inf)
+    ssm = linear_gaussian(model, θ; cov = P, mean)
     return marginal_loglikelihood(ssm, filter, _observations(y))
 end
 

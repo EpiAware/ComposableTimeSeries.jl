@@ -190,9 +190,58 @@ end
     @test_throws "RandomWalk has no stationary distribution" logpdf(
         LocalLevelModel()(level; filter = kf), y
     )
-    @test_throws "give the covariance `cov`" logpdf(
-        AR(1)((φ = [1.1], σ = 1.0); filter = kf), y
+end
+
+@testitem "No stationary start has zero density" setup = [KalmanLoops] begin
+    using ComposableTimeSeries: VAR, forecast
+    using ADTypes: AutoForwardDiff
+    using Distributions: Exponential
+    using DistributionsInference: distribution_to_wren,
+        inference_to_distribution
+    using ForwardDiff: ForwardDiff
+    using Wren: Wren
+
+    kf = KalmanFilter()
+    y = randn(StableRNG(1), 20)
+    at(φ; σ = 1.0) = AR(1)((; φ = [φ], σ); filter = kf, length = 5)
+    for φ in (1.0, 1.1, -3.0, 1.0e10)
+        @test (@inferred logpdf(at(φ), y)) === -Inf
+    end
+    @test isfinite(logpdf(at(0.999999), y))
+    slope(φ) = ForwardDiff.derivative(φ -> logpdf(at(φ), y), φ)
+    @test isfinite(slope(0.999999))
+    @test slope(1.1) == 0
+    θ = (φ = reshape([0.5 0.9; 0.9 0.5], 2, 2, 1), σ = [1.0, 1.0])
+    @test logpdf(VAR(2, 1)(θ; filter = kf), ones(2, 6)) == -Inf
+    noisy = add(ar = AR(1), noise = WhiteNoise())
+    θ = (ar = (φ = [1.2], σ = 1.0), noise = (; σ = 1.0))
+    @test logpdf(noisy(θ; filter = kf), y) == -Inf
+
+    # It hides no other problem, and a direct call says what is wrong.
+    @test isnan(logpdf(at(NaN), y))
+    @test isnan(logpdf(at(0.5; σ = NaN), y))
+    @test_throws DimensionMismatch logpdf(
+        AR(1)((φ = [2.0, 2.0], σ = 1.0); filter = kf), y
     )
+    message = "give the covariance `cov`"
+    @test_throws message rand(at(1.1))
+    @test_throws message forecast(at(1.1), y, 3)
+    @test_throws message linear_gaussian(AR(1), (φ = [1.1], σ = 1.0))
+    @test_throws message GeneralisedFilters.filter(at(1.1), y)
+
+    # A sampler whose steps leave the region rejects them.
+    d = AR(1)(
+        (φ = [0.95], σ = 1.0); filter = kf,
+        priors = (φ = Normal(0, 5), σ = Exponential(1))
+    )
+    walk = rand(StableRNG(2), AR(1)((φ = [0.99], σ = 1.0); length = 60))
+    chain = Wren.nuts(
+        StableRNG(3), distribution_to_wren(d, [walk]), 100, 1;
+        adtype = AutoForwardDiff(), progress = false,
+        init = Wren.FindFiniteDensity(Wren.FromPrior()), initial_stepsize = 1
+    )
+    draws = inference_to_distribution(d, chain; each = true)
+    @test all(d -> abs(only(d.θ.φ)) < 1, draws)
 end
 
 @testitem "The filtered and smoothed state at every step" setup = [

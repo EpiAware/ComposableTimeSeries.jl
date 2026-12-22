@@ -66,8 +66,10 @@ A model without an inverse, such as a sum of blocks, is scored by a filter:
 with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()`.
 The filter starts from the stationary distribution of the state, worked out
 at `θ`.
-A state without one, such as a random walk, needs the covariance `cov` of the
-initial state, and optionally its `mean`.
+Values with no such distribution, as for an explosive [`AR`](@ref), have a log
+density of `-Inf`.
+A state without one at any values, such as a random walk, needs the covariance
+`cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an

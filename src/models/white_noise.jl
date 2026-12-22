@@ -25,6 +25,7 @@ struct WhiteNoise <: AbstractBlock end
 parameter_space(::WhiteNoise) = (; σ = asℝ₊)
 nhistory(::WhiteNoise) = 0
 nnoise(::WhiteNoise) = 1
+_can_be_stationary(::WhiteNoise) = true
 noise_scale(::WhiteNoise, θ) = θ.σ
 function build(::WhiteNoise, θ)
     return (forward = Convolution([1]), inverse = Convolution([1]))
