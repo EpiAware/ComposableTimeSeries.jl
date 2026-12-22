@@ -144,13 +144,13 @@ end
 @doc raw"""
     forecast([rng], d, y, h::Integer; input = nothing)
 
-One draw of the `h` steps after the series `y` under the bound model `d`.
+One random path of the `h` steps after the series `y` under the bound model
+`d`.
 
 It draws the noise from the model's noise distribution, and for a model bound
 to a filter also the state at the end of `y`.
 For an observed model it draws the noise of the block, then each observation.
-To choose the draws, or for the forecast without further noise, pass them in
-place of `h`.
+`forecast(d, y, zeros(h))` gives the path with no further noise instead.
 
 # Arguments
 - `rng`: the random number generator, the default one when left out.
