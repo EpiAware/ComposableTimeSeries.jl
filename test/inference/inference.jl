@@ -69,8 +69,8 @@ end
 
 @testitem "Priors that would be ignored are errors" begin
     using ComposableTimeSeries: AR, MA, RandomWalk, add, observe
-    using DistributionsInference: parameter_rows
-    using Distributions: Exponential, Normal
+    using DistributionsInference: parameter_rows, reconstruct_rows
+    using Distributions: Exponential, Normal, Uniform, truncated
 
     θ = (φ = [0.5, 0.1], σ = 1.0)
     @test_throws ArgumentError AR(2)(θ; priors = (; phi = Normal()))
@@ -88,6 +88,23 @@ end
     @test_throws ArgumentError parameter_rows(ar(θ; priors = (; φ = Normal())))
     rows = parameter_rows(ar(θ; priors = (; σ = Exponential(1))))
     @test [r.support for r in rows] == [(-2.0, 2.0), (-1.0, 1.0), (0.0, Inf)]
+    # One coefficient takes a prior that stays inside its region.
+    for (block, key) in (
+            (AR(1; stationary = true), :φ), (MA(1; invertible = true), :θ),
+        )
+        θ1 = NamedTuple{(key, :σ)}(([0.5], 1.0))
+        for prior in (Uniform(-1, 1), truncated(Normal(0, 0.5), -1, 1))
+            for p in (prior, [prior])
+                d = block(θ1; priors = NamedTuple{(key,)}((p,)))
+                row = first(parameter_rows(d))
+                @test row.prior == prior
+                @test row.support == (-1.0, 1.0)
+                @test reconstruct_rows(d, [0.3]).θ[key] == [0.3]
+            end
+        end
+        wide = block(θ1; priors = NamedTuple{(key,)}((Normal(),)))
+        @test_throws ArgumentError parameter_rows(wide)
+    end
     ma = MA(3; invertible = true)
     rows = parameter_rows(ma((θ = [0.1, 0.1, 0.1], σ = 1.0)))
     @test [r.support for r in rows[1:3]] ==

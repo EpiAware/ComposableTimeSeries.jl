@@ -10,8 +10,7 @@ A seasonal ARIMA model with period `s`:
 
 This is `chain(MA(q), SeasonalMA(Q, s; noise = false),
 AR(p; noise = false), SeasonalAR(P, s; noise = false), Differencing(d),
-Differencing(D; period = s))`, with `Normal(0, σ)` as the default noise model
-for its distribution.
+Differencing(D; period = s))`.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 
@@ -35,10 +34,9 @@ function SARIMA(
         (p, d, q)::NTuple{3, Integer}, (P, D, Q)::NTuple{3, Integer},
         s::Integer
     )
-    blocks = (
+    return chain(
         MA(q), SeasonalMA(Q, s; noise = false), AR(p; noise = false),
         SeasonalAR(P, s; noise = false), Differencing(d),
-        Differencing(D; period = s),
+        Differencing(D; period = s)
     )
-    return Chain(blocks, _normal_noise)
 end

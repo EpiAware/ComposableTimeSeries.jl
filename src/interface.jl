@@ -414,5 +414,3 @@ function _last(x, history)
 end
 
 nnoise(::AbstractBlock) = 0
-
-_normal_noise(θ) = Normal(0, θ.σ)

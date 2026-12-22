@@ -54,8 +54,67 @@
     @test length(rand(StableRNG(8), dx)) == 15
 
     @test_throws ArgumentError rand(m(θ))
-    @test_throws ArgumentError logpdf(AR(1)((φ = [0.5], σ = 1.0)), y)
     @test_throws ArgumentError logpdf(counts(θc), yc)
+end
+
+@testitem "A bound model draws several series" begin
+    using ComposableTimeSeries: LocalLevelModel, AR, link, observe, replicate
+    using Distributions: MultivariateDistribution, Poisson
+    using GeneralisedFilters: KalmanFilter
+    using Random: rand!
+    using StableRNGs: StableRNG
+
+    θ = (φ = [0.5], σ = 1.0)
+    counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
+    level = LocalLevelModel()(
+        (level = (; σ = 0.3), irregular = (; σ = 0.5));
+        filter = KalmanFilter(), cov = [1.0 0.0; 0.0 0.0], length = 8
+    )
+    for d in (
+            AR(1)(θ; length = 8), counts(θ; length = 8), level,
+            replicate(AR(1), 3)(θ; length = 8),
+        )
+        rng = StableRNG(1)
+        each = [rand(rng, d) for _ in 1:4]
+        x = zeros(size(first(each)))
+        @test rand!(StableRNG(1), d, x) == first(each)
+        @test vec(rand(StableRNG(1), d, 2, 2)) == each
+        # As in Distributions.jl, series are columns, or a vector of matrices.
+        several = rand(StableRNG(1), d, 4)
+        @test (d isa MultivariateDistribution ? eachcol(several) : several) ==
+            each
+    end
+end
+
+@testitem "Every block with noise has normal noise by default" begin
+    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, RandomWalk,
+        WhiteNoise, DummySeasonal, VMA, Covariates, chain, custom, regress,
+        innovations, noise_scale
+    using ComposableRecurrences: Convolution, Recurrence
+    using Distributions: Normal, logpdf
+    using StableRNGs: StableRNG
+    using TransformVariables: asℝ₊
+
+    walk = custom(
+        θ -> Recurrence([1.0]); inverse = θ -> Convolution([1.0, -1.0]),
+        parameter_space = (; σ = asℝ₊), nhistory = 1
+    )
+    σ = 0.7
+    for (block, θ) in (
+            (AR(1), (; φ = [0.5], σ)), (MA(1), (; θ = [0.5], σ)),
+            (SeasonalAR(1, 4), (; Φ = [0.5], σ)),
+            (SeasonalMA(1, 4), (; Θ = [0.5], σ)), (RandomWalk(), (; σ)),
+            (WhiteNoise(), (; σ)), (DummySeasonal(4), (; σ)), (walk, (; σ)),
+            (chain(MA(1), AR(1; noise = false)), (; θ = [0.3], σ, φ = [0.5])),
+            (VMA(2, 1), (θ = fill(0.2, 2, 2, 1), σ = [0.7, 1.5])),
+        )
+        d = block(θ; length = 12)
+        y = rand(StableRNG(1), d)
+        e = innovations(block, θ, y)
+        s = noise_scale(block, θ)
+        @test logpdf(d, y) ≈ sum(logpdf.(Normal.(0, s), e))
+        @test (@inferred logpdf(d, y)) isa Float64
+    end
 end
 
 @testitem "Noise and observations need only DensityInterface" begin

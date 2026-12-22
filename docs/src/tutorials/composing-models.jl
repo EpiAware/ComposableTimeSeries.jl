@@ -8,7 +8,7 @@ using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, ARIMA, SARIMA,
     statespace, ETS, simulate, innovations, parameter_space, INGARCH,
     IntegratedRandomWalk, WhiteNoise
 using ComposableRecurrences: ComposableRecurrences, Recurrence
-using Distributions: Normal, Poisson, logpdf
+using Distributions: Normal, Poisson, TDist, logpdf
 using GeneralisedFilters: KalmanFilter
 using LinearAlgebra: Diagonal
 using Random: Xoshiro
@@ -24,7 +24,7 @@ using TransformVariables: as, asℝ, asℝ₊, as𝕀
 model = chain(MA(1), AR(1; noise = false), Differencing(1))
 keys(parameter_space(model))
 
-# `ARIMA` builds the same chain and adds a normal noise model as the default for its distribution.
+# `ARIMA` builds the same chain.
 
 θ = (θ = [0.3], σ = 1.0, φ = [0.6])
 ε = randn(Xoshiro(1), 100)
@@ -36,10 +36,9 @@ y == simulate(model, θ, ε)
 innovations(ARIMA(1, 1, 1), θ, y) ≈ θ.σ .* ε
 
 # A model with parameter values, `model(θ)`, is a distribution over series, and `logpdf` gives the log likelihood.
-# `ARIMA` uses its default noise model; for the hand-built chain, pass one.
+# The noise is normal unless another distribution is given, here a t distribution with 4 degrees of freedom.
 
-noise = θ -> Normal(0, θ.σ)
-logpdf(ARIMA(1, 1, 1)(θ), y) ≈ logpdf(model(θ; noise), y)
+logpdf(model(θ), y), logpdf(model(θ; noise = θ -> θ.σ * TDist(4)), y)
 
 # Seasonal blocks act at a lag of one period.
 # Chaining them with the other blocks multiplies the lag polynomials, which is how `SARIMA` is defined.

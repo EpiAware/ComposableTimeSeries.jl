@@ -7,7 +7,6 @@ abstract type _VectorBlock{N} <: AbstractBlock end
 nnoise(b::_VectorBlock{true}) = b.m
 noise_scale(b::_VectorBlock{true}, θ) = _check_length(θ.σ, b.m, "σ")
 _vector_state(::_VectorBlock) = true
-_default_noise(::_VectorBlock{true}) = _independent_normal_noise
 
 function _series_count(m)
     m >= 1 || throw(
@@ -20,10 +19,6 @@ end
 _couplings(b::_VectorBlock, k) = as(Array, asℝ, b.m, b.m, k)
 _with_scales(b::_VectorBlock{false}, c) = c
 _with_scales(b::_VectorBlock{true}, c) = merge(c, (; σ = as(Vector, asℝ₊, b.m)))
-
-function _independent_normal_noise(θ)
-    return MvNormal(Diagonal(θ.σ .^ 2))
-end
 
 function _check_coupling(c, m, k, name)
     size(c) == (m, m, k) || throw(
