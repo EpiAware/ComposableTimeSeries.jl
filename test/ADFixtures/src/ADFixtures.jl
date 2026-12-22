@@ -504,7 +504,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             with_reference
         )
     )
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         _arima_fit(), [cumsum(y)]
     )
     push!(
@@ -515,7 +515,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     )
     wren = Wren.VecModel(
-        DistributionsInference.distribution_to_wren(_arima_fit(), [cumsum(y)]),
+        DistributionsInference.to_wren(_arima_fit(), [cumsum(y)]),
         nothing
     )
     push!(
@@ -583,7 +583,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     hsgp_θ = transform(as(parameter_space(hsgp)), hsgp_x)
     hsgp_priors = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
     hsgp_wren = Wren.VecModel(
-        DistributionsInference.distribution_to_wren(
+        DistributionsInference.to_wren(
             hsgp_counts(hsgp_θ; priors = hsgp_priors), [hsgp_y]
         ),
         nothing

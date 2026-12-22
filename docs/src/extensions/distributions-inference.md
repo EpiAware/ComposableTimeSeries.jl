@@ -15,7 +15,7 @@ With `stationary = true` the priors are on the partial autocorrelations, which l
 ```@example di
 using ComposableTimeSeries
 using Distributions: Exponential, Uniform
-using DistributionsInference: distribution_to_wren, inference_to_distribution
+using DistributionsInference: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
@@ -28,20 +28,20 @@ y = rand(Xoshiro(4), model(truth; length = 400))
 priors = (σ = Exponential(1), φ = Uniform(-1, 1))
 prior_model = model((θ = Float64[], σ = 1.0, φ = zeros(2)); priors)
 chain = Wren.nuts(
-    Xoshiro(2), distribution_to_wren(prior_model, [y]), 500, 1;
+    Xoshiro(2), to_wren(prior_model, [y]), 500, 1;
     init = Wren.FindFiniteDensity(Wren.FromPrior()),
     adtype = AutoForwardDiff(), progress = false
 )
 nothing # hide
 ```
 
-`inference_to_distribution` rebuilds the model at each posterior draw, with its coefficients.
+`from_inference` rebuilds the model at each posterior draw, with its coefficients.
 The lines mark the values that drew the series.
 
 ```@example di
 using AlgebraOfGraphics, CairoMakie
 
-fits = inference_to_distribution(prior_model, chain; each = true)
+fits = from_inference(prior_model, chain; each = true)
 names = ["φ₁", "φ₂", "σ"]
 draws = (
     value = vcat(
@@ -60,4 +60,4 @@ draw(
 )
 ```
 
-`distribution_to_turing` gives a Turing model in the same way, and `distribution_to_logdensity` a log density for any other sampler or optimiser.
+`to_turing` gives a Turing model in the same way, and `to_logdensity` a log density for any other sampler or optimiser.

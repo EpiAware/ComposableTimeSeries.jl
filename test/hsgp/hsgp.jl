@@ -47,7 +47,7 @@ end
     using KernelFunctions: Matern32Kernel, with_lengthscale
     using Distributions: Poisson, Normal, InverseGamma, Exponential, logpdf
     using DistributionsInference: DistributionsInference as DI,
-        distribution_to_logdensity, distribution_to_wren
+        to_logdensity, to_wren
     using Wren: Wren
     using StableRNGs: StableRNG
 
@@ -63,8 +63,8 @@ end
     # The weights have standard normal priors, so a sampler draws the path.
     priors = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
     d = counts(θ; priors)
-    prob = distribution_to_logdensity(d, [y])
-    wren = Wren.VecModel(distribution_to_wren(d, [y]), nothing)
+    prob = to_logdensity(d, [y])
+    wren = Wren.VecModel(to_wren(d, [y]), nothing)
     # Wren works on the unconstrained scale, where zeros put `ℓ` and `σ` at
     # one with no log Jacobian.
     @test Wren.lp(wren, zeros(m + 2)) ≈
@@ -190,7 +190,7 @@ end
         observe, parameter_space, replicate, simulate
     using Distributions: Exponential, InverseGamma, Normal, Poisson, logpdf
     using DistributionsInference: DistributionsInference as DI,
-        distribution_to_logdensity
+        to_logdensity
     using KernelFunctions: Matern32Kernel
     using StableRNGs: StableRNG
     using TransformVariables: as, dimension
@@ -223,7 +223,7 @@ end
     @test logpdf(counts(θ), y) ≈
         sum(i -> logpdf(one(alone(i)), y[i, :]), 1:s)
     priors = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
-    prob = distribution_to_logdensity(counts(θ; priors), [y])
+    prob = to_logdensity(counts(θ; priors), [y])
     x = vcat(8.0, 0.5, vec(β))
     @test DI.logdensity(prob, x) ≈
         logpdf(counts(θ), y) + logpdf(priors.ℓ, 8.0) + logpdf(priors.σ, 0.5) +
@@ -232,7 +232,7 @@ end
     # Series with their own length scale and magnitude take a prior each.
     θ₂ = (; ℓ, σ, β)
     own = (; priors..., ℓ = [InverseGamma(5, k) for k in (40, 15, 90)])
-    prob = distribution_to_logdensity(counts(θ₂; priors = own), [y])
+    prob = to_logdensity(counts(θ₂; priors = own), [y])
     @test DI.logdensity(prob, vcat(ℓ, σ, vec(β))) ≈
         logpdf(counts(θ₂), y) + sum(logpdf.(own.ℓ, ℓ)) +
         sum(logpdf.(own.σ, σ)) + sum(logpdf.(Normal(), β))

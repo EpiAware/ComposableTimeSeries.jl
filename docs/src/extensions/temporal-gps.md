@@ -12,7 +12,7 @@ using KernelFunctions: Matern32Kernel
 using TemporalGPs: TemporalGPs
 using GeneralisedFilters: GeneralisedFilters, KalmanFilter
 using Distributions: Exponential, InverseGamma
-using DistributionsInference: distribution_to_wren, inference_to_distribution
+using DistributionsInference: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
@@ -31,7 +31,7 @@ priors = (
 )
 prior_model = model(truth; filter = KalmanFilter(), priors)
 chain = Wren.nuts(
-    Xoshiro(10), distribution_to_wren(prior_model, [y]), 300, 1;
+    Xoshiro(10), to_wren(prior_model, [y]), 300, 1;
     adtype = AutoForwardDiff(), progress = false
 )
 nothing # hide
@@ -42,7 +42,7 @@ nothing # hide
 ```@example tgp
 using AlgebraOfGraphics, CairoMakie
 
-fitted = inference_to_distribution(prior_model, chain, mean)
+fitted = from_inference(prior_model, chain, mean)
 states = GeneralisedFilters.smooth(fitted, y)
 path = [s.μ[1] for s in states]
 width = [1.64sqrt(s.Σ[1, 1]) for s in states]

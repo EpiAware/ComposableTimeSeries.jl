@@ -196,8 +196,7 @@ end
     using ComposableTimeSeries: VAR, forecast
     using ADTypes: AutoForwardDiff
     using Distributions: Exponential
-    using DistributionsInference: distribution_to_wren,
-        inference_to_distribution
+    using DistributionsInference: from_inference, to_wren
     using ForwardDiff: ForwardDiff
     using Wren: Wren
 
@@ -236,11 +235,11 @@ end
     )
     walk = rand(StableRNG(2), AR(1)((φ = [0.99], σ = 1.0); length = 60))
     chain = Wren.nuts(
-        StableRNG(3), distribution_to_wren(d, [walk]), 100, 1;
+        StableRNG(3), to_wren(d, [walk]), 100, 1;
         adtype = AutoForwardDiff(), progress = false,
         init = Wren.FindFiniteDensity(Wren.FromPrior()), initial_stepsize = 1
     )
-    draws = inference_to_distribution(d, chain; each = true)
+    draws = from_inference(d, chain; each = true)
     @test all(d -> abs(only(d.θ.φ)) < 1, draws)
 end
 
