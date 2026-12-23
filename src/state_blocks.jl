@@ -17,8 +17,8 @@ function build(b::_StateBlock, θ)
     return (forward = Recurrence(kernel), inverse = nothing)
 end
 
-# The noise of each state and the states' history.
-function _state_noise(b::_StateBlock, θ, ε, input, history)
+# The noise of each state and the states' history, inline as `_history` is.
+@inline function _state_noise(b::_StateBlock, θ, ε, input, history)
     input === nothing || throw(
         ArgumentError("a block with a vector state takes no input")
     )

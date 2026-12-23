@@ -174,16 +174,16 @@ function _check_ets(b::ETS, input, history)
 end
 
 # What the output reads at each step: the step before, and the seasonal term one
-# season before.
+# season before. ReverseDiff cannot join a constant history with `hcat`.
 function _observe_previous(b::ETS, w, x, history)
-    past = hcat(history, x)
+    past = cat(history, x; dims = 2)
     T, p = size(x, 2), size(history, 2)
     y = vec(permutedims(w) * past[:, p:(p + T - 1)])
     return _has_season(b) ? y .+ past[end, 1:T] : y
 end
 
-# The noise, the drive of the states and their history.
-function _ets_drive(b::ETS, θ, ε, input, history, operators)
+# The noise, the drive of the states and their history, inline as `_history` is.
+@inline function _ets_drive(b::ETS, θ, ε, input, history, operators)
     _check_ets(b, input, history)
     ε === nothing &&
         throw(ArgumentError("an exponential smoothing model needs draws"))
@@ -206,8 +206,9 @@ function _resume(b::ETS, θ, ε, input, history, operators)
     return _observe_previous(b, op.observation, x, h) .+ e, state
 end
 
-# The recurrence that gives the states from the series, its drive and history.
-function _filter_drive(b::ETS, y, input, history, operators)
+# The recurrence that gives the states from the series, its drive and history,
+# inline as `_history` is.
+@inline function _filter_drive(b::ETS, y, input, history, operators)
     _check_ets(b, input, history)
     _check_series(y, "the data")
     op = operators.inverse
