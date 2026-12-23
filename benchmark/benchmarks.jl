@@ -26,6 +26,7 @@ const SUITE = BenchmarkGroup()
 using ComposableTimeSeries: Differencing, HSGP, build, chain, replicate,
     simulate
 using KernelFunctions: Matern32Kernel
+import DifferentiationInterface as DI
 using Random: Xoshiro
 
 const WALK_GP = HSGP(Matern32Kernel(); m = 45, n = 119, c = 2.589)
@@ -60,17 +61,21 @@ for series in (1, 4, 50)
     SUITE["Evaluation"][name]["by hand"] =
         @benchmarkable walk_by_hand($θ, $basis)
     package(x) = sum(abs2, simulate(model, walk_parameters(x, series), nothing))
-    by_hand(x) = sum(abs2, walk_by_hand(walk_parameters(x, series), basis))
+    # An argument, as Enzyme refuses a function that holds an array.
+    by_hand(x, basis) =
+        sum(abs2, walk_by_hand(walk_parameters(x, series), basis))
     push!(
         WALKS, (name = "$name, package", f = package, x = x, contexts = ()),
-        (name = "$name, by hand", f = by_hand, x = x, contexts = ())
+        (
+            name = "$name, by hand", f = by_hand, x = x,
+            contexts = (DI.Constant(basis),),
+        )
     )
 end
 
 # The AD gradient grid, read from the package-owned `test/ADFixtures`
 # registry: declare a scenario or a broken pair there, not here.
 using ADFixtures
-import DifferentiationInterface as DI
 using EpiAwarePackageTools: ad_excluded_scenarios
 
 let grad = BenchmarkGroup()

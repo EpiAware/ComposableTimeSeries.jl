@@ -35,13 +35,14 @@ Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
 # The basis at `N` centred steps, one column per step. With
 # `a = π (x + L) / 2L` the functions are `sin(j a)`, from
 # `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so each step takes one
-# sine.
+# sine and cosine.
 function _table(m, N, L)
     Φ = Matrix{Float64}(undef, m, N)
+    scale = 1 / sqrt(L)
     for t in 1:N
-        a = π * (t - (N + 1) / 2 + L) / (2L)
-        twice = 2cos(a)
-        previous, current = 0.0, sin(a) / sqrt(L)
+        s, c = sincos(π * (t - (N + 1) / 2 + L) / (2L))
+        twice = 2c
+        previous, current = 0.0, s * scale
         for j in 1:m
             Φ[j, t] = current
             previous, current = current, twice * current - previous
@@ -191,7 +192,9 @@ function HSGP(
     N = Int(n + ahead)
     L = c * (N - 1) / 2
     grid = _Grid(Int(m), N, L)
-    basis = _holds_real(typeof(density)) ? grid : _store(grid)
+    # A density that captures values, such as parameters, is likely built again
+    # on each call, so its basis would be used once.
+    basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
     return _HSGP(density, Int(m), Int(n), Int(ahead), nothing, basis)
 end
 
