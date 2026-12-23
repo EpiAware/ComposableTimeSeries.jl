@@ -147,14 +147,14 @@ function build(b::ETS, θ)
     # the output less what it reads.
     A = F .- g .* permutedims(w)
     B = S .- g .* permutedims(S[end, :])
-    # The first row reads the step before, and the last the season before.
-    k = length(w)
-    first_row = [i == 1 ? w[j] : zero(w[j]) for i in 1:k, j in 1:k]
-    reading = _ets_recurrence(b, first_row, S)
-    # Each direction carries the gain and the reading it projects with.
+    # Each direction carries the gain and weights it projects with.
     return (
-        forward = (states = _ets_recurrence(b, F, S), gain = g, reading),
-        inverse = (states = _ets_recurrence(b, A, B), gain = g, reading),
+        forward = (
+            states = _ets_recurrence(b, F, S), gain = g, observation = w,
+        ),
+        inverse = (
+            states = _ets_recurrence(b, A, B), gain = g, observation = w,
+        ),
     )
 end
 
@@ -173,9 +173,14 @@ function _check_ets(b::ETS, input, history)
     return nothing
 end
 
-# What the output reads at each step. The history is not joined to the states,
-# as backends can fail to join a constant to them.
-_observe_previous(op, x, history) = vec(sum(pressure(op, x; history); dims = 1))
+# What the output reads at each step: the step before, and the seasonal term one
+# season before. ReverseDiff cannot join a constant history with `hcat`.
+function _observe_previous(b::ETS, w, x, history)
+    past = cat(history, x; dims = 2)
+    T, p = size(x, 2), size(history, 2)
+    y = vec(permutedims(w) * past[:, p:(p + T - 1)])
+    return _has_season(b) ? y .+ past[end, 1:T] : y
+end
 
 # The noise, the drive of the states and their history, inline as `_history` is.
 @inline function _ets_drive(b::ETS, θ, ε, input, history, operators)
@@ -192,13 +197,13 @@ function _simulate(b::ETS, θ, ε, input, history, operators)
     e, drive, h = _ets_drive(b, θ, ε, input, history, operators)
     op = operators.forward
     x = _forward(op.states, drive, h)
-    return _observe_previous(op.reading, x, h) .+ e
+    return _observe_previous(b, op.observation, x, h) .+ e
 end
 function _resume(b::ETS, θ, ε, input, history, operators)
     e, drive, h = _ets_drive(b, θ, ε, input, history, operators)
     op = operators.forward
     x, state = _forward_resume(op.states, drive, h)
-    return _observe_previous(op.reading, x, h) .+ e, state
+    return _observe_previous(b, op.observation, x, h) .+ e, state
 end
 
 # The recurrence that gives the states from the series, its drive and history,
@@ -215,7 +220,8 @@ end
 function _innovations(b::ETS, θ, y, input, history, operators)
     states, drive, h = _filter_drive(b, y, input, history, operators)
     x = _forward(states, drive, h)
-    return y .- _observe_previous(operators.inverse.reading, x, h), false
+    w = operators.inverse.observation
+    return y .- _observe_previous(b, w, x, h), false
 end
 
 # The state-space form has the noise as its first state, so that the output is a
