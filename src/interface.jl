@@ -392,7 +392,15 @@ end
 function _history(block, x, ::Nothing)
     return fill!(similar(x, Base.front(size(x))..., nhistory(block)), 0)
 end
-function _history(block, x, history)
+# The history is copied, as Enzyme needs runtime activity for a constant of
+# the caller. The copy is made inline, as Enzyme forward takes the values of a
+# constant that a call returns for its derivative.
+@inline function _history(block, x, history)
+    _check_history_length(block, history)
+    return copy(history)
+end
+
+function _check_history_length(block, history)
     n = size(history, ndims(history))
     n == nhistory(block) || throw(
         DimensionMismatch(
@@ -400,7 +408,7 @@ function _history(block, x, history)
                 "the block needs $(nhistory(block))"
         )
     )
-    return history
+    return nothing
 end
 
 # Operators run in order forwards and in reverse order backwards, each with
@@ -447,6 +455,8 @@ end
 # has.
 function _last(x, history)
     d = ndims(x)
+    # ReverseDiff cannot join an empty history to the series.
+    isempty(history) && return similar(x, size(history))
     v = cat(history, x; dims = d)
     n = size(v, d)
     return copy(selectdim(v, d, (n - size(history, d) + 1):n))

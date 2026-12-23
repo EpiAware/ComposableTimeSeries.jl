@@ -53,13 +53,19 @@ function _feedback_history(b::_FeedbackBlock, x, T, ::Nothing)
         output = fill!(similar(x, T, b.q), 0),
     )
 end
-function _feedback_history(b::_FeedbackBlock, x, T, history::NamedTuple)
+# Copied inline for Enzyme, as in `_history`.
+@inline function _feedback_history(b::_FeedbackBlock, x, T, history)
+    _check_feedback_history(b, history)
+    return map(copy, history)
+end
+
+function _check_feedback_history(b::_FeedbackBlock, history::NamedTuple)
     _check_keys(history, (:input, :output), "the history")
     _check_length(history.input, b.p, "history.input")
     _check_length(history.output, b.q, "history.output")
-    return history
+    return nothing
 end
-function _feedback_history(b::_FeedbackBlock, x, T, history)
+function _check_feedback_history(b::_FeedbackBlock, history)
     throw(
         ArgumentError(
             "the history of a feedback block is a named tuple " *
@@ -69,8 +75,9 @@ function _feedback_history(b::_FeedbackBlock, x, T, history)
 end
 
 # The past observations through the feed map, plus the intercept: the
-# drive of the recurrence.
-function _feedback_drive(b::_FeedbackBlock, operators, input, history)
+# drive of the recurrence. It returns the history too, so is inline as
+# `_history` is.
+@inline function _feedback_drive(b::_FeedbackBlock, operators, input, history)
     ops = operators.forward
     f = _feed(b)
     x = f.(input)
