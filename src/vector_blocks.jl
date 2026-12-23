@@ -55,8 +55,8 @@ end
 _run(op::_Lagged, x, history) = x .+ pressure(op.r, x; history)
 Adapt.@adapt_structure _Lagged
 
-# The noise plus the input, and the history.
-function _vector_drive(b::_VectorBlock, θ, ε, input, history)
+# The noise plus the input, and the history, inline as `_history` is.
+@inline function _vector_drive(b::_VectorBlock, θ, ε, input, history)
     _check_vector_rows(b, ε, "draws")
     _check_vector_rows(b, input, "input")
     _check_vector_rows(b, history, "history")

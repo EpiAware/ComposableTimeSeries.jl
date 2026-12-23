@@ -23,12 +23,13 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [sources]
-ComposableRecurrences = {rev = "1f3fe49efb153301a83f4cd1854ee6d2249cecfe", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
-EpiAwareADTools = {rev = "44ec8d8223343126a09ac7071b4796b7293c13bf", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+ComposableRecurrences = {rev = "eff3616a30c441f56c315cae2661a55b77e7fe25", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [weakdeps]
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
+EnzymeCore = "f151be2c-9106-41f4-ab19-57ee4f262869"
 GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
@@ -38,6 +39,7 @@ TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 [extensions]
 ComposableTimeSeriesBijectorsExt = "Bijectors"
 ComposableTimeSeriesDistributionsInferenceExt = "DistributionsInference"
+ComposableTimeSeriesEnzymeCoreExt = "EnzymeCore"
 ComposableTimeSeriesGPUArraysCoreExt = "GPUArraysCore"
 ComposableTimeSeriesGeneralisedFiltersExt = ["GeneralisedFilters", "StaticArrays"]
 ComposableTimeSeriesKernelFunctionsExt = "KernelFunctions"
@@ -52,6 +54,7 @@ DensityInterface = "0.4, 1"
 Distributions = "0.25"
 DistributionsInference = "0.2"
 DocStringExtensions = "0.9.5"
+EnzymeCore = "0.8"
 EpiAwareADTools = "0.2.5"
 GPUArraysCore = "0.2"
 GeneralisedFilters = "0.5"

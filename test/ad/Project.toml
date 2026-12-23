@@ -20,12 +20,12 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 
 [sources]
 ADFixtures = {path = "../ADFixtures"}
-ComposableRecurrences = {rev = "1f3fe49efb153301a83f4cd1854ee6d2249cecfe", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableRecurrences = {rev = "eff3616a30c441f56c315cae2661a55b77e7fe25", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
-ComposedDistributions = {rev = "034dd8376184dc2a1b38e1e8d444bd00555eaf37", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
-ConvolvedDistributions = {rev = "44e906a19f3092c735cf4f6c82b5599cf28bb7b2", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
-EpiAwareADTools = {rev = "44ec8d8223343126a09ac7071b4796b7293c13bf", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-EpiAwarePackageTools = {rev = "aa54c8d5be401f9df67356239d54f6bd4ad483e9", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+ComposedDistributions = {rev = "281fc12a18988aa0e9eb1165626b746f734c44fd", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ConvolvedDistributions = {rev = "3936a696e4fd7d3d9d556902f2b737246cd99dc1", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwarePackageTools = {rev = "43dd5ea7923df7d62a46c454f5115eef3b0e62bd", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
 ADTypes = "1"
