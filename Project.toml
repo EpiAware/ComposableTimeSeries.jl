@@ -23,7 +23,7 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [sources]
-ComposableRecurrences = {rev = "f4fe86a83f15a9ad998973dda98e1ae4c48651bf", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableRecurrences = {rev = "61c6f02582c644648068c4f88a0dfe6e5d439e6e", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 EpiAwareADTools = {rev = "dc0b80ba6d99fb5573e045e7b71f4aa4bbee81b4", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [weakdeps]

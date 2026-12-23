@@ -86,9 +86,10 @@ end
         logpdf(AR(2)(θ; noise = θ -> Normal(0, θ.σ)), y)
     block = ETS(:A, :Ad, :A; period = 4)
     θ = (α = 0.3, β = 0.1, φ = 0.9, γ = 0.2, σ = 0.5)
-    h = randn(StableRNG(64), 6, 1)
+    h = randn(StableRNG(64), 3, 4)
+    # The state holds the seasonal terms from newest to oldest.
     known = block(
-        θ; cov = zeros(7, 7), mean = vcat(0.0, vec(h)),
+        θ; cov = zeros(7, 7), mean = vcat(0.0, h[1:2, 4], reverse(h[3, :])),
         filter = KalmanFilter()
     )
     @test logpdf(known, y) ≈ logpdf(block(θ; history = h), y)
