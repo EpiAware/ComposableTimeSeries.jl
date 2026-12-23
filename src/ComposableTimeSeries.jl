@@ -40,7 +40,6 @@ using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
 using LogExpFunctions: log1pexp, logit
 using EpiAwareADTools: nondifferentiable, psd_sqrt
-using EpiAwareADTools: nondifferentiable, psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
     as, asℝ, asℝ₊, as𝕀
@@ -58,10 +57,10 @@ export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
     BasicStructuralModel
 
 public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
-    simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing,
+    simulate, innovations, AR, MA, Differencing,
     RandomWalk, chain, blocks, add, replicate, link, observe, custom,
     Covariates, regress, statespace, WhiteNoise, DummySeasonal, LocalTrend,
-    Cycle, TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
+    Cycle, TrigSeasonal, linear_gaussian, VAR, VMA,
     VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
     StochasticVolatility, IntegratedRandomWalk, HSGP, StateSpaceGP
 
@@ -79,11 +78,7 @@ include("feedback.jl")
 include("models/ar.jl")
 include("models/var.jl")
 include("models/vma.jl")
-include("models/seasonal_var.jl")
-include("models/seasonal_vma.jl")
 include("models/ma.jl")
-include("models/seasonal_ar.jl")
-include("models/seasonal_ma.jl")
 include("models/difference.jl")
 include("models/random_walk.jl")
 include("models/white_noise.jl")

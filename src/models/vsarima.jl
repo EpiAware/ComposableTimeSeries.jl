@@ -11,8 +11,8 @@ A seasonal vector ARIMA model over `m` series with period `s`:
 where each lag polynomial has ``m \times m`` couplings as coefficients and
 each series is differenced on its own.
 
-This is `chain(VMA(m, q), SeasonalVMA(m, Q, s; noise = false),
-VAR(m, p; noise = false), SeasonalVAR(m, P, s; noise = false),
+This is `chain(VMA(m, q), VMA(m, Q; period = s, noise = false),
+VAR(m, p; noise = false), VAR(m, P; period = s, noise = false),
 Differencing(d), Differencing(D; period = s))`.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`, as for [`SARIMA`](@ref) but with an
@@ -22,7 +22,7 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`, as for [`SARIMA`](@ref) but with an
 - `m`: the number of series.
 - `(p, d, q)`: the non-seasonal orders.
 - `(P, D, Q)`: the seasonal orders.
-- `s`: the period.
+- `s`: the period, above 1.
 
 # Examples
 
@@ -39,9 +39,10 @@ function VSARIMA(
         m::Integer, (p, d, q)::NTuple{3, Integer},
         (P, D, Q)::NTuple{3, Integer}, s::Integer
     )
+    s = _seasonal_period(s)
     return chain(
-        VMA(m, q), SeasonalVMA(m, Q, s; noise = false),
-        VAR(m, p; noise = false), SeasonalVAR(m, P, s; noise = false),
+        VMA(m, q), VMA(m, Q; period = s, noise = false),
+        VAR(m, p; noise = false), VAR(m, P; period = s, noise = false),
         Differencing(d), Differencing(D; period = s)
     )
 end

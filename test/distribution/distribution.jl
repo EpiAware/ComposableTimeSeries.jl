@@ -87,7 +87,7 @@ end
 end
 
 @testitem "Every block with noise has normal noise by default" begin
-    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, RandomWalk,
+    using ComposableTimeSeries: AR, MA, RandomWalk,
         WhiteNoise, DummySeasonal, VMA, Covariates, chain, custom, regress,
         innovations, noise_scale
     using ComposableRecurrences: Convolution, Recurrence
@@ -102,8 +102,8 @@ end
     σ = 0.7
     for (block, θ) in (
             (AR(1), (; φ = [0.5], σ)), (MA(1), (; θ = [0.5], σ)),
-            (SeasonalAR(1, 4), (; Φ = [0.5], σ)),
-            (SeasonalMA(1, 4), (; Θ = [0.5], σ)), (RandomWalk(), (; σ)),
+            (AR(1; period = 4), (; Φ = [0.5], σ)),
+            (MA(1; period = 4), (; Θ = [0.5], σ)), (RandomWalk(), (; σ)),
             (WhiteNoise(), (; σ)), (DummySeasonal(4), (; σ)), (walk, (; σ)),
             (chain(MA(1), AR(1; noise = false)), (; θ = [0.3], σ, φ = [0.5])),
             (VMA(2, 1), (θ = fill(0.2, 2, 2, 1), σ = [0.7, 1.5])),

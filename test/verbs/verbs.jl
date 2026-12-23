@@ -1,5 +1,5 @@
 @testsnippet VerbLoops begin
-    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Differencing,
+    using ComposableTimeSeries: AR, MA, Differencing,
         RandomWalk, ARIMA, SARIMA, chain, add, replicate, link, observe,
         simulate, innovations, parameter_space
     using Distributions: Normal, Poisson, logpdf, quantile
@@ -62,9 +62,9 @@ end
     mm = polymul(vcat(1.0, θ.θ), vcat(1.0, spread(θ.Θ, 4)))
     @test y ≈ arma_loop(a, mm, θ.σ .* ε)
     @test innovations(m, θ, y) ≈ θ.σ .* ε
-    @test simulate(SeasonalAR(1, 4), (Φ = θ.Φ, σ = 1.0), ε) ≈
+    @test simulate(AR(1; period = 4), (Φ = θ.Φ, σ = 1.0), ε) ≈
         arma_loop(vcat(1.0, -spread(θ.Φ, 4)), [1.0], ε)
-    @test simulate(SeasonalMA(1, 4), (Θ = θ.Θ, σ = 1.0), ε) ≈
+    @test simulate(MA(1; period = 4), (Θ = θ.Θ, σ = 1.0), ε) ≈
         arma_loop([1.0], vcat(1.0, spread(θ.Θ, 4)), ε)
 end
 
@@ -198,7 +198,10 @@ end
     @test_throws DimensionMismatch simulate(
         counts, (; σ = 0.1), ones(3), fill(0.5, 9)
     )
-    @test_throws ArgumentError SeasonalAR(1, 0)
+    @test_throws ArgumentError AR(1; period = 0)
+    @test_throws ArgumentError SARIMA((1, 0, 0), (1, 0, 0), 1)
+    @test keys(parameter_space(AR(1; period = 1))) == (:φ, :σ)
+    @test keys(parameter_space(AR(1; period = 4))) == (:Φ, :σ)
     @test_throws ArgumentError Differencing(1; period = 0)
     m = ARIMA(1, 1, 0)
     θ = (θ = Float64[], σ = 1.0, φ = [0.5])

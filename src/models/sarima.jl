@@ -8,8 +8,8 @@ A seasonal ARIMA model with period `s`:
     \theta(B) \Theta(B^s) \sigma \epsilon_t.
 ```
 
-This is `chain(MA(q), SeasonalMA(Q, s; noise = false),
-AR(p; noise = false), SeasonalAR(P, s; noise = false), Differencing(d),
+This is `chain(MA(q), MA(Q; period = s, noise = false),
+AR(p; noise = false), AR(P; period = s, noise = false), Differencing(d),
 Differencing(D; period = s))`.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
@@ -17,7 +17,7 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 # Arguments
 - `(p, d, q)`: the non-seasonal orders.
 - `(P, D, Q)`: the seasonal orders.
-- `s`: the period.
+- `s`: the period, above 1.
 
 # Keyword Arguments
 - `stationary`: whether to keep both autoregressions in their
@@ -40,10 +40,11 @@ function SARIMA(
         (p, d, q)::NTuple{3, Integer}, (P, D, Q)::NTuple{3, Integer},
         s::Integer; stationary::Bool = false, invertible::Bool = false
     )
+    s = _seasonal_period(s)
     return chain(
-        MA(q; invertible), SeasonalMA(Q, s; noise = false, invertible),
+        MA(q; invertible), MA(Q; period = s, noise = false, invertible),
         AR(p; noise = false, stationary),
-        SeasonalAR(P, s; noise = false, stationary), Differencing(d),
-        Differencing(D; period = s)
+        AR(P; period = s, noise = false, stationary),
+        Differencing(d), Differencing(D; period = s)
     )
 end

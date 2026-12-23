@@ -1,21 +1,22 @@
 @doc raw"""
-    VAR(m, p; noise = true)
+    VAR(m, p; period = 1, noise = true)
 
-A vector autoregression of order `p` over `m` series:
+A vector autoregression of order `p` over `m` series, on
+every `s`-th lag for a `period` of `s`:
 
 ```math
-y_t = \sum_{l=1}^{p} \phi_l y_{t-l} + u_t,
+y_t = \sum_{l=1}^{p} \phi_l y_{t-ls} + u_t,
 ```
 
 where ``y_t`` holds the `m` series at step ``t``, ``\phi_l`` is the
-``m \times m`` coupling at lag ``l`` and ``u_t`` is the input plus, with
+``m \times m`` coupling at lag ``l s`` and ``u_t`` is the input plus, with
 `noise = true`, ``\sigma \odot \epsilon_t``.
 
 Draws, inputs, outputs and history are matrices with one row per series.
 Parameters: `φ`, an `m × m × p` array on the real line with `φ[i, j, l]`
 the effect of series `j` at lag `l` on series `i`, and, with noise, `σ`, a
 positive vector with one scale per series.
-The history is the last `p` outputs, oldest first.
+The history is the last `p s` outputs, oldest first.
 The noise is normal and independent across series by default; pass
 `noise = θ -> MvNormal(Σ)` for correlated noise.
 
@@ -24,6 +25,8 @@ The noise is normal and independent across series by default; pass
 - `p`: the order.
 
 # Keyword Arguments
+- `period`: the number of steps between lags. Above one, `φ` is named `Φ`, as
+  for [`AR`](@ref).
 - `noise`: whether the block adds its own noise.
 
 # Examples
@@ -40,26 +43,40 @@ simulate(VAR(2, 1), (; φ, σ = [1.0, 1.0]), [1.0 0.0; 1.0 0.0])
  1.0  0.5
 ```
 """
-struct VAR{N} <: _VectorBlock{N}
+struct VAR{N, P} <: _VectorBlock{N}
     m::Int
     p::Int
+    period::Int
 end
-function VAR(m::Integer, p::Integer; noise::Bool = true)
-    return VAR{noise}(_series_count(m), _order(p))
+function VAR(
+        m::Integer, p::Integer; period::Integer = 1, noise::Bool = true
+    )
+    return VAR{noise, period > 1}(
+        _series_count(m), _order(p), _period(period)
+    )
 end
 
-parameter_space(b::VAR) = _with_scales(b, (; φ = _couplings(b, b.p)))
-nhistory(b::VAR) = b.p
+function parameter_space(b::VAR)
+    return _with_scales(b, _named(b, _couplings(b, b.p)))
+end
+_named(::VAR{<:Any, false}, c) = (; φ = c)
+_named(::VAR{<:Any, true}, c) = (; Φ = c)
+nhistory(b::VAR) = b.p * b.period
 
-function build(b::VAR, θ)
+function build(b::VAR{<:Any, false}, θ)
     return _vector_autoregression(_check_coupling(θ.φ, b.m, b.p, "φ"))
+end
+function build(b::VAR{<:Any, true}, θ)
+    Φ = _check_coupling(θ.Φ, b.m, b.p, "Φ")
+    return _vector_autoregression(_spread_lags(Φ, b.period))
 end
 
 # The companion form: the state is the last `p` outputs, newest first, and
 # the output is the first `m` states. With `p = 0` the state is the noise of
 # the current step, as for `WhiteNoise`.
-_can_be_stationary(::VAR{true}) = true
-function statespace(b::VAR{true}, θ)
+_block_name(::VAR{true, true}) = "VAR with a period"
+_can_be_stationary(::VAR{true, false}) = true
+function statespace(b::VAR{true, false}, θ)
     m, k = b.m, max(b.p, 1)
     φ = _check_coupling(θ.φ, b.m, b.p, "φ")
     σ = _scale(b, θ)

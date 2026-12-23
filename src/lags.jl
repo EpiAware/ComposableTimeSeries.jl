@@ -8,6 +8,15 @@ function _period(s)
     return Int(s)
 end
 
+# With a period of one, the seasonal coefficients would take the names of the
+# plain ones.
+function _seasonal_period(s)
+    s > 1 || throw(
+        ArgumentError("a seasonal model needs a period above 1, got $s")
+    )
+    return Int(s)
+end
+
 function _check_length(x, n, name)
     length(x) == n || throw(
         DimensionMismatch("`$name` has length $(length(x)); the block needs $n")

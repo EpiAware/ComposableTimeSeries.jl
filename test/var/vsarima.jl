@@ -1,5 +1,5 @@
 @testsnippet VectorSpread begin
-    using ComposableTimeSeries: VAR, VMA, SeasonalVAR, SeasonalVMA, VARIMA,
+    using ComposableTimeSeries: VAR, VMA, VARIMA,
         VSARIMA, SARIMA, ARIMA, chain, Differencing, simulate, innovations,
         parameter_space, nhistory
     using Distributions: Normal, logpdf
@@ -42,13 +42,13 @@ end
     rng = StableRNG(92)
     Φ, σ = 0.3 .* randn(rng, 2, 2, 2), [1.0, 2.0]
     ε = randn(rng, 2, 40)
-    y = simulate(SeasonalVAR(2, 2, 3), (; Φ, σ), ε)
+    y = simulate(VAR(2, 2; period = 3), (; Φ, σ), ε)
     @test y ≈ simulate(VAR(2, 6), (φ = spread_loop(Φ, 3), σ), ε)
-    @test innovations(SeasonalVAR(2, 2, 3), (; Φ, σ), y) ≈ σ .* ε
-    @test nhistory(SeasonalVAR(2, 2, 3)) == 6
-    z = simulate(SeasonalVMA(2, 2, 3), (Θ = Φ, σ), ε)
+    @test innovations(VAR(2, 2; period = 3), (; Φ, σ), y) ≈ σ .* ε
+    @test nhistory(VAR(2, 2; period = 3)) == 6
+    z = simulate(VMA(2, 2; period = 3), (Θ = Φ, σ), ε)
     @test z ≈ simulate(VMA(2, 6), (θ = spread_loop(Φ, 3), σ), ε)
-    @test innovations(SeasonalVMA(2, 2, 3), (Θ = Φ, σ), z) ≈ σ .* ε
+    @test innovations(VMA(2, 2; period = 3), (Θ = Φ, σ), z) ≈ σ .* ε
 end
 
 @testitem "VSARIMA over one series is a SARIMA" setup = [VectorSpread] begin
@@ -87,7 +87,8 @@ end
     @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal.(0, θ.σ), θ.σ .* ε))
     @test size(rand(StableRNG(1), m(θ; length = 20))) == (3, 20)
     @test_throws ArgumentError VMA(0, 1)
-    @test_throws ArgumentError SeasonalVAR(2, 1, 0)
+    @test_throws ArgumentError VAR(2, 1; period = 0)
+    @test_throws ArgumentError VSARIMA(2, (1, 0, 0), (1, 0, 0), 1)
     @test_throws DimensionMismatch simulate(
         VMA(2, 1), (θ = zeros(2, 2, 2), σ = [1.0, 1.0]), randn(2, 5)
     )
@@ -97,7 +98,7 @@ end
     using Test: @inferred
     for b in (
             VAR(2, 1), VAR(2, 1; noise = false), VMA(2, 2),
-            SeasonalVAR(2, 1, 4), SeasonalVMA(2, 1, 4; noise = false),
+            VAR(2, 1; period = 4), VMA(2, 1; period = 4, noise = false),
         )
         @inferred parameter_space(b)
     end

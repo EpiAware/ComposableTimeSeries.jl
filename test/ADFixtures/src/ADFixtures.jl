@@ -19,8 +19,8 @@ using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameter_space, simulate, innovations,
     forecast
 using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
-    SeasonalVMA, VSARIMA, DynamicFactorModel, IntegratedRandomWalk,
-    SeasonalAR, SeasonalMA, SeasonalVAR, VARIMA, regress, loadings
+    VSARIMA, DynamicFactorModel, IntegratedRandomWalk,
+    VARIMA, regress, loadings
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
@@ -684,7 +684,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     for (name, model) in (
             ("VMA(2, 2)", VMA(2, 2)),
-            ("SeasonalVMA(2, 1, 4)", SeasonalVMA(2, 1, 4)),
+            ("VMA(2, 1; period = 4)", VMA(2, 1; period = 4)),
             (
                 "VSARIMA(2, (1, 1, 1), (1, 0, 1), 4)",
                 VSARIMA(2, (1, 1, 1), (1, 0, 1), 4),
@@ -795,8 +795,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # stream so the scenarios above keep their draws.
     rng2 = StableRNG(2)
     for (name, block) in (
-            ("SeasonalAR(2, 4)", SeasonalAR(2, 4)),
-            ("SeasonalMA(1, 4)", SeasonalMA(1, 4)),
+            ("AR(2; period = 4)", AR(2; period = 4)),
+            ("MA(1; period = 4)", MA(1; period = 4)),
         )
         x = 0.3 .* randn(rng2, dimension(as(parameter_space(block))))
         push!(
@@ -811,7 +811,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     for (name, model) in (
-            ("SeasonalVAR(2, 1, 4)", SeasonalVAR(2, 1, 4)),
+            ("VAR(2, 1; period = 4)", VAR(2, 1; period = 4)),
             ("VARIMA(2, 1, 1, 1)", VARIMA(2, 1, 1, 1)),
         )
         x = 0.2 .* randn(rng2, dimension(as(parameter_space(model))))

@@ -141,7 +141,7 @@ end
 
 @testitem "A forecast starts from the end of every series" begin
     using ComposableTimeSeries
-    using ComposableTimeSeries: AR, Covariates, MA, SeasonalAR, SeasonalMA,
+    using ComposableTimeSeries: AR, Covariates, MA,
         VAR, VARIMA, VMA, chain, forecast, link, nhistory, regress,
         replicate, simulate
     using StableRNGs: StableRNG
@@ -152,8 +152,8 @@ end
     for (model, θ, k) in (
             (AR(2), (φ = [0.5, 0.2], σ = 0.5), nothing),
             (MA(2), (θ = [0.5, 0.2], σ = 0.5), nothing),
-            (SeasonalAR(1, 4), (Φ = [0.5], σ = 0.5), nothing),
-            (SeasonalMA(1, 4), (Θ = [0.5], σ = 0.5), nothing),
+            (AR(1; period = 4), (Φ = [0.5], σ = 0.5), nothing),
+            (MA(1; period = 4), (Θ = [0.5], σ = 0.5), nothing),
             (ARIMA(1, 1, 1), (φ = [0.5], θ = [0.3], σ = 0.5), nothing),
             (link(AR(1), exp), (φ = [0.5], σ = 0.5), nothing),
             (VAR(2, 1), (φ = φ, σ = [0.5, 1.0]), 2),
