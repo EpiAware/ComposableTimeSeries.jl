@@ -37,8 +37,7 @@ end
     @test simulate(own, θ, nothing) ≈ simulate(theirs, θ, nothing)
     @test (@inferred simulate(own, θ, nothing)) isa Vector{Float64}
     @test sprint(show, theirs) ==
-        "HSGP(Matern 3/2 Kernel (metric = Distances.Euclidean(0.0)); " *
-        "m = 20, n = 30)"
+        "HSGP(Matern32Kernel(); m = 20, n = 30)"
 end
 
 @testitem "HSGP gradients hold at a long length scale" begin
@@ -263,4 +262,91 @@ end
     @test_throws DimensionMismatch simulate(
         many, (; ℓ = ones(2), σ, β), nothing
     )
+end
+
+@testitem "Differencing after an HSGP sums the path" begin
+    using ComposableTimeSeries: Differencing, HSGP, chain, forecast, link,
+        observe, replicate, simulate
+    using ComposableRecurrences: Resume
+    using Distributions: Normal
+    using KernelFunctions: Matern32Kernel
+    using StableRNGs: StableRNG
+
+    m, n, h = 6, 20, 5
+    gp = HSGP(Matern32Kernel(); m, n, ahead = h)
+    θ = (ℓ = 5.0, σ = 1.3, β = randn(StableRNG(1), m))
+    f = simulate(gp, θ, n + h)
+    for d in (Differencing(1), Differencing(2), Differencing(1; period = 4))
+        start = randn(StableRNG(2), d.d * d.period)
+        for history in (nothing, start)
+            whole = simulate(d, (;), nothing; input = f, history)
+            model = chain(gp, d)
+            hs = (nothing, history)
+            @test (@inferred simulate(model, θ, nothing; history = hs)) ≈
+                whole[1:n]
+            (; y, state) =
+                simulate(model, θ, nothing; history = hs, record = Resume())
+            @test y ≈ whole[1:n]
+            @test simulate(model, θ, h; history = state) ≈ whole[(n + 1):end]
+            # The blocks after the differencing run on the sum.
+            longer = link(chain(gp, d, Differencing(1)), exp)
+            @test simulate(
+                longer, θ, nothing;
+                history = ((nothing, history, nothing), nothing)
+            ) ≈ exp.(cumsum(whole[1:n]))
+        end
+    end
+    @test simulate(chain(gp, Differencing(1)), θ, nothing) ≈ cumsum(f[1:n])
+
+    rows = (; θ..., β = randn(StableRNG(3), 2, m))
+    walks = replicate(chain(gp, Differencing(1)), 2)
+    @test simulate(walks, rows, nothing) ≈
+        cumsum(simulate(replicate(gp, 2), rows, nothing); dims = 2)
+    @test_throws DimensionMismatch simulate(
+        chain(gp, Differencing(1)), θ, nothing; history = (nothing, zeros(2))
+    )
+    d = observe(chain(gp, Differencing(1)), (μ, θ) -> Normal(μ, 1))(θ)
+    y = cumsum(f)
+    @test forecast(d, y[1:n], h, fill(0.5, h)) ≈ y[(n + 1):end]
+end
+
+@testitem "Which models store the basis of an HSGP" begin
+    using ComposableTimeSeries: AR, Covariates, Differencing, HSGP, _Basis,
+        _unstore, add, chain, loadings, observe, regress, replicate,
+        simulate
+    using KernelFunctions: Matern32Kernel
+    using Distributions: Normal
+    using StableRNGs: StableRNG
+
+    holds(::Type{<:_Basis}) = true
+    holds(T::DataType) = !ismutabletype(T) && any(holds, fieldtypes(T))
+    stores(model) = holds(typeof(model))
+    gp = HSGP(Matern32Kernel(); m = 5, n = 20)
+    # Functions that capture a real number.
+    density(c) = ξ -> c * exp(-ξ^2)
+    noisy(c) = (μ, θ) -> Normal(μ, c)
+    @test stores(gp)
+    @test !stores(HSGP(density(2.0); m = 5, n = 20))
+    # A real number anywhere in a model stops every block in it from storing.
+    summed = chain(gp, Differencing(1))
+    wraps = (
+        identity, b -> replicate(b, 2), b -> add(gp = b, ar = AR(1)),
+        b -> regress(add(gp = b, ar = AR(1)), Covariates(2)),
+        b -> loadings(replicate(b, 2), 2, 3),
+    )
+    for wrap in wraps, block in (gp, summed)
+        model = wrap(block)
+        @test stores(model)
+        @test stores(observe(model, (μ, θ) -> Normal(μ, 1)))
+        @test !stores(observe(model, noisy(2.0)))
+    end
+
+    # The path is the same with either, and for a chain in a chain.
+    θ = (ℓ = 6.0, σ = 0.5, β = randn(StableRNG(1), 5))
+    path = simulate(summed, θ, nothing)
+    @test path ≈ cumsum(simulate(gp, θ, nothing))
+    @test simulate(_unstore(summed), θ, nothing) ≈ path
+    twice = chain(gp, Differencing(1), Differencing(1))
+    @test simulate(twice, θ, nothing) ≈ cumsum(path)
+    @test simulate(chain(summed, Differencing(1)), θ, nothing) ≈ cumsum(path)
 end

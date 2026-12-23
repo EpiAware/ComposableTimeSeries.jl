@@ -76,8 +76,8 @@ end
 const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
 
 # A spectral density that holds one of the values differentiated.
-function _hsgp_density(x)
-    block = HSGP(ξ -> x[3] * exp(-ξ^2); m = 12, n = 50)
+function _hsgp_density(x, rest...)
+    block = chain(HSGP(ξ -> x[3] * exp(-ξ^2); m = 12, n = 50), rest...)
     θ = transform(as(parameter_space(block)), x)
     return sum(abs2, simulate(block, θ, nothing))
 end
@@ -622,7 +622,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     hsgp = HSGP(Matern32Kernel(); m = 12, n = T)
-    hsgp_rows = replicate(chain(hsgp, Differencing(1)), 2)
+    hsgp_sum = chain(hsgp, Differencing(1))
+    hsgp_rows = replicate(hsgp_sum, 2)
     hsgp_ahead = link(HSGP(Matern32Kernel(); m = 12, n = T, ahead = 5), exp)
     hsgp_counts = observe(link(hsgp, exp), (μ, θ) -> Poisson(μ))
     hsgp_smooth = HSGP(SqExponentialKernel(); m = 12, n = T)
@@ -658,6 +659,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "HSGP with a parameter in its density", with_reference
         ),
         _scenario(
+            x -> _hsgp_density(x, Differencing(1)), hsgp_x .+ 0.5, (),
+            "chain(HSGP, Differencing(1)) with a parameter in its density",
+            with_reference
+        ),
+        _scenario(
             x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x, (),
             "link(HSGP, exp) forecast", with_reference
         ),
@@ -669,6 +675,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x -> _simulate(x, hsgp_rows, nothing),
             vcat(log(8.0), 0.0, 0.3 .* sin.(1:24)), (),
             "replicate(chain(HSGP, Differencing(1)), 2) simulate",
+            with_reference
+        ),
+        _scenario(
+            x -> _simulate_from(x, hsgp_sum, nothing, (nothing, [0.4])),
+            hsgp_x, (), "chain(HSGP, Differencing(1)) simulate from a history",
             with_reference
         ),
         _scenario(

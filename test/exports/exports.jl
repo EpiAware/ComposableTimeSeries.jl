@@ -28,16 +28,13 @@
 end
 
 @testitem "A block is plain data" begin
-    using ComposableTimeSeries: AR, HSGP, MA, SeasonalAR, VAR, WhiteNoise, add,
-        chain, link, replicate
-    using KernelFunctions: Matern32Kernel
-    # Wren copies a model's arguments for Enzyme unless they are, and Enzyme
-    # cannot differentiate the copy.
-    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    using ComposableTimeSeries: AR, MA, SeasonalAR, VAR, WhiteNoise, add, link,
+        replicate
     for block in (
             AR(1), MA(1), SeasonalAR(1, 4), VAR(2, 1), ARIMA(1, 1, 1),
-            ETS(:A, :A, :A; period = 4), BasicStructuralModel(4), gp,
-            link(gp, exp), replicate(gp, 2), add(gp = gp, noise = WhiteNoise()),
+            ETS(:A, :A, :A; period = 4), BasicStructuralModel(4),
+            link(AR(1), exp), replicate(AR(1), 2),
+            add(ar = AR(1), noise = WhiteNoise()),
         )
         @test isbits(block)
     end

@@ -216,7 +216,7 @@ const INDEX_STRIP_SECTIONS = String[]
 # `benchmarks` scaffold flag; `false` drops the page and its `pages.jl` nav
 # entry. The trend plot needs `Plots` in `docs/Project.toml` (lazily loaded;
 # degrades to a table-only page with an `@info` note when absent).
-const BENCHMARK_PAGE = false
+const BENCHMARK_PAGE = true
 
 # Headline benchmark suites to keep on the performance-history page. A suite
 # is the first `/`-segment of a benchmark's name (e.g. "AD gradients" in
