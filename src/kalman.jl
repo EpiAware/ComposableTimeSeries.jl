@@ -8,6 +8,7 @@ It needs GeneralisedFilters.jl to be loaded.
 The model takes GeneralisedFilters.jl's Kalman filter and smoother,
 `KalmanFilter()` and `KalmanSmoother()`, with the observations as a vector
 of length-one vectors.
+With a noise scale per step the model holds one transition for each step.
 Its arrays come from [`statespace`](@ref), with the initial state
 ``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})`` and no observation
 noise.
@@ -44,7 +45,11 @@ round(marginal_loglikelihood(model, KalmanFilter(), [[0.1], [0.4]]); digits = 4)
 function linear_gaussian(
         block::AbstractBlock, θ; cov = nothing, mean = nothing
     )
-    ss = statespace(block, θ)
+    return _from_start(statespace(block, θ), block, θ, cov, mean)
+end
+
+# The model of the state-space arrays `ss` from its initial state.
+function _from_start(ss, block, θ, cov, mean)
     m = size(ss.T, 1)
     μ0 = mean === nothing ? zeros(eltype(ss.T), m) : mean
     length(μ0) == m || throw(

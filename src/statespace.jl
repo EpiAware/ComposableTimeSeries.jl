@@ -6,7 +6,8 @@ as a named tuple of arrays:
 
   - `T`, the ``m \times m`` transition;
   - `R`, the ``m \times r`` noise loading;
-  - `Q`, the ``r \times r`` noise covariance;
+  - `Q`, the ``r \times r`` noise covariance, or an ``r \times r \times n``
+    array with one for each of ``n`` steps when the noise changes over time;
   - `Z`, the length-``m`` observation vector, or for ``k`` series the
     ``m \times k`` observation matrix,
 
@@ -62,17 +63,42 @@ end
 
 function _scalar_statespace(T, σ)
     m = size(T, 1)
-    R = reshape([i == 1 ? one(σ) : zero(σ) for i in 1:m], m, 1)
+    R = reshape([i == 1 ? one(eltype(σ)) : zero(eltype(σ)) for i in 1:m], m, 1)
     Z = [i == 1 ? 1 : 0 for i in 1:m]
-    return (T = T, R = R, Q = fill(_check_scale(σ)^2, 1, 1), Z = Z)
+    return (T = T, R = R, Q = _noise_covariance(_check_scale(σ)), Z = Z)
 end
+_noise_covariance(σ::Real) = fill(σ^2, 1, 1)
+_noise_covariance(σ::AbstractVector) = reshape(σ .^ 2, 1, 1, length(σ))
+
+# The covariances of independent noise terms on the diagonal, for every step
+# when any of them changes over time.
+_join_noise(Qs::AbstractMatrix...) = _blockdiag(Qs...)
+function _join_noise(Qs...)
+    ns = [size(Q, 3) for Q in Qs if !(Q isa AbstractMatrix)]
+    n = first(ns)
+    all(==(n), ns) || throw(
+        DimensionMismatch("the noise scales have $(join(ns, " and ")) steps")
+    )
+    r = sum(Q -> size(Q, 1), Qs)
+    return [_joined_noise(Qs, i, j, t) for i in 1:r, j in 1:r, t in 1:n]
+end
+_joined_noise(Qs::Tuple{Any}, i, j, t) = _noise_at(only(Qs), i, j, t)
+function _joined_noise(Qs, i, j, t)
+    Q, k = first(Qs), size(first(Qs), 1)
+    i <= k && j <= k && return _noise_at(Q, i, j, t)
+    rest = Base.tail(Qs)
+    i > k && j > k && return _joined_noise(rest, i - k, j - k, t)
+    return zero(eltype(Q))
+end
+_noise_at(Q::AbstractMatrix, i, j, t) = Q[i, j]
+_noise_at(Q, i, j, t) = Q[i, j, t]
 
 function statespace(s::Sum, θ)
     parts = map(statespace, s.blocks, θ[keys(s.blocks)])
     return (
         T = _blockdiag(map(p -> p.T, values(parts))...),
         R = _blockdiag(map(p -> p.R, values(parts))...),
-        Q = _blockdiag(map(p -> p.Q, values(parts))...),
+        Q = _join_noise(map(p -> p.Q, values(parts))...),
         Z = reduce(vcat, map(p -> p.Z, values(parts))),
     )
 end
