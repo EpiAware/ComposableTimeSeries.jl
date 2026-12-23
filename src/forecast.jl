@@ -4,9 +4,8 @@
 The steps after the series `y` under the bound model `d`, driven by the
 standard draws `ε`.
 
-The innovations of `y` give the model's state at its end, as
-[`simulate`](@ref) with `record = ComposableRecurrences.Resume()` records
-it, and the forecast continues from that state.
+The last values of `y`, or for a moving average its last innovations, give the
+model's state at the end of `y`, and the forecast continues from that state.
 A model with coefficients that change over time raises an error, as its
 coefficients end with `y`.
 Draws of zero give the forecast without further noise; draws from the
@@ -59,9 +58,7 @@ function _forecast(
         ArgumentError("`ε0` draws a filtered state; bind a filter to use it")
     )
     _check_fixed(operators)
-    z = _standard(model, θ, y, input, history, operators)
-    path, state = _resume(model, θ, z, input, history, operators)
-    _check_steps(path, y, "series")
+    state = _end_state(model, θ, y, input, history, operators)
     return _simulate(model, θ, ε, future, state, operators)
 end
 function _forecast(::Nothing, ::Observed, args...)
@@ -258,9 +255,71 @@ end
 _output(Z::AbstractVector, x) = vec(permutedims(Z) * x)
 _output(Z::AbstractMatrix, x) = permutedims(Z) * x
 
-# The standard draws behind the series `y`; a block without noise has none.
-function _standard(model, θ, y, input, history, operators)
-    nnoise(model) == 0 && return nothing
-    e, _ = _innovations(model, θ, y, input, history, operators)
-    return e ./ noise_scale(model, θ)
+# The history that the steps after the series `y` start from. A block without
+# noise runs on its input. Any other reads `y` itself: running the block again
+# on its innovations would lose an explosive series to rounding.
+function _end_state(model, θ, y, input, history, operators)
+    nnoise(model) == 0 || return _read_state(
+        model, θ, y, input, history, operators
+    )
+    path, state = _resume(model, θ, nothing, input, history, operators)
+    _check_steps(path, y, "series")
+    return state
+end
+
+function _read_state(block, θ, y, input, history, operators)
+    h = _history(block, y, history)
+    return _read_history(operators.forward, operators.inverse, y, h)
+end
+# The history that an operator with output `y` carries on from, as
+# `_forward_resume` gives it: its last outputs, or its last inputs.
+_read_history(::Recurrence, inverse, y, history) = _last(y, history)
+_read_history(::_Map, inverse, y, history) = history
+function _read_history(forward, inverse, y, history)
+    return _last(first(_inverse(inverse, y, history)), history)
+end
+
+function _read_state(c::Chain, θ, y, input, history, operators)
+    hs = _histories(c, history)
+    rest = Base.tail(c.blocks)
+    h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
+    (; forward, inverse) = operators
+    x, hr = _read_histories(Base.tail(forward), Base.tail(inverse), y, h)
+    h1 = _read_state(
+        first(c.blocks), θ, x, input, first(hs), _first_operators(operators)
+    )
+    return (h1, hr...)
+end
+# Also the input of the first operator, the output of the block before it.
+_read_histories(::Tuple{}, ::Tuple{}, y, ::Tuple{}) = (y, ())
+function _read_histories(forward, inverse, y, history)
+    x, hs = _read_histories(
+        Base.tail(forward), Base.tail(inverse), y, Base.tail(history)
+    )
+    f, g, h = first(forward), first(inverse), first(history)
+    return first(_inverse(g, x, h)), (_read_history(f, g, x, h), hs...)
+end
+
+function _read_state(r::Replicate, θ, y, input, history, operators)
+    return _read_state(
+        r.block, θ, _rows(r, y), input, _check_history(r, history), operators
+    )
+end
+function _read_state(r::Regression, θ, y, input, history, operators)
+    hb, hc = _split(history)
+    η = _remove_effect(r, y, input, hc, operators)
+    sb = _read_state(r.block, θ, η, nothing, hb, _errors(operators))
+    return sb, _last(input, _history(r.covariates, input, hc))
+end
+function _read_state(b::_VectorBlock, θ, y, input, history, operators)
+    _check_vector_rows(b, y, "series")
+    _check_vector_rows(b, history, "history")
+    h = _history(b, y, history)
+    return _read_history(operators.forward, operators.inverse, y, h)
+end
+_read_state(b::ETS, θ, y, input, history, operators) =
+    last(_forward_resume(_filter_drive(b, y, input, history, operators)...))
+# These have no inverse, and `_innovations` says so.
+function _read_state(b::Union{Sum, Loaded, _StateBlock}, θ, y, args...)
+    return _innovations(b, θ, y, args...)
 end
