@@ -72,8 +72,15 @@ function _simulate(x, block, ε)
     return sum(abs2, simulate(block, θ, ε))
 end
 
-# Julia works out constant arrays in a global block at compile time.
+# Julia can work out parts of a block in a constant global at compile time.
 const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
+
+# A spectral density that holds one of the values differentiated.
+function _hsgp_density(x)
+    block = HSGP(ξ -> x[3] * exp(-ξ^2); m = 12, n = 50)
+    θ = transform(as(parameter_space(block)), x)
+    return sum(abs2, simulate(block, θ, nothing))
+end
 
 # The steps after the path that the parameters give.
 function _hsgp_forecast(x, block)
@@ -614,6 +621,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _scenario(
             x -> _simulate(x, hsgp_own, nothing), hsgp_long, (),
             "HSGP(density) simulate at a long length scale", with_reference
+        ),
+        _scenario(
+            _hsgp_density, hsgp_x .+ 0.5, (),
+            "HSGP with a parameter in its density", with_reference
         ),
         _scenario(
             x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x, (),

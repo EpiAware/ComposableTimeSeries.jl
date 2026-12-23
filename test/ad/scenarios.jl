@@ -48,6 +48,31 @@ end
 #     test_working_backend("ForwardDiff"; category = :latent)
 # end
 
+# Wren copies the arguments of a model that hold arrays, for Enzyme.
+@testitem "A block can be an argument of a Wren model" tags =
+    [:ad, :enzyme, :enzyme_reverse] begin
+    using ComposableTimeSeries: HSGP, simulate
+    using ADFixtures: AutoEnzyme, AutoForwardDiff, Exponential,
+        Matern32Kernel, Normal, Wren
+    using Enzyme: Enzyme
+    using ForwardDiff: ForwardDiff
+
+    Wren.@wren function path(gp)
+        ℓ ~ Exponential(5)
+        σ ~ Exponential(1)
+        f = simulate(gp, (; ℓ, σ, β = [0.3, -0.2, 0.1]), nothing)
+        y ~ Normal(sum(f), 1)
+    end
+    adtype = AutoEnzyme(;
+        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
+    )
+    model = path(HSGP(Matern32Kernel(); m = 3, n = 5))
+    gradient(adtype, x) =
+        last(Wren.lp_and_grad(Wren.VecModel(model, adtype), x))
+    x = [0.4, -0.3, 0.2]
+    @test gradient(adtype, x) ≈ gradient(AutoForwardDiff(), x)
+end
+
 # A sampler records one tape and replays it at new values, which the scenarios
 # above do not, as they record a tape for each set of values.
 @testitem "A compiled ReverseDiff tape replays at other values" tags =
