@@ -11,7 +11,7 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
-ComposableRecurrences = {rev = "eff3616a30c441f56c315cae2661a55b77e7fe25", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableRecurrences = {rev = "61c6f02582c644648068c4f88a0dfe6e5d439e6e", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = ".."}
 EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "43dd5ea7923df7d62a46c454f5115eef3b0e62bd", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
