@@ -83,6 +83,7 @@ updates:
       - "/docs"
       - "/docs/environments/*"
       - "/docs/environments/**"
+      - "/benchmark"
     schedule:
       interval: "daily"
     # Runic is the kit's to move. Its pin in `test/formatter` must match the

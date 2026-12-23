@@ -32,8 +32,7 @@ struct _HSGP{D, S, B} <: AbstractBlock
     basis::B
 end
 
-# The basis at `N` centred steps, one column per step, which has no parameters
-# for a gradient to follow. With
+# The basis at `N` centred steps, one column per step. With
 # `a = π (x + L) / 2L` the functions are `sin(j a)`, from
 # `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so each step takes one
 # sine.
@@ -160,7 +159,7 @@ function HSGP(
     L = c * (N - 1) / 2
     return _HSGP(
         density, Int(m), Int(n), Int(ahead), nothing,
-        nondifferentiable(_basis)(Int(m), N, L)
+        _basis(Int(m), N, L)
     )
 end
 

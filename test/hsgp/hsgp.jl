@@ -310,31 +310,3 @@ end
     y = cumsum(f)
     @test forecast(d, y[1:n], h, fill(0.5, h)) ≈ y[(n + 1):end]
 end
-
-@testitem "A summed HSGP takes as long as the product by hand" begin
-    using BenchmarkTools: @belapsed
-    using ComposableTimeSeries: Differencing, HSGP, build, chain, replicate,
-        simulate
-    using KernelFunctions: Matern32Kernel
-    using StableRNGs: StableRNG
-
-    m, n = 45, 119
-    gp = HSGP(Matern32Kernel(); m, n, c = 2.589)
-    units = [Float64(i == j) for i in 1:m, j in 1:m]
-    θ = (ℓ = 7.0, σ = 1.1)
-    weights = build(gp, θ).forward
-    basis = simulate(
-        replicate(chain(gp, Differencing(1)), m), (; θ..., β = units), nothing
-    ) ./ weights
-    by_hand(gp, basis, θ) = (θ.β .* build(gp, θ).forward') * basis
-    # The bound is wide, as shared machines are noisy. A basis worked out on
-    # each call, or a second pass to sum the path, takes far longer than it.
-    for series in (1, 4, 50)
-        model = replicate(chain(gp, Differencing(1)), series)
-        θs = (; θ..., β = randn(StableRNG(1), series, m))
-        @test simulate(model, θs, nothing) ≈ by_hand(gp, basis, θs)
-        hand = @belapsed $by_hand($gp, $basis, $θs)
-        ours = @belapsed simulate($model, $θs, nothing)
-        @test ours < 2 * hand
-    end
-end
