@@ -59,7 +59,10 @@
         b = StateSpaceGP(k)
         Q = statespace(b, (; σ = 1.3, ℓ)).Q
         exact = setprecision(() -> step_covariance(p, 1.3, ℓ), BigFloat, 512)
-        @test all(isapprox.(Q, exact; rtol = 1.0e-10))
+        # Relative to the variances, as at a short length scale the states
+        # are nearly independent.
+        s = [sqrt(exact[i, i]) for i in 1:p]
+        @test maximum(abs, (Q .- exact) ./ s ./ permutedims(s)) < 1.0e-13
         @test all(isfinite, simulate(b, (; σ = 1.3, ℓ), ones(p, 5)))
     end
     @test statespace(StateSpaceGP(Matern12Kernel()), θ).T[1, 1] ≈

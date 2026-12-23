@@ -8,8 +8,8 @@ JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 [sources]
 ComposableRecurrences = {rev = "61c6f02582c644648068c4f88a0dfe6e5d439e6e", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
-EpiAwareADTools = {rev = "dc0b80ba6d99fb5573e045e7b71f4aa4bbee81b4", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-EpiAwarePackageTools = {rev = "6603c131a6d966934d08b01473c665f27dbbfbd9", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwarePackageTools = {rev = "43dd5ea7923df7d62a46c454f5115eef3b0e62bd", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
 ComposableRecurrences = "0.3"
