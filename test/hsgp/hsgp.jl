@@ -309,3 +309,44 @@ end
     y = cumsum(f)
     @test forecast(d, y[1:n], h, fill(0.5, h)) ≈ y[(n + 1):end]
 end
+
+@testitem "Which models store the basis of an HSGP" begin
+    using ComposableTimeSeries: AR, Covariates, Differencing, HSGP, _Basis,
+        _unstore, add, chain, loadings, observe, regress, replicate,
+        simulate
+    using KernelFunctions: Matern32Kernel
+    using Distributions: Normal
+    using StableRNGs: StableRNG
+
+    holds(::Type{<:_Basis}) = true
+    holds(T::DataType) = !ismutabletype(T) && any(holds, fieldtypes(T))
+    stores(model) = holds(typeof(model))
+    gp = HSGP(Matern32Kernel(); m = 5, n = 20)
+    # Functions that capture a real number.
+    density(c) = ξ -> c * exp(-ξ^2)
+    noisy(c) = (μ, θ) -> Normal(μ, c)
+    @test stores(gp)
+    @test !stores(HSGP(density(2.0); m = 5, n = 20))
+    # A real number anywhere in a model stops every block in it from storing.
+    summed = chain(gp, Differencing(1))
+    wraps = (
+        identity, b -> replicate(b, 2), b -> add(gp = b, ar = AR(1)),
+        b -> regress(add(gp = b, ar = AR(1)), Covariates(2)),
+        b -> loadings(replicate(b, 2), 2, 3),
+    )
+    for wrap in wraps, block in (gp, summed)
+        model = wrap(block)
+        @test stores(model)
+        @test stores(observe(model, (μ, θ) -> Normal(μ, 1)))
+        @test !stores(observe(model, noisy(2.0)))
+    end
+
+    # The path is the same with either, and for a chain in a chain.
+    θ = (ℓ = 6.0, σ = 0.5, β = randn(StableRNG(1), 5))
+    path = simulate(summed, θ, nothing)
+    @test path ≈ cumsum(simulate(gp, θ, nothing))
+    @test simulate(_unstore(summed), θ, nothing) ≈ path
+    twice = chain(gp, Differencing(1), Differencing(1))
+    @test simulate(twice, θ, nothing) ≈ cumsum(path)
+    @test simulate(chain(summed, Differencing(1)), θ, nothing) ≈ cumsum(path)
+end

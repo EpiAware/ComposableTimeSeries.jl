@@ -52,8 +52,8 @@ end
 # cannot differentiate the copy of one that also holds a number.
 @testitem "A block can be an argument of a Wren model" tags =
     [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
-    using ComposableTimeSeries: Differencing, HSGP, chain, link, observe,
-        replicate, simulate
+    using ComposableTimeSeries: Covariates, Differencing, HSGP, add, chain,
+        link, loadings, observe, regress, replicate, simulate
     using ADFixtures: AutoEnzyme, AutoForwardDiff, Exponential,
         Matern32Kernel, Normal, Wren, logpdf
     using Enzyme: Enzyme
@@ -66,10 +66,19 @@ end
         f = simulate(gp, (; ℓ, σ, β), nothing)
         y ~ Normal(sum(f), 1)
     end
-    Wren.@wren function scored(model, β, data)
+    Wren.@wren function scored(model, fixed, data)
         ℓ ~ Exponential(5)
         σ ~ Exponential(1)
-        @addloglikelihood logpdf(model((; ℓ, σ, β)), data)
+        @addloglikelihood logpdf(model((; ℓ, σ, fixed...)), data)
+    end
+    # Two paths and the effect of a covariate.
+    Wren.@wren function regressed(model, β, input, data)
+        ℓ ~ Exponential(5)
+        σ ~ Exponential(1)
+        gp = (; ℓ, σ, β)
+        θ = (a = gp, b = gp, β = [0.7;;])
+        latent = (a = nothing, b = nothing)
+        @addloglikelihood logpdf(model(θ; input, latent), data)
     end
     gradient(model, adtype, x) =
         last(Wren.lp_and_grad(Wren.VecModel(model, adtype), x))
@@ -87,8 +96,23 @@ end
             ),
             (path(scaled(1.5), β), [0.4, -0.3, 0.2]),
             (path(sum_of(scaled(1.5)), β), [0.4, -0.3, 0.2]),
-            (scored(noisy(gp, 0.5), β, data), [0.4, -0.3]),
-            (scored(noisy(sum_of(gp), 0.5), β, data), [0.4, -0.3]),
+            (scored(noisy(gp, 0.5), (; β), data), [0.4, -0.3]),
+            (scored(noisy(sum_of(gp), 0.5), (; β), data), [0.4, -0.3]),
+            (
+                scored(
+                    noisy(loadings(replicate(sum_of(gp), 2), 2, 3), 0.5),
+                    (β = permutedims([β β]), Λ = [1.0 0.0; 0.2 1.0; 0.5 0.5]),
+                    [data data data]'
+                ), [0.4, -0.3],
+            ),
+            (
+                regressed(
+                    noisy(
+                        regress(add(a = gp, b = sum_of(gp)), Covariates(1)),
+                        0.5
+                    ), β, reshape(data, 1, :), data
+                ), [0.4, -0.3],
+            ),
         )
         for mode in (Enzyme.Forward, Enzyme.Reverse)
             adtype = AutoEnzyme(; mode, function_annotation = Enzyme.Const)

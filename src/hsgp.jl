@@ -81,6 +81,8 @@ _unstore(b::_HSGP{D, S, <:_Basis}) where {D, S} =
 _unstore(c::Chain) = Chain(map(_unstore, c.blocks))
 _unstore(s::Sum) = Sum(map(_unstore, s.blocks))
 _unstore(r::Replicate) = Replicate(_unstore(r.block), r.n)
+_unstore(r::Regression) = Regression(_unstore(r.block), r.covariates)
+_unstore(l::Loaded) = Loaded(_unstore(l.block), l.k, l.m)
 _unstore(o::Observed) =
     Observed(_unstore(o.block), o.obs, o.parameter_space)
 
