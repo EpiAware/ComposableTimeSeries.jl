@@ -367,10 +367,16 @@ _drive(::Nothing, ::Nothing) = throw(
 )
 _drive(u, ::Nothing) = u
 _drive(::Nothing, input) = input
-_drive(u, input) = u .+ _check_input(input, u)
+function _drive(u, input)
+    _check_input(input, u)
+    return u .+ input
+end
 
 _undrive(u, ::Nothing) = u
-_undrive(u, input) = u .- _check_input(input, u)
+function _undrive(u, input)
+    _check_input(input, u)
+    return u .- input
+end
 function _check_input(input, u)
     size(input) == size(u) || throw(
         DimensionMismatch(
@@ -378,7 +384,7 @@ function _check_input(input, u)
                 "$(size(u))"
         )
     )
-    return input
+    return nothing
 end
 
 # The starting values: zeros of the series' type when no history is given.

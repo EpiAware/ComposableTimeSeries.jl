@@ -1,6 +1,6 @@
 # The common first calls on named models, so they do not compile when a
-# session starts: simulate, score and forecast a series. Extensions get no
-# workload.
+# session starts: simulate, score and forecast a series. The GeneralisedFilters
+# extension has its own for a filter.
 @setup_workload begin
     ε = [0.1 * sin(t) for t in 1:24]
     θa = (θ = [0.3], σ = 1.0, φ = [0.5])

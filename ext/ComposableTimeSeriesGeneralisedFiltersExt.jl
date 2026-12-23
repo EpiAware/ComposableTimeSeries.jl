@@ -8,10 +8,12 @@ and scores a series with its Kalman filter through `logpdf`.
 module ComposableTimeSeriesGeneralisedFiltersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock,
-    BoundModel, _stationary_start, linear_gaussian, statespace
+    BoundModel, LocalLevelModel, _stationary_start, linear_gaussian, statespace
+using Distributions: logpdf
 using GeneralisedFilters: GeneralisedFilters, AbstractFilter,
     KalmanFilter, create_homogeneous_linear_gaussian_model, dyn, initialise,
     marginal_loglikelihood, obs, predict, prior, rts_backward_step, update
+using PrecompileTools: @compile_workload
 using StaticArrays: SMatrix, SVector
 
 # The state noise is `R η` with covariance `R Q R'`; the output has no
@@ -156,6 +158,15 @@ function _filter_pass(d, y)
         )
     end
     return dynamics, predicted, states
+end
+
+# The first score of a model with two states.
+@compile_workload begin
+    d = LocalLevelModel()(
+        (level = (; σ = 0.3), irregular = (; σ = 0.5));
+        filter = KalmanFilter(), cov = [1.0 0.0; 0.0 0.0]
+    )
+    logpdf(d, [0.1, 0.4, 0.2])
 end
 
 end

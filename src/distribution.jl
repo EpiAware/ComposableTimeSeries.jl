@@ -232,8 +232,9 @@ end
 # == log density ==
 
 # The fields go to the kernel as separate arguments, so the bound model,
-# which holds constant data next to the parameters, is not passed on.
-function Distributions.logpdf(
+# which holds constant data next to the parameters, is not passed on. Inlined,
+# it is never built; Enzyme needs runtime activity if it is.
+@inline function Distributions.logpdf(
         d::BoundModel{Multivariate}, y::AbstractVector{<:Real}
     )
     _check_scored(d.n, y)
@@ -242,7 +243,7 @@ function Distributions.logpdf(
         d.operators, d.latent, d.cov, d.mean
     )
 end
-function Distributions.logpdf(
+@inline function Distributions.logpdf(
         d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:Real}
     )
     _check_scored(d.n, y)
