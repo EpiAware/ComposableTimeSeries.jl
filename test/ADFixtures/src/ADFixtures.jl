@@ -129,24 +129,22 @@ function _model_loglik(x, model, y)
 end
 
 # Models started from a history that is a constant of the caller, as a fit that
-# gives the first level has. A chain's history has an array for each block.
-_history(h) = h
-_history(h, hs...) = (h, hs...)
-function _simulate_from(x, model, ε, hs...)
+# gives the first level has.
+function _simulate_from(x, model, ε, history)
     θ = transform(as(parameter_space(model)), x)
-    return sum(abs2, simulate(model, θ, ε; history = _history(hs...)))
+    return sum(abs2, simulate(model, θ, ε; history))
 end
-function _loglik_from(x, model, y, hs...)
+function _loglik_from(x, model, y, history)
     θ = transform(as(parameter_space(model)), x)
-    return logpdf(model(θ; history = _history(hs...)), y)
+    return logpdf(model(θ; history), y)
 end
-function _forecast_from(x, model, y, ε, hs...)
+function _forecast_from(x, model, y, ε, history)
     θ = transform(as(parameter_space(model)), x)
-    return sum(abs2, forecast(model(θ; history = _history(hs...)), y, ε))
+    return sum(abs2, forecast(model(θ; history), y, ε))
 end
-function _regression_forecast_from(x, model, y, X, ε, h1, h2, h3, hx)
+function _regression_forecast_from(x, model, y, X, ε, history)
     θ = transform(as(parameter_space(model)), x)
-    d = model(θ; input = X, history = ((h1, h2, h3), hx))
+    d = model(θ; input = X, history)
     return sum(abs2, forecast(d, y, ε; input = X[:, eachindex(ε)]))
 end
 
@@ -949,7 +947,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     linked, errors = link(ARIMA(1, 0, 1), exp), ARIMA(1, 0, 1)
     seasonal_arima = SARIMA((1, 0, 1), (1, 0, 0), 4)
     regressed = regress(errors, Covariates(2; max_lag = 1))
-    start, none = Constant([0.4]), Constant(Float64[])
+    start, none = [0.4], Float64[]
+    season = [0.1, 0.2, 0.3, 0.4]
+    regressed_history = ((start, start, none), [0.3; -0.1;;])
+    for (name, model, history) in (
+            ("link(ARIMA(1, 0, 1), exp)", linked, ((start, start, none), none)),
+            (
+                "SARIMA", seasonal_arima,
+                (start, none, start, season, none, none),
+            ),
+        )
+        push!(
+            out, _scenario(
+                (x, y, ε) -> _forecast_from(x, model, y, ε, history),
+                0.2 .* randn(rng, dimension(as(parameter_space(model)))),
+                (Constant(exp.(y)), Constant(ones(3))),
+                "$name forecast from a history", with_reference
+            )
+        )
+    end
     push!(
         out, _scenario(
             (x, y, h) -> _loglik_from(x, seasonal, y, h),
@@ -970,47 +986,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "VAR(2, 1) simulate from a history", with_reference
         ),
         _scenario(
-            (x, y, ε, h1, h2, h3, h4) ->
-            _forecast_from(x, linked, y, ε, (h1, h2, h3), h4),
-            0.2 .* randn(rng, 3),
-            (Constant(exp.(y)), Constant(ones(3)), start, start, none, none),
-            "link(ARIMA(1, 0, 1), exp) forecast from a history",
-            with_reference
-        ),
-        _scenario(
-            (x, y, ε, h1, h2, h3, h4, h5, h6) ->
-            _forecast_from(x, seasonal_arima, y, ε, h1, h2, h3, h4, h5, h6),
-            0.2 .* randn(rng, 4),
-            (
-                Constant(y), Constant(ones(3)), start, none, start,
-                Constant([0.1, 0.2, 0.3, 0.4]), none, none,
+            (x, y, X, ε) -> _regression_forecast_from(
+                x, regressed, y, X, ε, regressed_history
             ),
-            "SARIMA forecast from a history", with_reference
-        ),
-        _scenario(
-            (x, y, X, ε, h1, h2, h3, hx) ->
-            _regression_forecast_from(x, regressed, y, X, ε, h1, h2, h3, hx),
             0.2 .* randn(rng, dimension(as(parameter_space(regressed)))),
-            (
-                Constant(y), Constant(covariates), Constant(ones(3)), start,
-                start, none, Constant([0.3; -0.1;;]),
-            ),
+            (Constant(y), Constant(covariates), Constant(ones(3))),
             "regress(ARIMA(1, 0, 1), Covariates(2)) forecast from a history",
             with_reference
         )
     )
     # The history of a feedback block, values that are not zero.
     counts_model = observe(INGARCH(1, 1), _poisson)
+    counts_history = (input = [2.0], output = [1.5])
     push!(
         out, _scenario(
-            (x, y, input, output) -> logpdf(
-                counts_model(
-                    transform(as(parameter_space(counts_model)), x);
-                    history = (; input, output)
-                ), y
-            ),
+            (x, y) -> _loglik_from(x, counts_model, y, counts_history),
             0.3 .* randn(rng, 3),
-            (Constant(counts_y), Constant([2.0]), Constant([1.5])),
+            (Constant(counts_y),),
             "observe(INGARCH(1, 1), Poisson) from a history",
             with_reference
         )
