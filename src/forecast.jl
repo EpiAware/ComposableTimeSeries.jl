@@ -292,7 +292,7 @@ function _read_state(c::Chain, θ, y, input, history, operators)
 end
 # Also the input of the first operator, the output of the block before it.
 _read_histories(::Tuple{}, ::Tuple{}, y, ::Tuple{}) = (y, ())
-function _read_histories(forward::Tuple, inverse::Tuple, y, history::Tuple)
+function _read_histories(forward, inverse, y, history)
     x, hs = _read_histories(
         Base.tail(forward), Base.tail(inverse), y, Base.tail(history)
     )
