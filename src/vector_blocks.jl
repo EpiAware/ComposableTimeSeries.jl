@@ -29,24 +29,22 @@ function _check_coupling(c, m, k, name)
     return c
 end
 
-# Couplings `c`, `m × m × k`, placed at every `s`-th lag, zero between.
-function _spread_lags(c, s)
-    m1, m2, k = size(c)
-    at = reshape(vcat(zeros(Int, s - 1), 1), 1, 1, s, 1)
-    return reshape(reshape(c, m1, m2, 1, k) .* at, m1, m2, s * k)
-end
+# The kernel with couplings `c`, `m × m × k`, at lags 1 to `k`, or at every
+# `s`-th lag, which reads those lags alone.
+_coupled(c) = Pairwise(c)
+_coupled(c, s) = Lags(s:s:(s * size(c, 3)), Pairwise(c))
 
 # The recurrence with couplings `φ` runs forwards; its inverse subtracts the
 # lagged outputs mixed by `φ`.
-function _vector_autoregression(φ)
-    r = Recurrence(Pairwise(φ))
+function _vector_autoregression(φ, s...)
+    r = Recurrence(_coupled(φ, s...))
     return (forward = r, inverse = _Residual(r))
 end
 # A moving average adds the lagged inputs mixed by `θ`; its inverse is the
 # recurrence with couplings `-θ`.
-function _vector_moving_average(θ)
-    r = Recurrence(Pairwise(θ))
-    return (forward = _Lagged(r), inverse = Recurrence(Pairwise(-θ)))
+function _vector_moving_average(θ, s...)
+    r = Recurrence(_coupled(θ, s...))
+    return (forward = _Lagged(r), inverse = Recurrence(_coupled(-θ, s...)))
 end
 
 struct _Lagged{R <: Recurrence}
