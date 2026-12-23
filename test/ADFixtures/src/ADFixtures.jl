@@ -75,13 +75,6 @@ end
 # Julia works out constant arrays in a global block at compile time.
 const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
 
-# The counts `k` given latent draws, which follow the parameters in `x`.
-function _latent_counts(x, model, k)
-    θ = transform(as(parameter_space(model)), x[1:2])
-    ε = x[3:end]
-    return logpdf(model(θ; latent = ε), k) - sum(abs2, ε) / 2
-end
-
 # The steps after the path that the parameters give.
 function _hsgp_forecast(x, block)
     θ = transform(as(parameter_space(block)), x)
@@ -126,6 +119,13 @@ end
 function _model_loglik(x, model, y)
     θ, lj = transform_and_logjac(as(parameter_space(model)), x)
     return logpdf(model(θ), y) + lj
+end
+
+# The counts `k` given latent draws, which follow the parameters in `x`.
+function _latent_counts(x, model, k)
+    θ = transform(as(parameter_space(model)), x[1:2])
+    ε = x[3:end]
+    return logpdf(model(θ; latent = ε), k) - sum(abs2, ε) / 2
 end
 
 # A summary of the forecast with draws `ε` after the series `y`.
