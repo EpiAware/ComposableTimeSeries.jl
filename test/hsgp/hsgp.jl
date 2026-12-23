@@ -37,8 +37,7 @@ end
     @test simulate(own, θ, nothing) ≈ simulate(theirs, θ, nothing)
     @test (@inferred simulate(own, θ, nothing)) isa Vector{Float64}
     @test sprint(show, theirs) ==
-        "HSGP(Matern 3/2 Kernel (metric = Distances.Euclidean(0.0)); " *
-        "m = 20, n = 30)"
+        "HSGP(Matern32Kernel(); m = 20, n = 30)"
 end
 
 @testitem "HSGP gradients hold at a long length scale" begin

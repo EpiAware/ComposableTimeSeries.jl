@@ -14,24 +14,25 @@ using KernelFunctions: KernelFunctions, SqExponentialKernel,
 # kernel with unit length scale and variance, `k(τ) = ∫ S(ξ) exp(2πiξτ) dξ`.
 # The Matérn densities are
 # `2√π Γ(ν + 1/2) (2ν)^ν / Γ(ν) (2ν + 4π²ξ²)^-(ν + 1/2)`.
-_root(::SqExponentialKernel, ξ) = (2π)^(1 / 4) * exp(-π^2 * ξ^2)
-_root(::ExponentialKernel, ξ) = sqrt(2 / (1 + 4π^2 * ξ^2))
-_root(::Matern32Kernel, ξ) = 2 * 3^(3 / 4) / (3 + 4π^2 * ξ^2)
-_root(::Matern52Kernel, ξ) =
+_root(::Type{SqExponentialKernel}, ξ) = (2π)^(1 / 4) * exp(-π^2 * ξ^2)
+_root(::Type{ExponentialKernel}, ξ) = sqrt(2 / (1 + 4π^2 * ξ^2))
+_root(::Type{Matern32Kernel}, ξ) = 2 * 3^(3 / 4) / (3 + 4π^2 * ξ^2)
+_root(::Type{Matern52Kernel}, ξ) =
     4 / sqrt(3) * 5^(5 / 4) / (sqrt(5 + 4π^2 * ξ^2) * (5 + 4π^2 * ξ^2))
-const _KERNELS = Union{
-    SqExponentialKernel, ExponentialKernel, Matern32Kernel, Matern52Kernel,
-}
 
-# A kernel as a spectral density.
-struct _KernelDensity{K <: _KERNELS}
-    kernel::K
-end
-ComposableTimeSeries._root_density(d::_KernelDensity, ξ) = _root(d.kernel, ξ)
-Base.show(io::IO, d::_KernelDensity) = print(io, d.kernel)
+# A kernel as a spectral density. It keeps the type alone, as a kernel holds a
+# number in its metric, and an HSGP that holds one cannot store its basis.
+struct _KernelDensity{K} end
+ComposableTimeSeries._root_density(::_KernelDensity{K}, ξ) where {K} =
+    _root(K, ξ)
+Base.show(io::IO, ::_KernelDensity{K}) where {K} = print(io, nameof(K), "()")
 
-function ComposableTimeSeries.HSGP(kernel::_KERNELS; kwargs...)
-    return HSGP(_KernelDensity(kernel); kwargs...)
+for K in (
+        :SqExponentialKernel, :ExponentialKernel, :Matern32Kernel,
+        :Matern52Kernel,
+    )
+    @eval ComposableTimeSeries.HSGP(::$K; kwargs...) =
+        HSGP(_KernelDensity{$K}(); kwargs...)
 end
 function ComposableTimeSeries.HSGP(kernel::KernelFunctions.Kernel; kwargs...)
     throw(

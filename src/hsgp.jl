@@ -1,9 +1,22 @@
-# The square roots of the Laplacian eigenvalues, the basis functions, one row
-# each, at every step, and the same after the differencing that follows the
-# block in a chain, which sums them over the steps. It is mutable so that a
-# block stores a reference to it, and not the bare arrays, which Enzyme would
-# not know are constant.
-mutable struct _Basis{S}
+# The numbers of basis functions and steps and the boundary, from which the
+# basis follows.
+struct _Grid{T}
+    m::Int
+    N::Int
+    L::T
+end
+# The square roots of the Laplacian eigenvalues.
+_frequencies(grid::_Grid) = [π * j / (2grid.L) for j in 1:(grid.m)]
+# The basis has no parameters, so a gradient need not follow its loop.
+_values(grid::_Grid) = nondifferentiable(_table)(grid.m, grid.N, grid.L)
+
+# A basis worked out once: the frequencies, the basis functions, one row each,
+# at every step, and the same after the differencing that follows the block in a
+# chain, which sums them over the steps. It is mutable so that a block stores a
+# reference to it, and not the bare arrays, which Enzyme would not know are
+# constant.
+mutable struct _Basis{G, S}
+    const grid::G
     const frequencies::Vector{Float64}
     const values::Matrix{Float64}
     const summed::S
@@ -14,29 +27,16 @@ end
 _frequencies(basis::_Basis) = basis.frequencies
 _values(basis::_Basis) = basis.values
 _summed(basis::_Basis) = basis.summed
+_store(grid::_Grid) = _Basis(grid, _frequencies(grid), _values(grid), nothing)
 # Nothing changes a basis, so a copy can share it. Wren copies the arguments of
 # a model on each Enzyme gradient.
 Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
-
-# The spectral density at unit length scale, the numbers of basis functions, of
-# steps and of steps ahead, and the basis. `S` is `Nothing` for one series, or
-# `Int` for the number of replicated series, each with a row of weights. It
-# holds no real number of its own, as Enzyme cannot differentiate a copy of a
-# block that holds one beside the basis.
-struct _HSGP{D, S, B} <: AbstractBlock
-    density::D
-    m::Int
-    n::Int
-    ahead::Int
-    series::S
-    basis::B
-end
 
 # The basis at `N` centred steps, one column per step. With
 # `a = π (x + L) / 2L` the functions are `sin(j a)`, from
 # `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so each step takes one
 # sine.
-function _basis(m, N, L)
+function _table(m, N, L)
     Φ = Matrix{Float64}(undef, m, N)
     for t in 1:N
         a = π * (t - (N + 1) / 2 + L) / (2L)
@@ -47,8 +47,41 @@ function _basis(m, N, L)
             previous, current = current, twice * current - previous
         end
     end
-    return _Basis([π * j / 2L for j in 1:m], Φ, nothing)
+    return Φ
 end
+
+# The spectral density at unit length scale, the numbers of basis functions, of
+# steps and of steps ahead, and the basis, stored or as a grid. `S` is `Nothing`
+# for one series, or `Int` for the number of replicated series, each with a row
+# of weights.
+struct _HSGP{D, S, B} <: AbstractBlock
+    density::D
+    m::Int
+    n::Int
+    ahead::Int
+    series::S
+    basis::B
+end
+
+# Wren copies a model that holds an array, and Enzyme cannot differentiate the
+# copy when the model also holds a real number, such as one that a function in
+# it captures. A model that does works out its basis on each call instead.
+_settle(model) = _holds_real(typeof(model)) ? _unstore(model) : model
+Base.@assume_effects :foldable function _holds_real(::Type{T}) where {T}
+    T <: Real && return !(T <: Integer)
+    # A mutable value, such as an array, is stored as a reference.
+    (ismutabletype(T) || !isconcretetype(T)) && return false
+    return any(_holds_real, fieldtypes(T))
+end
+const _Summed = _HSGP{<:Any, <:Any, <:_Basis{<:Any, <:Matrix}}
+_unstore(block) = block
+_unstore(b::_HSGP{D, S, <:_Basis}) where {D, S} =
+    _HSGP(b.density, b.m, b.n, b.ahead, b.series, b.basis.grid)
+_unstore(c::Chain) = Chain(map(_unstore, c.blocks))
+_unstore(s::Sum) = Sum(map(_unstore, s.blocks))
+_unstore(r::Replicate) = Replicate(_unstore(r.block), r.n)
+_unstore(o::Observed) =
+    Observed(_unstore(o.block), o.obs, o.parameter_space)
 
 @doc raw"""
     HSGP(density; m, n, ahead = 0, c = 1.5)
@@ -157,10 +190,9 @@ function HSGP(
     c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
     N = Int(n + ahead)
     L = c * (N - 1) / 2
-    return _HSGP(
-        density, Int(m), Int(n), Int(ahead), nothing,
-        _basis(Int(m), N, L)
-    )
+    grid = _Grid(Int(m), N, L)
+    basis = _holds_real(typeof(density)) ? grid : _store(grid)
+    return _HSGP(density, Int(m), Int(n), Int(ahead), nothing, basis)
 end
 
 function parameter_space(b::_HSGP)
@@ -272,20 +304,22 @@ end
 
 # Differencing sums the path over the steps. The path is linear in the basis, so
 # the chain sums the basis once, when it is built, and not each path.
-function _join_blocks(b::_HSGP, d::Differencing, rest...)
+function _join_blocks(
+        b::_HSGP{D, S, <:_Basis}, d::Differencing, rest...
+    ) where {D, S}
     gp = _HSGP(b.density, b.m, b.n, b.ahead, b.series, _sum(b.basis, d))
     return (gp, d, rest...)
 end
 function _sum(basis::_Basis, d)
-    (; frequencies, values) = basis
+    (; grid, frequencies, values) = basis
     start = zeros(size(values, 1), nhistory(d))
     summed = _forward(build(d, (;)).forward, values, start)
-    return _Basis(frequencies, values, summed)
+    return _Basis(grid, frequencies, values, summed)
 end
 # From the first step. The path after a history of the differencing is the path
 # after zeros plus what the history alone gives.
 function _simulate(
-        c::Chain{<:Tuple{_HSGP, Differencing, Vararg}}, θ, ε, input,
+        c::Chain{<:Tuple{_Summed, Differencing, Vararg}}, θ, ε, input,
         history::Union{Nothing, Tuple{Nothing, Vararg}}, operators
     )
     gp, d = c.blocks

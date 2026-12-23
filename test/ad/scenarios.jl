@@ -48,15 +48,17 @@ end
 #     test_working_backend("ForwardDiff"; category = :latent)
 # end
 
-# Wren copies the arguments of a model that hold arrays, for Enzyme.
+# Wren copies the arguments of a model that hold arrays, for Enzyme, which
+# cannot differentiate the copy of one that also holds a number.
 @testitem "A block can be an argument of a Wren model" tags =
     [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
-    using ComposableTimeSeries: Differencing, HSGP, chain, link, replicate,
-        simulate
+    using ComposableTimeSeries: Differencing, HSGP, chain, link, observe,
+        replicate, simulate
     using ADFixtures: AutoEnzyme, AutoForwardDiff, Exponential,
-        Matern32Kernel, Normal, Wren
+        Matern32Kernel, Normal, Wren, logpdf
     using Enzyme: Enzyme
     using ForwardDiff: ForwardDiff
+    using ADFixtures.Wren: @addloglikelihood
 
     Wren.@wren function path(gp, β)
         ℓ ~ Exponential(5)
@@ -64,16 +66,30 @@ end
         f = simulate(gp, (; ℓ, σ, β), nothing)
         y ~ Normal(sum(f), 1)
     end
+    Wren.@wren function scored(model, β, data)
+        ℓ ~ Exponential(5)
+        σ ~ Exponential(1)
+        @addloglikelihood logpdf(model((; ℓ, σ, β)), data)
+    end
     gradient(model, adtype, x) =
         last(Wren.lp_and_grad(Wren.VecModel(model, adtype), x))
+    scaled(c) = HSGP(ξ -> c * exp(-ξ^2); m = 3, n = 5)
+    noisy(gp, s) = observe(gp, (μ, θ) -> Normal(μ, s))
     gp = HSGP(Matern32Kernel(); m = 3, n = 5)
-    β = [0.3, -0.2, 0.1]
-    x = [0.4, -0.3, 0.2]
-    for (block, weights) in (
-            (gp, β), (link(gp, exp), β),
-            (replicate(chain(gp, Differencing(1)), 2), permutedims([β β])),
+    sum_of(gp) = chain(gp, Differencing(1))
+    β, data = [0.3, -0.2, 0.1], [0.2, 0.5, -0.1, 0.3, 0.4]
+    for (model, x) in (
+            (path(gp, β), [0.4, -0.3, 0.2]),
+            (path(link(gp, exp), β), [0.4, -0.3, 0.2]),
+            (
+                path(replicate(sum_of(gp), 2), permutedims([β β])),
+                [0.4, -0.3, 0.2],
+            ),
+            (path(scaled(1.5), β), [0.4, -0.3, 0.2]),
+            (path(sum_of(scaled(1.5)), β), [0.4, -0.3, 0.2]),
+            (scored(noisy(gp, 0.5), β, data), [0.4, -0.3]),
+            (scored(noisy(sum_of(gp), 0.5), β, data), [0.4, -0.3]),
         )
-        model = path(block, weights)
         for mode in (Enzyme.Forward, Enzyme.Reverse)
             adtype = AutoEnzyme(; mode, function_annotation = Enzyme.Const)
             @test gradient(model, adtype, x) ≈
