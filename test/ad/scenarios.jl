@@ -54,9 +54,10 @@ end
     [:ad, :reversediff_compiled] begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Cycle, HSGP, INGARCH, LocalTrend, MA,
-        StochasticVolatility, VAR, parameter_space, simulate
-    using ADFixtures: KalmanFilter, Matern32Kernel, as, dimension, logpdf,
-        transform, transform_and_logjac
+        StateSpaceGP, StochasticVolatility, VAR, WhiteNoise, add,
+        parameter_space, simulate
+    using ADFixtures: KalmanFilter, Matern32Kernel, Matern52Kernel, as,
+        dimension, logpdf, transform, transform_and_logjac
     using ForwardDiff, ReverseDiff
     using ReverseDiff: DiffResults
 
@@ -95,6 +96,16 @@ end
         return logpdf(d, y)
     end
     @test replays(filtered, [-2.0, 1.5], [1.5, -3.0])
+    # A length scale of two steps, then one of a tenth of a step.
+    noisy = add(gp = StateSpaceGP(Matern52Kernel()), noise = WhiteNoise())
+    noisy_space = as(parameter_space(noisy))
+    function scored(x)
+        d = noisy(transform(noisy_space, x); filter = KalmanFilter())
+        return logpdf(d, [0.3, -0.9, -0.1, 0.0, -0.5])
+    end
+    long, short = [0.0, log(2), log(0.4)], [0.0, log(0.1), log(0.4)]
+    @test replays(scored, long, short)
+    @test replays(scored, short, long)
     # A tape cannot turn to the `-Inf` of a state with no stationary start. It
     # gives `NaN` there, and is right again at the next value inside.
     stationary(x) =
