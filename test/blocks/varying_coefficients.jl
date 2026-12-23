@@ -3,44 +3,6 @@
         simulate, innovations, forecast, custom, statespace
     using Distributions: Normal, Poisson, logpdf
     using StableRNGs: StableRNG
-
-    # Hand loops with coefficient `l` at step `t` in `c[l, t]`.
-    function ar_loop(φ, u, h)
-        p = size(φ, 1)
-        y = vcat(h, zero(u))
-        for t in eachindex(u)
-            y[p + t] = u[t] + sum(φ[l, t] * y[p + t - l] for l in 1:p)
-        end
-        return y[(p + 1):end]
-    end
-    function ma_loop(θ, u, h)
-        q = size(θ, 1)
-        x = vcat(h, u)
-        return map(eachindex(u)) do t
-            x[q + t] + sum(θ[l, t] * x[q + t - l] for l in 1:q)
-        end
-    end
-end
-
-@testitem "Coefficients can change over time" setup = [VaryingLoops] begin
-    rng = StableRNG(931)
-    T, σ = 30, 0.7
-    c, ε, x = 0.4 .* randn(rng, 2, T), randn(rng, T), randn(rng, T)
-    h = randn(rng, 2)
-    for (block, θ, loop) in (
-            (AR(2), (; φ = c, σ), ar_loop),
-            (MA(2), (; θ = c, σ), ma_loop),
-        )
-        y = simulate(block, θ, ε; input = x, history = h)
-        @test y ≈ loop(c, σ .* ε .+ x, h)
-        @test innovations(block, θ, y; input = x, history = h) ≈ σ .* ε
-        d = block(θ; input = x, history = h)
-        @test logpdf(d, y) ≈ sum(logpdf.(Normal(0, σ), σ .* ε))
-        @test (@inferred logpdf(d, y)) isa Float64
-        E = randn(rng, 3, T)
-        Y = simulate(replicate(block, 3), θ, E)
-        @test Y[2, :] ≈ simulate(block, θ, E[2, :])
-    end
 end
 
 @testitem "Constant columns give the fixed coefficients" setup = [

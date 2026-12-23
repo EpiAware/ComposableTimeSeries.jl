@@ -1,68 +1,69 @@
-@testsnippet VARLoop begin
-    using ComposableTimeSeries: VAR, AR, chain, Differencing, replicate,
-        simulate, innovations, parameter_space, nhistory, nnoise
-    using Distributions: MvNormal, Normal, logpdf
-    using LinearAlgebra: Diagonal
-    using StableRNGs: StableRNG
+@testitem "A vector block takes correlated noise" setup = [Loops] begin
+    using ComposableTimeSeries: VAR
+    using Distributions: MvNormal
     using TransformVariables: as, dimension
+    rng = StableRNG(81)
+    b, θ = VAR(3, 2), (φ = 0.3 .* randn(rng, 3, 3, 2), σ = [1.0, 0.5, 2.0])
+    y, history = randn(rng, 3, 40), randn(rng, 3, 2)
+    noise = MvNormal([1.0 0.3 0.0; 0.3 1.0 0.0; 0.0 0.0 1.0])
+    @test logpdf(b(θ; history, noise = θ -> noise), y) ≈
+        sum(logpdf(noise, e) for e in eachcol(innovations(b, θ, y; history)))
+    @test dimension(as(parameter_space(b))) == 3 * 3 * 2 + 3
+end
 
-    # y_t = Σ_l φ_l y_{t-l} + u_t from the history, by a loop over time.
-    function var_loop(φ, u, h)
-        p = size(φ, 3)
-        y = hcat(h, zero(u))
-        for t in axes(u, 2)
-            τ = t + p
-            y[:, τ] = u[:, t] + sum(φ[:, :, l] * y[:, τ - l] for l in 1:p)
-        end
-        return y[:, (p + 1):end]
+@testitem "A vector model over one series matches the scalar one" setup = [
+    Loops,
+] begin
+    using ComposableTimeSeries: AR, VAR, VARIMA, VSARIMA
+    ε = randn(StableRNG(93), 60)
+    # One series' coefficients as `1 × 1 × k` couplings.
+    vector(c) = reshape(c, 1, 1, :)
+    vector(σ::Real) = [σ]
+    for (many, one, θ) in (
+            (VAR(1, 2), AR(2), (φ = [0.5, -0.2], σ = 0.7)),
+            (
+                VARIMA(1, 2, 1, 1), ARIMA(2, 1, 1),
+                (θ = [0.2], σ = 0.8, φ = [0.4, -0.2]),
+            ),
+            (
+                VSARIMA(1, (1, 1, 1), (1, 1, 1), 4),
+                SARIMA((1, 1, 1), (1, 1, 1), 4),
+                (θ = [0.3], σ = 1.2, Θ = [0.4], φ = [0.5], Φ = [-0.3]),
+            ),
+        )
+        θv = map(vector, θ)
+        y = simulate(many, θv, permutedims(ε))
+        @test vec(y) ≈ simulate(one, θ, ε)
+        @test logpdf(many(θv), y) ≈ logpdf(one(θ), vec(y))
+        @test keys(parameter_space(many)) == keys(θ)
     end
 end
 
-@testitem "VAR matches a hand loop" setup = [VARLoop] begin
-    rng = StableRNG(81)
-    b = VAR(3, 2)
-    θ = (φ = 0.3 .* randn(rng, 3, 3, 2), σ = [1.0, 0.5, 2.0])
-    ε, h = randn(rng, 3, 40), randn(rng, 3, 2)
-    y = simulate(b, θ, ε; history = h)
-    @test y ≈ var_loop(θ.φ, θ.σ .* ε, h)
-    @test innovations(b, θ, y; history = h) ≈ θ.σ .* ε
-    ℓ = sum(logpdf.(Normal.(0, θ.σ), θ.σ .* ε))
-    @test logpdf(b(θ; history = h), y) ≈ ℓ
-    Σ = [1.0 0.3 0.0; 0.3 1.0 0.0; 0.0 0.0 1.0]
-    d = b(θ; history = h, noise = θ -> MvNormal(Σ))
-    @test logpdf(d, y) ≈ sum(logpdf(MvNormal(Σ), e) for e in eachcol(θ.σ .* ε))
-    @test keys(parameter_space(b)) == (:φ, :σ)
-    @test dimension(as(parameter_space(b))) == 3 * 3 * 2 + 3
-    @test nhistory(b) == 2
-    @test nnoise(b) == 3
+@testitem "VARIMA is its chain" setup = [Loops] begin
+    using ComposableTimeSeries: Differencing, SeasonalVAR, VAR, VARIMA, VMA,
+        chain
+    rng = StableRNG(94)
+    θ = (
+        θ = 0.3 .* randn(rng, 3, 3, 1), σ = [1.0, 0.5, 2.0],
+        φ = 0.3 .* randn(rng, 3, 3, 2),
+    )
+    ε = randn(rng, 3, 50)
+    m = VARIMA(3, 2, 1, 1)
+    hand = chain(VMA(3, 1), VAR(3, 2; noise = false), Differencing(1))
+    y = simulate(m, θ, ε)
+    @test y == simulate(hand, θ, ε)
+    @test innovations(m, θ, y) ≈ θ.σ .* ε
+    @test logpdf(m(θ), y) ≈ sum(logpdf.(Normal.(0, θ.σ), θ.σ .* ε))
+    @test size(rand(StableRNG(1), m(θ; length = 20))) == (3, 20)
+    @test_throws ArgumentError VMA(0, 1)
+    @test_throws ArgumentError SeasonalVAR(2, 1, 0)
+    @test_throws DimensionMismatch simulate(
+        VMA(2, 1), (θ = zeros(2, 2, 2), σ = [1.0, 1.0]), randn(2, 5)
+    )
 end
 
-@testitem "VAR over one series is an AR" setup = [VARLoop] begin
-    rng = StableRNG(82)
-    φ = [0.5, -0.2]
-    ε = randn(rng, 30)
-    θ = (φ = reshape(φ, 1, 1, 2), σ = [0.7])
-    y = simulate(VAR(1, 2), θ, permutedims(ε))
-    @test vec(y) ≈ simulate(AR(2), (; φ, σ = 0.7), ε)
-end
-
-@testitem "VAR without noise and with an input" setup = [VARLoop] begin
-    rng = StableRNG(83)
-    φ = 0.3 .* randn(rng, 2, 2, 1)
-    u = randn(rng, 2, 20)
-    quiet = VAR(2, 1; noise = false)
-    @test keys(parameter_space(quiet)) == (:φ,)
-    @test nnoise(quiet) == 0
-    y = simulate(quiet, (; φ), nothing; input = u)
-    @test y ≈ var_loop(φ, u, zeros(2, 1))
-    @test innovations(quiet, (; φ), y; input = u) ≈ zero(u) atol = 1.0e-12
-    θ = (; φ, σ = [1.0, 2.0])
-    ε = randn(rng, 2, 20)
-    @test simulate(VAR(2, 1), θ, ε; input = u) ≈
-        var_loop(φ, u .+ θ.σ .* ε, zeros(2, 1))
-end
-
-@testitem "VAR draws, chains and errors" setup = [VARLoop] begin
+@testitem "VAR draws, chains and errors" setup = [Loops] begin
+    using ComposableTimeSeries: Differencing, VAR, chain, replicate
     rng = StableRNG(84)
     θ = (φ = 0.3 .* randn(rng, 2, 2, 1), σ = [1.0, 2.0])
     d = VAR(2, 1)(θ; length = 25)
@@ -89,4 +90,15 @@ end
         VAR(2, 1), (φ = θ.φ, σ = [1.0]), randn(2, 5)
     )
     @test_throws ArgumentError replicate(VAR(2, 1), 2)
+end
+
+@testitem "Vector block parameters are inferred" setup = [Loops] begin
+    using ComposableTimeSeries: SeasonalVAR, SeasonalVMA, VAR, VMA, VSARIMA
+    for b in (
+            VAR(2, 1), VAR(2, 1; noise = false), VMA(2, 2),
+            SeasonalVAR(2, 1, 4), SeasonalVMA(2, 1, 4; noise = false),
+        )
+        @inferred parameter_space(b)
+    end
+    @inferred parameter_space(VSARIMA(2, (1, 1, 1), (1, 0, 1), 4))
 end

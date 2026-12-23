@@ -135,12 +135,7 @@ end
     @test_throws ArgumentError m(θ; cov, filter = kf, operators = (;))
     @test_throws ArgumentError m(θ; cov)
     @test_throws ArgumentError m(θ; mean = zeros(2))
-    err = try
-        logpdf(m(θ), ones(3))
-    catch e
-        e
-    end
-    @test occursin("KalmanFilter()", sprint(showerror, err))
+    @test_throws "KalmanFilter()" logpdf(m(θ), ones(3))
 end
 
 @testitem "A filter starts from the stationary state by default" setup = [

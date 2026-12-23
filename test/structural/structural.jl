@@ -5,21 +5,9 @@
         parameter_space, replicate, chain
     using Distributions: Normal, logpdf
     using StableRNGs: StableRNG
-
-    # The state-space recursion from zero starting states, with one column
-    # of noise terms per step.
-    function statespace_loop(ss, η)
-        α = zeros(size(ss.T, 1))
-        y = zeros(size(η, 2))
-        for t in axes(η, 2)
-            α = ss.T * α + ss.R * η[:, t]
-            y[t] = ss.Z' * α
-        end
-        return y
-    end
 end
 
-@testitem "LocalTrend matches a hand loop" setup = [StructuralLoops] begin
+@testitem "LocalTrend matches a hand loop" setup = [Loops, StructuralLoops] begin
     rng = StableRNG(41)
     ε = randn(rng, 2, 40)
     for (block, θ) in (
@@ -47,7 +35,7 @@ end
 end
 
 @testitem "Seasonal and cycle blocks match their state-space forms" setup = [
-    StructuralLoops,
+    Loops, StructuralLoops,
 ] begin
     rng = StableRNG(42)
     ε = randn(rng, 40)
@@ -74,7 +62,7 @@ end
 end
 
 @testitem "Structural models match their state-space forms" setup = [
-    StructuralLoops,
+    Loops, StructuralLoops,
 ] begin
     rng = StableRNG(43)
     T = 60
@@ -104,7 +92,7 @@ end
 end
 
 @testitem "State-space forms match StateSpaceModels.jl" setup = [
-    StructuralLoops,
+    Loops, StructuralLoops,
 ] begin
     import StateSpaceModels as SSM
     y = randn(StableRNG(44), 30)
@@ -137,7 +125,7 @@ end
 end
 
 @testitem "Local level moments match their theory" setup = [
-    StructuralLoops,
+    Loops, StructuralLoops,
 ] begin
     rng = StableRNG(45)
     T = 40_000
@@ -152,7 +140,7 @@ end
 end
 
 @testitem "State-space blocks throw clear errors" setup = [
-    StructuralLoops,
+    Loops, StructuralLoops,
 ] begin
     using ComposableTimeSeries: MA, ARIMA, Differencing, add, chain
     θ = (σ_level = 0.3, σ_slope = 0.1)
@@ -171,34 +159,20 @@ end
         )
         @test_throws ArgumentError statespace(block, θb)
     end
-    mixed = add(trend = b, noise = MA(1))
-    err = try
-        statespace(mixed, (trend = θ, noise = (θ = [0.3], σ = 1.0)))
-    catch e
-        e
-    end
-    @test occursin("MA", sprint(showerror, err))
-    err = try
-        statespace(AR(1; noise = false), (; φ = [0.3]))
-    catch e
-        e
-    end
-    @test occursin("AR without noise", sprint(showerror, err))
-    err = try
-        simulate(b, θ, zeros(3, 4))
-    catch e
-        e
-    end
-    @test occursin("rows, one per state, for the draws", sprint(showerror, err))
-    for m in (b, LocalLevelModel())
-        θm = m === b ? θ : (level = (; σ = 0.3), irregular = (; σ = 0.5))
-        err = try
-            logpdf(m(θm), randn(5))
-        catch e
-            e
-        end
-        @test err isa ArgumentError
-        @test occursin("KalmanFilter", sprint(showerror, err))
+    @test_throws "MA has no state-space form" statespace(
+        add(trend = b, noise = MA(1)),
+        (trend = θ, noise = (θ = [0.3], σ = 1.0))
+    )
+    @test_throws "AR without noise" statespace(
+        AR(1; noise = false), (; φ = [0.3])
+    )
+    @test_throws "rows, one per state, for the draws" simulate(
+        b, θ, zeros(3, 4)
+    )
+    level = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+    for (model, θm) in ((b, θ), (LocalLevelModel(), level))
+        @test_throws ArgumentError logpdf(model(θm), randn(5))
+        @test_throws "KalmanFilter" logpdf(model(θm), randn(5))
     end
     @test_throws DimensionMismatch simulate(b, θ, [1.0, 0.0])
     @test_throws DimensionMismatch simulate(b, θ, zeros(3, 4))

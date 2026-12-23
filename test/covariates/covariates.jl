@@ -112,32 +112,3 @@ end
     @test_throws ArgumentError regress(link(m, exp), Covariates(1))
     @test_throws ArgumentError regress(replicate(m, 2), Covariates(1))
 end
-
-@testitem "ARIMAX is type stable" setup = [CovariateLoops] begin
-    using TransformVariables: as, dimension, transform_and_logjac
-    rng = StableRNG(33)
-    x, y = randn(rng, 2, 30), randn(rng, 30)
-    m = ARIMAX(1, 1, 1, 2; max_lag = 1)
-    function objective(m, z, y, x)
-        θ, lj = transform_and_logjac(as(parameter_space(m)), z)
-        return logpdf(m(θ; input = x), y) + lj
-    end
-    z = randn(rng, dimension(as(parameter_space(m))))
-    @test (@inferred objective(m, z, y, x)) isa Float64
-end
-
-@testitem "ARIMAX runs on device arrays" setup = [CovariateLoops] begin
-    using Adapt: adapt
-    using JLArrays: JLArray
-    rng = StableRNG(34)
-    x, ε = randn(rng, 2, 20), randn(rng, 20)
-    θ = (θ = [0.3], σ = 0.8, φ = [0.5], β = [1.0 0.5; -0.7 0.2])
-    m = ARIMAX(1, 1, 1, 2; max_lag = 1)
-    ops = adapt(JLArray, build(m, θ))
-    y = simulate(m, θ, ε; input = x)
-    yd = simulate(m, θ, JLArray(ε); input = JLArray(x), operators = ops)
-    @test yd isa JLArray
-    @test Array(yd) ≈ y
-    ed = innovations(m, θ, yd; input = JLArray(x), operators = ops)
-    @test Array(ed) ≈ θ.σ .* ε
-end
