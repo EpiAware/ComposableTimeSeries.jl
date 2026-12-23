@@ -96,15 +96,15 @@ Infections follow from the reproduction number through a `Recurrence` over the g
 ```@example hsgp
 using ComposableRecurrences: Recurrence
 
-@wren function epidemic(cases, walks, interval)
+@wren function epidemic(cases, walks, generation)
     ℓ ~ InverseGamma(5, 60)
     σ ~ Exponential(0.05)
     η ~ Dists.MvNormalScale(zeros(30), I)
     walk = simulate(walks, (; ℓ, σ, β = reshape(η, 2, 15)), nothing)
     log_R = level ~ from_mean(walk, zeros(2), 0.5)
     @track R = exp.(log_R)
-    history = fill(50.0, 2, length(interval))
-    infections = Recurrence(interval)(R; history)
+    history = fill(50.0, 2, length(generation))
+    infections = Recurrence(generation)(R; history)
     # A long step of the sampler can overflow. The Poisson of Wren rejects it,
     # where that of Distributions raises an error.
     for i in eachindex(cases)
@@ -112,14 +112,14 @@ using ComposableRecurrences: Recurrence
     end
 end
 
-interval = [0.2, 0.4, 0.3, 0.1]
+generation = [0.2, 0.4, 0.3, 0.1]
 t = 1:60
 true_R = exp.(0.25 .* [sin.(t ./ 10)'; cos.(t ./ 10)'])
-infections = Recurrence(interval)(true_R; history = fill(50.0, 2, 4))
+infections = Recurrence(generation)(true_R; history = fill(50.0, 2, 4))
 cases = rand.(Xoshiro(7), Poisson.(infections))
 
 samples = Wren.nuts(
-    Xoshiro(8), epidemic(cases, walks, interval), 300, 1;
+    Xoshiro(8), epidemic(cases, walks, generation), 300, 1;
     adtype = AutoForwardDiff(), progress = false
 )
 paths_R = stack(vec(samples[:R]))
