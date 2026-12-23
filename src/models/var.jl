@@ -62,7 +62,7 @@ _can_be_stationary(::VAR{true}) = true
 function statespace(b::VAR{true}, θ)
     m, k = b.m, max(b.p, 1)
     φ = _check_coupling(θ.φ, b.m, b.p, "φ")
-    σ = noise_scale(b, θ)
+    σ = _scale(b, θ)
     z = zero(eltype(φ))
     T = [_var_transition(φ, m, i, j, z) for i in 1:(m * k), j in 1:(m * k)]
     R = [i == j ? one(z) : z for i in 1:(m * k), j in 1:m]

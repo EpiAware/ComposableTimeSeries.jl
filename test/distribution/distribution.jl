@@ -163,3 +163,87 @@ end
     @test k == rand(StableRNG(3), dc)
     @test logpdf(dp, k) ≈ logpdf(dc, k)
 end
+
+@testitem "Inputs of the wrong size or sign raise errors" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, RandomWalk, VAR, WhiteNoise, add,
+        innovations, linear_gaussian, observe, replicate, simulate
+    using Distributions: Poisson, logpdf
+    using GeneralisedFilters: KalmanFilter
+
+    θ = (φ = [0.5], σ = 1.0)
+    # An input has a value for every step of every series.
+    @test_throws DimensionMismatch simulate(
+        AR(1), θ, zeros(3); input = [1.0]
+    )
+    @test_throws DimensionMismatch simulate(
+        replicate(AR(1), 2), θ, zeros(2, 3); input = [1.0, 2.0]
+    )
+    @test_throws DimensionMismatch innovations(
+        AR(1), θ, zeros(3); input = [1.0]
+    )
+    # A scale is one number, not one for each step.
+    @test_throws DimensionMismatch simulate(
+        AR(1), (φ = [0.5], σ = [1.0, 2.0, 3.0]), ones(3)
+    )
+    # The bound number of steps is that of the series.
+    @test_throws DimensionMismatch logpdf(
+        AR(1)(θ; length = 2), [1.0, 2.0, 3.0]
+    )
+    @test_throws DimensionMismatch logpdf(
+        replicate(AR(1), 2)(θ; length = 2), ones(2, 3)
+    )
+
+    couplings = fill(0.1, 2, 2, 1)
+    kf = KalmanFilter()
+    cov = [1.0 0.0; 0.0 1.0]
+    for (d, y) in (
+            (AR(1)((φ = [0.5], σ = -1.0)), ones(3)),
+            (VAR(2, 1)((φ = couplings, σ = [1.0, -1.0])), ones(2, 3)),
+            (AR(1)((φ = [0.5], σ = -1.0); filter = kf), ones(3)),
+            (
+                VAR(2, 1)((φ = couplings, σ = [1.0, -1.0]); filter = kf),
+                ones(2, 3),
+            ),
+            (
+                LocalLevelModel()(
+                    (level = (; σ = 1.0), irregular = (; σ = -1.0));
+                    filter = kf, cov
+                ), ones(3),
+            ),
+        )
+        @test_throws DomainError logpdf(d, y)
+    end
+
+    counts = observe(RandomWalk(), (μ, θ) -> Poisson(exp(μ)))
+    for d in (
+            AR(1)(θ), AR(1)(θ; filter = kf),
+            counts((; σ = 1.0); latent = Float64[]),
+        )
+        @test_throws "no observations to score" logpdf(d, Float64[])
+    end
+end
+
+@testitem "A value outside the range of a link has no density" begin
+    using ComposableTimeSeries: AR, Differencing, chain, forecast,
+        innovations, link
+    using Distributions: logpdf
+    using ForwardDiff: ForwardDiff
+    using TransformVariables: logistic
+
+    θ = (φ = [0.5], σ = 1.0)
+    model = link(AR(1), exp)
+    @test (@inferred logpdf(model(θ), [1.0, 0.0, 2.0])) === -Inf
+    @test logpdf(model(θ), [1.0, -1.0, 2.0]) === -Inf
+    @test isfinite(logpdf(model(θ), [1.0, 0.5, 2.0]))
+    ahead(φ) = logpdf(model((φ = [φ], σ = 1.0)), [1.0, 0.0, 2.0])
+    @test ForwardDiff.derivative(ahead, 0.5) == 0
+    @test logpdf(link(AR(1), logistic)(θ), [0.5, 1.0]) === -Inf
+    # Also when the link is not the last block.
+    total = chain(link(AR(1), exp), Differencing(1))
+    @test logpdf(total(θ), [1.0, 2.0, 1.5]) === -Inf
+    @test isfinite(logpdf(total(θ), [1.0, 2.0, 3.5]))
+    # There is no noise that gives such a value.
+    @test_throws DomainError innovations(model, θ, [1.0, 0.0])
+    @test_throws DomainError forecast(model(θ), [1.0, -1.0], zeros(2))
+end

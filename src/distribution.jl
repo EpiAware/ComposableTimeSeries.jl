@@ -232,22 +232,34 @@ end
 # == log density ==
 
 # The fields go to the kernel as separate arguments, so the bound model,
-# which holds constant data next to the parameters, is not passed on.
-function Distributions.logpdf(
+# which holds constant data next to the parameters, is not passed on. Inlined,
+# it is never built; Enzyme needs runtime activity if it is.
+@inline function Distributions.logpdf(
         d::BoundModel{Multivariate}, y::AbstractVector{<:Real}
     )
+    _check_scored(d.n, y)
     return _logpdf(
         d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
         d.operators, d.latent, d.cov, d.mean
     )
 end
-function Distributions.logpdf(
+@inline function Distributions.logpdf(
         d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:Real}
     )
+    _check_scored(d.n, y)
     return _logpdf(
         d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
         d.operators, d.latent, d.cov, d.mean
     )
+end
+
+function _check_scored(n, y)
+    isempty(y) && throw(ArgumentError("there are no observations to score"))
+    T = size(y, ndims(y))
+    n === nothing || n == T || throw(
+        DimensionMismatch("the model has $n steps, but the series has $T")
+    )
+    return nothing
 end
 
 function _logpdf(
@@ -261,14 +273,15 @@ function _logpdf(
         )
     )
     dist = noise === nothing ? _normal_noise(model, θ) : noise(θ)
-    return sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
+    ℓ = sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
+    # A value outside the range of a link has no density.
+    return lj == -Inf ? oftype(ℓ, -Inf) : ℓ
 end
 
 function _logpdf(
         ::Nothing, o::Observed, θ, y, noise, input, history, operators,
         latent, cov, mean
     )
-    isempty(y) && throw(ArgumentError("there are no observations to score"))
     μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
     _check_steps(μ, y, "observations")
     return _observation_sum(o.obs, θ, μ, y)
@@ -379,7 +392,7 @@ _vector_noise(::_VectorBlock{true}) = true
 _vector_noise(c::Chain) = _vector_noise(first(c.blocks))
 _vector_noise(r::Regression) = _vector_noise(r.block)
 function _normal_noise(model, θ)
-    σ = noise_scale(model, θ)
+    σ = _scale(model, θ)
     return _vector_noise(model) ? MvNormal(Diagonal(σ .^ 2)) : Normal(0, σ)
 end
 _noise_terms(model, e) = _vector_noise(model) ? eachcol(e) : e
