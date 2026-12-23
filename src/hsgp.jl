@@ -1,11 +1,3 @@
-# The operator of an `HSGP`: the weight of each basis function and the basis,
-# which move to a device together.
-struct _Spectral{S, B}
-    scale::S
-    basis::B
-end
-Adapt.@adapt_structure _Spectral
-
 # The spectral density at unit length scale, the numbers of basis functions, of
 # steps and of steps ahead, and the boundary. `S` is `Nothing` for one series,
 # or `Int` for the number of replicated series, each with a row of weights. It
@@ -163,18 +155,20 @@ _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
     scale = _scales(b, _frequencies(b), θ.ℓ, θ.σ)
-    # The basis has no parameters, so a gradient need not follow its loop.
-    basis = nondifferentiable(_basis)(b.m, b.n + b.ahead, b.L)
-    return (forward = _Spectral(scale, basis), inverse = nothing)
+    return (forward = scale, inverse = nothing)
 end
 
 function _simulate(b::_HSGP, θ, ε, input, history, operators)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     β = _check_weights(b, θ.β)
-    (; scale, basis) = operators.forward
-    Φ = view(basis, :, _steps(b, ε, history))
-    return _path(scale, β, Φ)
+    # The basis has no parameters, so a gradient need not follow its loop.
+    basis = nondifferentiable(_basis)(b.m, b.n + b.ahead, b.L)
+    Φ = _move(view(basis, :, _steps(b, ε, history)), β)
+    return _path(operators.forward, β, Φ)
 end
+# The basis `Φ` where the weights `β` are. The GPUArraysCore extension moves it
+# to a device.
+_move(Φ, β) = Φ
 _path(scale, β::AbstractVector, Φ) = transpose(Φ) * (scale .* β)
 _path(scale, β::AbstractMatrix, Φ) = (scale .* β) * Φ
 
