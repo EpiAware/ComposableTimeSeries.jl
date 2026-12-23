@@ -451,15 +451,22 @@ function _forward_resume(ops::Tuple, x, history::Tuple)
     return z, (h, hs...)
 end
 
+# The history followed by `x`. ReverseDiff cannot join a constant history with
+# `hcat`, and `cat` is slow.
+_join_steps(history, x::AbstractVector) = vcat(history, x)
+function _join_steps(history, x::AbstractMatrix)
+    return reshape(vcat(vec(history), vec(x)), size(x, 1), :)
+end
+
 # The last values of the history followed by `x`, as many as the history
 # has.
 function _last(x, history)
-    d = ndims(x)
-    # ReverseDiff cannot join an empty history to the series.
-    isempty(history) && return similar(x, size(history))
-    v = cat(history, x; dims = d)
-    n = size(v, d)
-    return copy(selectdim(v, d, (n - size(history, d) + 1):n))
+    n, p = size(x, ndims(x)), size(history, ndims(x))
+    return _join_steps(
+        _steps_at(history, (n + 1):p), _steps_at(x, (max(n - p, 0) + 1):n)
+    )
 end
+_steps_at(x::AbstractVector, steps) = x[steps]
+_steps_at(x::AbstractMatrix, steps) = x[:, steps]
 
 nnoise(::AbstractBlock) = 0
