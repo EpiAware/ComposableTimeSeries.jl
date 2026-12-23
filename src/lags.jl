@@ -31,8 +31,10 @@ end
 # current input needs.
 _with_lag_zero(c) = vcat(one(eltype(c)), c)
 
+# The recurrence owns its kernel, as Enzyme needs runtime activity for one that
+# is a constant of the caller.
 _autoregression(φ) =
-    (forward = Recurrence(φ), inverse = Convolution(_with_lag_zero(-φ)))
+    (forward = Recurrence(copy(φ)), inverse = Convolution(_with_lag_zero(-φ)))
 _moving_average(θ) =
     (forward = Convolution(_with_lag_zero(θ)), inverse = Recurrence(-θ))
 # Coefficients at every `s`-th lag. The operators read those lags alone, so the

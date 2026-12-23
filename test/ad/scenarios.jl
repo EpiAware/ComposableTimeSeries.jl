@@ -55,9 +55,10 @@ end
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Cycle, HSGP, INGARCH, LocalTrend, MA,
         StochasticVolatility, VAR, parameter_space, simulate
-    using ADFixtures: Matern32Kernel, as, dimension, transform,
-        transform_and_logjac
+    using ADFixtures: KalmanFilter, Matern32Kernel, as, dimension, logpdf,
+        transform, transform_and_logjac
     using ForwardDiff, ReverseDiff
+    using ReverseDiff: DiffResults
 
     function replays(f, recorded, values)
         tape = ReverseDiff.compile(ReverseDiff.GradientTape(f, recorded))
@@ -84,4 +85,18 @@ end
     space = as(parameter_space(Cycle()))
     path(x) = sum(abs2, simulate(Cycle(), transform(space, x), ε))
     @test replays(path, [-0.12, -0.36, -0.02], [0.58, 0.34, 0.68])
+    # A tape cannot turn to the `-Inf` of a state with no stationary start. It
+    # gives `NaN` there, and is right again at the next value inside.
+    stationary(x) =
+        logpdf(AR(1)((φ = x, σ = 1.0); filter = KalmanFilter()), sin.(1:5))
+    tape = ReverseDiff.compile(ReverseDiff.GradientTape(stationary, [0.5]))
+    function replay(x)
+        result = DiffResults.GradientResult(x)
+        ReverseDiff.gradient!(result, tape, x)
+        return DiffResults.value(result), DiffResults.gradient(result)
+    end
+    @test all(isnan, only.(replay([1.2])))
+    value, slope = replay([0.3])
+    @test value ≈ stationary([0.3])
+    @test slope ≈ ForwardDiff.gradient(stationary, [0.3])
 end
