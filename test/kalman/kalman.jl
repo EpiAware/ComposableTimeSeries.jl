@@ -202,7 +202,8 @@ end
 
     kf = KalmanFilter()
     y = randn(StableRNG(1), 20)
-    at(φ; σ = 1.0) = AR(1)((; φ = [φ], σ); filter = kf, length = 5)
+    at(φ; σ = 1.0, length = nothing) =
+        AR(1)((; φ = [φ], σ); filter = kf, length)
     for φ in (1.0, 1.1, -3.0, 1.0e10)
         @test (@inferred logpdf(at(φ), y)) === -Inf
     end
@@ -223,7 +224,7 @@ end
         AR(1)((φ = [2.0, 2.0], σ = 1.0); filter = kf), y
     )
     message = "give the covariance `cov`"
-    @test_throws message rand(at(1.1))
+    @test_throws message rand(at(1.1; length = 5))
     @test_throws message forecast(at(1.1), y, 3)
     @test_throws message linear_gaussian(AR(1), (φ = [1.1], σ = 1.0))
     @test_throws message GeneralisedFilters.filter(at(1.1), y)

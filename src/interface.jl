@@ -282,8 +282,17 @@ function innovations(
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = build(block, θ)
     )
-    return first(_innovations(block, θ, y, input, history, operators))
+    e, lj = _innovations(block, θ, y, input, history, operators)
+    _check_range(lj)
+    return e
 end
+
+# A log Jacobian of `-Inf` marks a value outside the range of a link.
+_check_range(lj) = lj == -Inf && throw(
+    DomainError(
+        "the series", "a value is outside the range of the model's link"
+    )
+)
 
 # The innovations and the log Jacobian of the map from the output to them.
 function _innovations(block, θ, y, input, history, operators)
@@ -335,7 +344,22 @@ function _noise(block, θ, ε)
     nnoise(block) > 0 || throw(
         ArgumentError("this block has no noise: pass `nothing` for its draws")
     )
-    return noise_scale(block, θ) .* ε
+    return _scale(block, θ) .* ε
+end
+
+# The noise scale: one number, except for a block over several series or states,
+# as a vector would be read as one scale per step.
+function _scale(block, θ)
+    σ = noise_scale(block, θ)
+    σ isa Real || _vector_state(block) || throw(
+        DimensionMismatch("the noise scale of this block is one number")
+    )
+    return _check_scale(σ)
+end
+function _check_scale(σ)
+    any(<(0), σ) &&
+        throw(DomainError(σ, "a noise scale cannot be negative"))
+    return σ
 end
 
 _drive(::Nothing, ::Nothing) = throw(
@@ -343,10 +367,19 @@ _drive(::Nothing, ::Nothing) = throw(
 )
 _drive(u, ::Nothing) = u
 _drive(::Nothing, input) = input
-_drive(u, input) = u .+ input
+_drive(u, input) = u .+ _check_input(input, u)
 
 _undrive(u, ::Nothing) = u
-_undrive(u, input) = u .- input
+_undrive(u, input) = u .- _check_input(input, u)
+function _check_input(input, u)
+    size(input) == size(u) || throw(
+        DimensionMismatch(
+            "the input has size $(size(input)), but the series has size " *
+                "$(size(u))"
+        )
+    )
+    return input
+end
 
 # The starting values: zeros of the series' type when no history is given.
 # A matrix of series gets one row of starting values per series.

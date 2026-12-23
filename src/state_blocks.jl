@@ -62,7 +62,7 @@ end
 
 function statespace(b::_StateBlock, θ)
     T = _transition(b, θ)
-    σ = noise_scale(b, θ)
+    σ = _scale(b, θ)
     m = size(T, 1)
     R = Matrix{eltype(T)}(I, m, m)
     return (T = T, R = R, Q = Diagonal(σ .^ 2) * R, Z = _observation(b))

@@ -64,5 +64,6 @@ end
 function statespace(b::IntegratedRandomWalk, θ)
     T = _transition(b, θ)
     R = _noise_loading(b) .* one(θ.σ)
-    return (T = T, R = R, Q = fill(θ.σ^2, 1, 1), Z = _observation(b))
+    Q = fill(_check_scale(θ.σ)^2, 1, 1)
+    return (T = T, R = R, Q = Q, Z = _observation(b))
 end

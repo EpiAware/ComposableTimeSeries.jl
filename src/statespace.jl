@@ -64,7 +64,7 @@ function _scalar_statespace(T, σ)
     m = size(T, 1)
     R = reshape([i == 1 ? one(σ) : zero(σ) for i in 1:m], m, 1)
     Z = [i == 1 ? 1 : 0 for i in 1:m]
-    return (T = T, R = R, Q = fill(σ^2, 1, 1), Z = Z)
+    return (T = T, R = R, Q = fill(_check_scale(σ)^2, 1, 1), Z = Z)
 end
 
 function statespace(s::Sum, θ)

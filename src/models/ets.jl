@@ -234,5 +234,5 @@ function statespace(b::ETS, θ)
     z = [Int(j == 1 || (b.period > 0 && j == _first_season(b))) for j in 1:k]
     T = _blockdiag(fill(zero(eltype(F)), 1, 1), F)
     R = reshape(vcat(one(eltype(g)) - sum(z .* g), g), k + 1, 1)
-    return (T = T, R = R, Q = fill(θ.σ^2, 1, 1), Z = vcat(1, z))
+    return (T = T, R = R, Q = fill(_check_scale(θ.σ)^2, 1, 1), Z = vcat(1, z))
 end

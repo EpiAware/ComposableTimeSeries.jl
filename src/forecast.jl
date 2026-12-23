@@ -276,7 +276,13 @@ end
 _read_history(::Recurrence, inverse, y, history) = _last(y, history)
 _read_history(::_Map, inverse, y, history) = history
 function _read_history(forward, inverse, y, history)
-    return _last(first(_inverse(inverse, y, history)), history)
+    return _last(_invert(inverse, y, history), history)
+end
+
+function _invert(inverse, y, history)
+    x, lj = _inverse(inverse, y, history)
+    _check_range(lj)
+    return x
 end
 
 function _read_state(c::Chain, θ, y, input, history, operators)
@@ -297,7 +303,7 @@ function _read_histories(forward, inverse, y, history)
         Base.tail(forward), Base.tail(inverse), y, Base.tail(history)
     )
     f, g, h = first(forward), first(inverse), first(history)
-    return first(_inverse(g, x, h)), (_read_history(f, g, x, h), hs...)
+    return _invert(g, x, h), (_read_history(f, g, x, h), hs...)
 end
 
 function _read_state(r::Replicate, θ, y, input, history, operators)
