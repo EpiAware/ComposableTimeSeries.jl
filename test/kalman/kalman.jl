@@ -256,10 +256,10 @@ end
         model = linear_gaussian(block, θ; cov)
         return marginal_loglikelihood(model, kf, collect.(eachcol(y)))
     end
-    # Few and many states, then few and many series.
+    # Ten states and eleven, for one series and for many.
     for (block, k) in (
-            (BasicStructuralModel(4), 1), (BasicStructuralModel(12), 1),
-            (DynamicFactorModel(4, 2), 4), (DynamicFactorModel(12, 1), 12),
+            (BasicStructuralModel(8), 1), (BasicStructuralModel(9), 1),
+            (DynamicFactorModel(9, 1), 9), (DynamicFactorModel(11, 1), 11),
         )
         space = as(parameter_space(block))
         θ = transform(space, fill(0.1, dimension(space)))
