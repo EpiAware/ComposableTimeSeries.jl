@@ -315,3 +315,98 @@ end
     unfiltered = AR(1)((φ = [0.5], σ = 1.0))
     @test_throws ArgumentError GeneralisedFilters.smooth(unfiltered, y)
 end
+
+@testitem "A filter with missing steps and noise that changes" setup = [
+    KalmanLoops,
+] begin
+    using ComposableTimeSeries: VAR, forecast
+    using Distributions: MvNormal
+    using LinearAlgebra: Diagonal, Symmetric, diag
+
+    σ, V0, T = 0.1, 0.25, 12
+    y = [4.0, 4.1, 3.9, missing, 4.2, 4.3, 4.1, 4.2, 3.9, missing, 3.8, 3.7]
+    sds = [ismissing(yt) ? NaN : 0.1 + 0.02t for (t, yt) in enumerate(y)]
+    model = LocalLevelModel()
+    start = (cov = [V0 0.0; 0.0 0.0], mean = [4.0, 0.0])
+    at(s; kws...) = model(
+        (level = (; σ), irregular = (; σ = s));
+        filter = KalmanFilter(), start..., kws...
+    )
+    # The level is a random walk, and the observed steps are jointly normal.
+    walk = [V0 + σ^2 * min(s, t) for s in 1:T, t in 1:T]
+    function exact(y, sds)
+        o = findall(!ismissing, y)
+        Σ = Symmetric(walk[o, o] + Diagonal(sds[o] .^ 2))
+        return o, MvNormal(fill(4.0, length(o)), Σ)
+    end
+    full = [ismissing(yt) ? 4.0 : yt for yt in y]
+    per_step = 0.1 .+ 0.02 .* (1:T)
+    for (series, scales) in ((y, sds), (y, fill(0.2, T)), (full, per_step))
+        o, joint = exact(series, scales)
+        ℓ = @inferred logpdf(at(scales), series)
+        @test ℓ ≈ logpdf(joint, Float64.(series[o]))
+    end
+    @test logpdf(at(0.2), y) ≈ logpdf(at(fill(0.2, T)), y)
+    @test logpdf(at(0.2), full) ≈ logpdf(at(fill(0.2, T)), full)
+    @test logpdf(at(0.2), Union{Missing, Float64}[full...]) ≈
+        logpdf(at(0.2), full)
+
+    # The level given the observed steps.
+    o, joint = exact(y, sds)
+    gain = walk[:, o] / joint.Σ
+    smoothed = GeneralisedFilters.smooth(at(sds), y)
+    @test [s.μ[1] for s in smoothed] ≈ 4.0 .+ gain * (y[o] .- 4.0)
+    @test [s.Σ[1, 1] for s in smoothed] ≈ diag(walk - gain * walk[o, :])
+    filtered = GeneralisedFilters.filter(at(sds), y)
+    @test filtered[4].μ[1] ≈ filtered[3].μ[1]
+    @test filtered[4].Σ[1, 1] ≈ filtered[3].Σ[1, 1] + σ^2
+    @test filtered[end].μ[1] ≈ smoothed[end].μ[1]
+
+    # A forecast reads the scales after those of the series.
+    ahead = at(vcat(sds, [0.0, 0.5]))
+    @test forecast(ahead, y, zeros(2, 2)) ≈ fill(filtered[end].μ[1], 2)
+    # The variance that the noise of the last step adds to it.
+    noise = [
+        last(forecast(ahead, y, [zeros(2) e])) - filtered[end].μ[1]
+            for e in ([1.0, 0.0], [0.0, 1.0])
+    ]
+    @test sum(abs2, noise) ≈ σ^2 + 0.5^2
+    @test length(rand(StableRNG(1), at(per_step; length = T))) == T
+
+    @test_throws DimensionMismatch logpdf(at(ones(5)), y)
+    @test_throws DimensionMismatch forecast(ahead, y, 3)
+    @test_throws DimensionMismatch rand(at(per_step; length = 5))
+    @test_throws DomainError logpdf(at(-per_step), full)
+    @test isnan(logpdf(at(sds), full))
+    unseen = Union{Missing, Float64}[1.0, missing]
+    @test_throws "needs a filter" logpdf(AR(1)((φ = [0.5], σ = 1.0)), unseen)
+    @test logpdf(at(0.2), fill(missing, 3)) == 0
+    # Some of the series missing at a step, and all of them.
+    θ = (φ = reshape([0.5 0.2; -0.1 0.6], 2, 2, 1), σ = [1.0, 0.4])
+    var = VAR(2, 1)
+    F, P = statespace(var, θ).T, linear_gaussian(var, θ).prior.Σ0
+    lag(k) = k >= 0 ? F^k * P : (F^(-k) * P)'
+    Σ = reduce(vcat, [reduce(hcat, [lag(s - t) for t in 1:5]) for s in 1:5])
+    Y = Matrix{Union{Missing, Float64}}(randn(StableRNG(2), 2, 5))
+    Y[1, 2] = missing
+    Y[:, 4] .= missing
+    o = findall(!ismissing, vec(Y))
+    @test (@inferred logpdf(var(θ; filter = KalmanFilter()), Y)) ≈
+        logpdf(MvNormal(Symmetric(Σ[o, o])), Float64.(vec(Y)[o]))
+end
+
+@testitem "White noise with a scale for each step" setup = [KalmanLoops] begin
+    using ComposableTimeSeries: replicate
+    θ = (; σ = [1.0, 2.0])
+    @test simulate(WhiteNoise(), θ, [3.0, -1.0]) == [3.0, -2.0]
+    @test_throws DimensionMismatch simulate(WhiteNoise(), θ, ones(3))
+    @test_throws DimensionMismatch simulate(
+        replicate(WhiteNoise(), 2), θ, ones(2, 2)
+    )
+    y = [0.5, -1.0]
+    @test logpdf(WhiteNoise()(θ; filter = KalmanFilter()), y) ≈
+        sum(logpdf.(Normal.(0, θ.σ), y))
+    two = add(a = WhiteNoise(), b = WhiteNoise())
+    uneven = two((a = θ, b = (; σ = ones(3))); filter = KalmanFilter())
+    @test_throws DimensionMismatch logpdf(uneven, y)
+end

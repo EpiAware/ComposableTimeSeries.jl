@@ -283,6 +283,14 @@ function _kalman(x, model, y, cov)
     return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
 end
 
+# The same for a level with noise that changes over time: its variance at each
+# step is `v` on top of a constant.
+function _varying_kalman(x, y, v, cov)
+    σ = sqrt.(exp(2 * x[2]) .+ v)
+    θ = (level = (; σ = exp(x[1])), irregular = (; σ))
+    return logpdf(LocalLevelModel()(θ; cov, filter = KalmanFilter()), y)
+end
+
 # A context that has no `zero`, such as a log-density problem, needs
 # `prepare = true` so preparation uses the given values.
 function _scenario(f, x, contexts, name, with_reference; prepare = false)
@@ -543,6 +551,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             log.([0.4, 0.2, 0.3, 0.6]), (Constant(cumsum(y)),),
             "BasicStructuralModel(4) Kalman DistributionsInference reconstruct",
             with_reference
+        )
+    )
+    gaps = Union{Missing, Float64}[y...]
+    gaps[[2, 5]] .= missing
+    pairs = Matrix{Union{Missing, Float64}}(reshape(y, 2, :))
+    pairs[1, 2], pairs[:, 4] = missing, [missing, missing]
+    v = [0.1 + 0.02t for t in eachindex(y)]
+    level_cov = [1.0 0.0; 0.0 0.0]
+    push!(
+        out, _scenario(
+            _varying_kalman, [-1.0, -0.5],
+            (Constant(y), Constant(v), Constant(level_cov)),
+            "LocalLevelModel Kalman log likelihood, noise per step",
+            with_reference; prepare = true
+        ),
+        _scenario(
+            _varying_kalman, [-1.0, -0.5],
+            (Constant(gaps), Constant(v), Constant(level_cov)),
+            "LocalLevelModel Kalman log likelihood, noise per step, missing",
+            with_reference; prepare = true
+        ),
+        _scenario(
+            (x, y) -> _kalman(x, VAR(2, 1), y, nothing),
+            [0.4, 0.1, -0.1, 0.3, 0.1, -0.2], (Constant(pairs),),
+            "VAR(2, 1) Kalman log likelihood, missing", with_reference;
+            prepare = true
         )
     )
     prob = DistributionsInference.to_logdensity(
