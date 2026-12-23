@@ -1,0 +1,60 @@
+# Fit with priors using DistributionsInference
+
+Give a model priors, and [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit. Install it from GitHub:
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/EpiAware/DistributionsInference.jl")
+```
+
+Here an autoregression of order 2 is fitted to 400 steps with Wren. With `stationary = true` the priors are on the partial autocorrelations, which lie in (-1, 1). `FindFiniteDensity` draws the starting point from the prior again when the model has no density there, as a filtered model has none outside its stationary region.
+
+```julia
+using ComposableTimeSeries
+using Distributions: Exponential, Uniform
+using DistributionsInference: to_wren, from_inference
+using Wren: Wren
+using ADTypes: AutoForwardDiff
+using ForwardDiff: ForwardDiff
+using Random: Xoshiro
+
+model = ARIMA(2, 0, 0; stationary = true)
+truth = (θ = Float64[], σ = 1.0, φ = [0.6, 0.3])
+y = rand(Xoshiro(4), model(truth; length = 400))
+
+priors = (σ = Exponential(1), φ = Uniform(-1, 1))
+prior_model = model((θ = Float64[], σ = 1.0, φ = zeros(2)); priors)
+chain = Wren.nuts(
+    Xoshiro(2), to_wren(prior_model, [y]), 500, 1;
+    init = Wren.FindFiniteDensity(Wren.FromPrior()),
+    adtype = AutoForwardDiff(), progress = false
+)
+```
+
+`from_inference` rebuilds the model at each posterior draw, with its coefficients. The lines mark the values that drew the series.
+
+```julia
+using AlgebraOfGraphics, CairoMakie
+
+fits = from_inference(prior_model, chain; each = true)
+names = ["φ₁", "φ₂", "σ"]
+draws = (
+    value = vcat(
+        [f.θ.φ[1] for f in fits], [f.θ.φ[2] for f in fits],
+        [f.θ.σ for f in fits]
+    ),
+    name = repeat(names; inner = length(fits)),
+)
+draw(
+    data(draws) * mapping(:value => "Value"; col = :name) *
+        histogram(; bins = 25) +
+        data((value = [0.6, 0.3, 1.0], name = names)) *
+        mapping(:value; col = :name) *
+        visual(VLines; color = :black, linewidth = 2);
+    facet = (; linkxaxes = :none)
+)
+```
+
+![](ooqhlqz.png){width=600px height=450px}
+
+`to_turing` gives a Turing model in the same way, and `to_logdensity` a log density for any other sampler or optimiser.
