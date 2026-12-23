@@ -14,9 +14,8 @@ using Distributions: logpdf
 using GeneralisedFilters: GeneralisedFilters, AbstractFilter,
     GaussianPrior, KalmanFilter, LinearGaussianDynamics,
     LinearGaussianObservation, StateSpaceModel, TimeVaryingDynamics,
-    TimeVaryingObservation, create_homogeneous_linear_gaussian_model, dyn,
-    initialise, marginal_loglikelihood, obs, predict, prior, resolve,
-    rts_backward_step, update
+    TimeVaryingObservation, dyn, initialise, marginal_loglikelihood, obs,
+    predict, prior, resolve, rts_backward_step, update
 using LinearAlgebra: Diagonal
 using PrecompileTools: @compile_workload
 using StaticArrays: SMatrix, SVector
