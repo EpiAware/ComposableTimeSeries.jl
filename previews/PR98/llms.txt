@@ -32,7 +32,7 @@ Public symbols (52): `AR`, `ARIMA`, `ARIMAX`, `AbstractBlock`, `BasicStructuralM
 - [Bijectors](extensions/bijectors.md): In a [Turing.jl](https://turinglang.org) model, `x ~ model(θ; length)` samples a series as a latent process.
 - [DistributionsInference](extensions/distributions-inference.md): Give a model priors, and [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit.
 - [GPUArraysCore](extensions/gpuarrays-core.md): An [`observe`](/lib/public#ComposableTimeSeries.observe) model scores a series held on a GPU, with any GPU array package, such as CUDA.
-- [GeneralisedFilters](extensions/generalised-filters.md): A model with more noise terms than series, such as a sum of blocks, gets its likelihood from a filter.
+- [GeneralisedFilters + StaticArrays](extensions/generalised-filters.md): A model with more noise terms than series, such as a sum of blocks, gets its likelihood from a filter.
 - [KernelFunctions](extensions/kernel-functions.md): [`HSGP`](/lib/public#ComposableTimeSeries.HSGP) is a smooth latent path from a kernel of [KernelFunctions.jl](https://github.com/JuliaGaussianProcesses/KernelFunctions.jl).
 - [KernelFunctions + TemporalGPs](extensions/temporal-gps.md): [`StateSpaceGP`](/lib/public#ComposableTimeSeries.StateSpaceGP) is a Matérn Gaussian process in the state-space form of [TemporalGPs.jl](https://github.com/JuliaGaussianProcesses/TemporalGPs.jl).
 
