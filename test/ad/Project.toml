@@ -20,7 +20,7 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 
 [sources]
 ADFixtures = {path = "../ADFixtures"}
-ComposableRecurrences = {rev = "f4fe86a83f15a9ad998973dda98e1ae4c48651bf", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableRecurrences = {rev = "4577c6aa053544921802a30e9831c5c3174a69f5", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
 ComposedDistributions = {rev = "c40c0d077a805913f3797e1fe8c19909db1281a4", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}

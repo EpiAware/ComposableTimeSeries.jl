@@ -6,7 +6,7 @@ EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 
 [sources]
-ComposableRecurrences = {rev = "f4fe86a83f15a9ad998973dda98e1ae4c48651bf", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableRecurrences = {rev = "4577c6aa053544921802a30e9831c5c3174a69f5", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
 EpiAwareADTools = {rev = "dc0b80ba6d99fb5573e045e7b71f4aa4bbee81b4", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "6603c131a6d966934d08b01473c665f27dbbfbd9", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
