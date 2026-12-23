@@ -17,6 +17,7 @@ GeneralisedFilters.jl loaded, starts from its filtered state at the end of
 [`statespace`](@ref) form.
 Its draws `ε` are a matrix with one row per noise term of that form, and
 standard normal `ε` and `ε0` give draws from the forecast distribution.
+A noise scale with one value per step covers the steps of `y` and those ahead.
 
 # Arguments
 - `d`: a model bound to its parameter values, `model(θ; ...)`.
@@ -235,10 +236,24 @@ function _statespace_forecast(ss, μ, Σ, ε, ε0)
         )
     )
     x0 = _start(μ, Σ, ε0)
-    drive = ss.R * psd_sqrt(ss.Q) * ε
+    drive = ss.R * _state_draws(ss.Q, ε)
     r = Recurrence(Pairwise(reshape(ss.T, m, m, 1)))
     x = r(; add = drive, history = x0)
     return _output(ss.Z, x)
+end
+_state_draws(Q::AbstractMatrix, ε) = psd_sqrt(Q) * ε
+function _state_draws(Q, ε)
+    _check_noise_steps(Q, size(ε, 2))
+    return reduce(hcat, [psd_sqrt(Q[:, :, t]) * ε[:, t] for t in axes(ε, 2)])
+end
+_check_noise_steps(Q::AbstractMatrix, n) = nothing
+function _check_noise_steps(Q, n)
+    size(Q, 3) == n || throw(
+        DimensionMismatch(
+            "the noise scale has $(size(Q, 3)) steps, but the model needs $n"
+        )
+    )
+    return nothing
 end
 # The starting state as a one-column matrix: the filtered mean, or the
 # filtered mean plus a square root of its covariance times `ε0`. The

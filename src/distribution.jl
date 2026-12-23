@@ -72,6 +72,8 @@ A state without one at any values, such as a random walk, needs the covariance
 `cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
+The series may hold `missing` where nothing was observed, and the filter carries
+its state over such a step.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an
 example.
 
@@ -245,6 +247,32 @@ end
 end
 @inline function Distributions.logpdf(
         d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:Real}
+    )
+    _check_scored(d.n, y)
+    return _logpdf(
+        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
+        d.operators, d.latent, d.cov, d.mean
+    )
+end
+
+# Only a filter scores a series with steps that were not observed.
+const _MissingOrReal = Union{Missing, Real}
+@inline function Distributions.logpdf(
+        d::BoundModel{Multivariate}, y::AbstractVector{<:_MissingOrReal}
+    )
+    return _logpdf_missing(d, y)
+end
+@inline function Distributions.logpdf(
+        d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:_MissingOrReal}
+    )
+    return _logpdf_missing(d, y)
+end
+@inline function _logpdf_missing(d, y)
+    d.filter === nothing && throw(
+        ArgumentError(
+            "a series with missing values needs a filter: " *
+                "model(θ; filter = KalmanFilter())"
+        )
     )
     _check_scored(d.n, y)
     return _logpdf(
