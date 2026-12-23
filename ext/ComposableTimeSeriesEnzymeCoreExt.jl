@@ -9,6 +9,6 @@ module ComposableTimeSeriesEnzymeCoreExt
 using ComposableTimeSeries: _Basis
 using EnzymeCore: EnzymeRules
 
-EnzymeRules.inactive_type(::Type{_Basis}) = true
+EnzymeRules.inactive_type(::Type{<:_Basis}) = true
 
 end
