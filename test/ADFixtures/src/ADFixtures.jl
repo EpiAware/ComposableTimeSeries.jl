@@ -475,6 +475,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (name, model, m) in (
             ("LocalLevelModel", LocalLevelModel(), 2),
             ("BasicStructuralModel(4)", bsm, 6),
+            # Past the size that the filter holds in static arrays.
+            ("BasicStructuralModel(12)", BasicStructuralModel(12), 14),
             (
                 "add(ar = AR(2), irregular = WhiteNoise())",
                 add(ar = AR(2), irregular = WhiteNoise()), 3,
@@ -752,6 +754,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             )
         )
     end
+    varima = VARIMA(2, 1, 1, 1)
+    push!(
+        out, _scenario(
+            (x, y, ε) -> _forecast(x, ARIMA(1, 1, 1), y, ε), [0.2, 0.0, 1.2],
+            (Constant(cumsum(y)), Constant(randn(rng, 10))),
+            "ARIMA(1, 1, 1) forecast of an explosive series", with_reference
+        ),
+        _scenario(
+            (x, y, ε) -> _forecast(x, varima, y, ε),
+            0.2 .* randn(rng, dimension(as(parameter_space(varima)))),
+            (
+                Constant(cumsum(randn(rng, 2, T); dims = 2)),
+                Constant(randn(rng, 2, 10)),
+            ),
+            "VARIMA(2, 1, 1, 1) forecast", with_reference
+        )
+    )
     trend = LocalLinearTrendModel()
     push!(
         out, _scenario(

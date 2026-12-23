@@ -80,8 +80,8 @@ end
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Cycle, HSGP, INGARCH, LocalTrend, MA,
         StochasticVolatility, VAR, parameter_space, simulate
-    using ADFixtures: Matern32Kernel, as, dimension, transform,
-        transform_and_logjac
+    using ADFixtures: KalmanFilter, Matern32Kernel, as, dimension, logpdf,
+        transform, transform_and_logjac
     using ForwardDiff, ReverseDiff
 
     function replays(f, recorded, values)
@@ -109,4 +109,14 @@ end
     space = as(parameter_space(Cycle()))
     path(x) = sum(abs2, simulate(Cycle(), transform(space, x), ε))
     @test replays(path, [-0.12, -0.36, -0.02], [0.58, 0.34, 0.68])
+    y = [sin(t) for t in 1:20]
+    level = as(parameter_space(LocalLevelModel()))
+    function filtered(x)
+        d = LocalLevelModel()(
+            transform(level, x); filter = KalmanFilter(),
+            cov = [2.0 0.0; 0.0 2.0]
+        )
+        return logpdf(d, y)
+    end
+    @test replays(filtered, [-2.0, 1.5], [1.5, -3.0])
 end
