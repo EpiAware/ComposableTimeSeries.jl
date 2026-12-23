@@ -209,16 +209,20 @@ function _resume(b::ETS, θ, ε, input, history, operators)
     return _observe_previous(op.observation, x, h) .+ e, state
 end
 
-function _innovations(b::ETS, θ, y, input, history, operators)
+# The recurrence that gives the states from the series, its drive and history.
+function _filter_drive(b::ETS, y, input, history, operators)
     _check_ets(b, input, history)
     _check_series(y, "the data")
     op = operators.inverse
     # Enzyme needs runtime activity for a matrix product of the gain with
     # constant data, so this is a broadcast.
     drive = op.gain .* permutedims(y)
-    h = _history(b, drive, history)
-    x = _forward(op.states, drive, h)
-    return y .- _observe_previous(op.observation, x, h), false
+    return op.states, drive, _history(b, drive, history)
+end
+function _innovations(b::ETS, θ, y, input, history, operators)
+    states, drive, h = _filter_drive(b, y, input, history, operators)
+    x = _forward(states, drive, h)
+    return y .- _observe_previous(operators.inverse.observation, x, h), false
 end
 
 # The state space form adds the noise as a first state, so that the

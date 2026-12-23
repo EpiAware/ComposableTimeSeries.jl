@@ -113,11 +113,17 @@ function _resume(r::Regression, θ, ε, input, history, operators)
     return _add_effect(η, e), (sb, sc)
 end
 
+# The errors of the series `y`: what the covariates leave.
+function _remove_effect(r::Regression, y, input, history, operators)
+    (; effect) = operators.forward
+    T = size(y, ndims(y))
+    e = _covariate_effect(r.covariates, input, history, effect, T)
+    return _add_effect(y, -e)
+end
+
 function _innovations(r::Regression, θ, y, input, history, operators)
     hb, hc = _split(history)
-    T = size(y, ndims(y))
-    e = _covariate_effect(r.covariates, input, hc, operators.forward.effect, T)
-    η = _add_effect(y, -e)
+    η = _remove_effect(r, y, input, hc, operators)
     return _innovations(r.block, θ, η, nothing, hb, _errors(operators))
 end
 

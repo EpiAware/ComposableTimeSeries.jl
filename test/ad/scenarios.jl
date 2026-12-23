@@ -85,6 +85,16 @@ end
     space = as(parameter_space(Cycle()))
     path(x) = sum(abs2, simulate(Cycle(), transform(space, x), ε))
     @test replays(path, [-0.12, -0.36, -0.02], [0.58, 0.34, 0.68])
+    y = [sin(t) for t in 1:20]
+    level = as(parameter_space(LocalLevelModel()))
+    function filtered(x)
+        d = LocalLevelModel()(
+            transform(level, x); filter = KalmanFilter(),
+            cov = [2.0 0.0; 0.0 2.0]
+        )
+        return logpdf(d, y)
+    end
+    @test replays(filtered, [-2.0, 1.5], [1.5, -3.0])
     # A tape cannot turn to the `-Inf` of a state with no stationary start. It
     # gives `NaN` there, and is right again at the next value inside.
     stationary(x) =
