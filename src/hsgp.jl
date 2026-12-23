@@ -1,20 +1,39 @@
+# The square roots of the Laplacian eigenvalues, the basis functions, one row
+# each, at every step, and the same after the differencing that follows the
+# block in a chain, which sums them over the steps. It is mutable so that a
+# block stores a reference to it, and not the bare arrays, which Enzyme would
+# not know are constant.
+mutable struct _Basis{S}
+    const frequencies::Vector{Float64}
+    const values::Matrix{Float64}
+    const summed::S
+end
+# The EnzymeCore extension marks the type and these as constant. Enzyme
+# otherwise refuses a function that holds a block, or takes the basis for its
+# own derivative when the density in the same block holds an active value.
+_frequencies(basis::_Basis) = basis.frequencies
+_values(basis::_Basis) = basis.values
+_summed(basis::_Basis) = basis.summed
+# Nothing changes a basis, so a copy can share it. Wren copies the arguments of
+# a model on each Enzyme gradient.
+Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
+
 # The spectral density at unit length scale, the numbers of basis functions, of
-# steps and of steps ahead, and the boundary. `S` is `Nothing` for one series,
-# or `Int` for the number of replicated series, each with a row of weights. It
-# holds no array: Wren copies the arguments of a model that do, for Enzyme,
-# which cannot differentiate the copy.
-struct _HSGP{D, T, S} <: AbstractBlock
+# steps and of steps ahead, and the basis. `S` is `Nothing` for one series, or
+# `Int` for the number of replicated series, each with a row of weights. It
+# holds no real number of its own, as Enzyme cannot differentiate a copy of a
+# block that holds one beside the basis.
+struct _HSGP{D, S, B} <: AbstractBlock
     density::D
     m::Int
     n::Int
     ahead::Int
-    L::T
     series::S
+    basis::B
 end
-# The square roots of the Laplacian eigenvalues.
-_frequencies(b::_HSGP) = [π * j / (2b.L) for j in 1:(b.m)]
 
-# The basis at `N` centred steps, one column per step. With
+# The basis at `N` centred steps, one column per step, which has no parameters
+# for a gradient to follow. With
 # `a = π (x + L) / 2L` the functions are `sin(j a)`, from
 # `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so each step takes one
 # sine.
@@ -29,7 +48,7 @@ function _basis(m, N, L)
             previous, current = current, twice * current - previous
         end
     end
-    return Φ
+    return _Basis([π * j / 2L for j in 1:m], Φ, nothing)
 end
 
 @doc raw"""
@@ -140,7 +159,8 @@ function HSGP(
     N = Int(n + ahead)
     L = c * (N - 1) / 2
     return _HSGP(
-        density, Int(m), Int(n), Int(ahead), L, nothing
+        density, Int(m), Int(n), Int(ahead), nothing,
+        nondifferentiable(_basis)(Int(m), N, L)
     )
 end
 
@@ -154,17 +174,19 @@ nhistory(::_HSGP) = 0
 _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
-    scale = _scales(b, _frequencies(b), θ.ℓ, θ.σ)
+    scale = _scales(b, _frequencies(b.basis), θ.ℓ, θ.σ)
     return (forward = scale, inverse = nothing)
 end
 
 function _simulate(b::_HSGP, θ, ε, input, history, operators)
+    return _weigh(b, θ, ε, input, history, operators.forward, _values(b.basis))
+end
+# The path from a basis, `basis`, and the weight of each function in it.
+function _weigh(b::_HSGP, θ, ε, input, history, scale, basis)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     β = _check_weights(b, θ.β)
-    # The basis has no parameters, so a gradient need not follow its loop.
-    basis = nondifferentiable(_basis)(b.m, b.n + b.ahead, b.L)
     Φ = _move(view(basis, :, _steps(b, ε, history)), β)
-    return _path(operators.forward, β, Φ)
+    return _path(scale, β, Φ)
 end
 # The basis `Φ` where the weights `β` are. The GPUArraysCore extension moves it
 # to a device.
@@ -172,7 +194,7 @@ _move(Φ, β) = Φ
 _path(scale, β::AbstractVector, Φ) = transpose(Φ) * (scale .* β)
 _path(scale, β::AbstractMatrix, Φ) = (scale .* β) * Φ
 
-function _check_weights(b::_HSGP{D, T, Nothing}, β) where {D, T}
+function _check_weights(b::_HSGP{D, Nothing}, β) where {D}
     m = b.m
     β isa AbstractVector && length(β) == m || throw(
         DimensionMismatch("`β` needs $m values, one per basis function")
@@ -217,7 +239,7 @@ end
 # The weight of each basis function, as a row for replicated series, which can
 # each have their own `ℓ` and `σ`. At angular frequency `ω` and length scale `ℓ`
 # the density is `ℓ S(ℓ ω / 2π)`.
-_scales(b::_HSGP{D, T, Nothing}, ω, ℓ, σ) where {D, T} =
+_scales(b::_HSGP{D, Nothing}, ω, ℓ, σ) where {D} =
     _scales(b.density, ω, ℓ, σ)
 function _scales(b::_HSGP, ω, ℓ, σ)
     foreach(x -> _check_shared(b, x), (ℓ, σ))
@@ -246,7 +268,39 @@ end
 
 # Replicated series have a row of weights each, in place of a row of draws.
 function _replicated(b::_HSGP, n)
-    return _HSGP(b.density, b.m, b.n, b.ahead, b.L, n)
+    return _HSGP(b.density, b.m, b.n, b.ahead, n, b.basis)
+end
+
+# Differencing sums the path over the steps. The path is linear in the basis, so
+# the chain sums the basis once, when it is built, and not each path.
+function _join_blocks(b::_HSGP, d::Differencing, rest...)
+    gp = _HSGP(b.density, b.m, b.n, b.ahead, b.series, _sum(b.basis, d))
+    return (gp, d, rest...)
+end
+function _sum(basis::_Basis, d)
+    (; frequencies, values) = basis
+    start = zeros(size(values, 1), nhistory(d))
+    summed = _forward(build(d, (;)).forward, values, start)
+    return _Basis(frequencies, values, summed)
+end
+# From the first step. The path after a history of the differencing is the path
+# after zeros plus what the history alone gives.
+function _simulate(
+        c::Chain{<:Tuple{_HSGP, Differencing, Vararg}}, θ, ε, input,
+        history::Union{Nothing, Tuple{Nothing, Vararg}}, operators
+    )
+    gp, d = c.blocks
+    _, h, hs... = _histories(c, history)
+    scale, sums, forward... = operators.forward
+    x = _weigh(gp, θ, ε, input, nothing, scale, _summed(gp.basis))
+    y = _add_start(d, sums, x, h)
+    rest = Base.tail(Base.tail(c.blocks))
+    return _forward(forward, y, map((b, hk) -> _history(b, y, hk), rest, hs))
+end
+_add_start(d, sums, x, ::Nothing) = x
+function _add_start(d, sums, x, history)
+    h = _history(d, x, history)
+    return x .+ _forward(sums, zero(x), h)
 end
 
 function _innovations(::_HSGP, θ, y, input, history, operators)

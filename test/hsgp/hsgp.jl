@@ -264,3 +264,77 @@ end
         many, (; ℓ = ones(2), σ, β), nothing
     )
 end
+
+@testitem "Differencing after an HSGP sums the path" begin
+    using ComposableTimeSeries: Differencing, HSGP, chain, forecast, link,
+        observe, replicate, simulate
+    using ComposableRecurrences: Resume
+    using Distributions: Normal
+    using KernelFunctions: Matern32Kernel
+    using StableRNGs: StableRNG
+
+    m, n, h = 6, 20, 5
+    gp = HSGP(Matern32Kernel(); m, n, ahead = h)
+    θ = (ℓ = 5.0, σ = 1.3, β = randn(StableRNG(1), m))
+    f = simulate(gp, θ, n + h)
+    for d in (Differencing(1), Differencing(2), Differencing(1; period = 4))
+        start = randn(StableRNG(2), d.d * d.period)
+        for history in (nothing, start)
+            whole = simulate(d, (;), nothing; input = f, history)
+            model = chain(gp, d)
+            hs = (nothing, history)
+            @test (@inferred simulate(model, θ, nothing; history = hs)) ≈
+                whole[1:n]
+            (; y, state) =
+                simulate(model, θ, nothing; history = hs, record = Resume())
+            @test y ≈ whole[1:n]
+            @test simulate(model, θ, h; history = state) ≈ whole[(n + 1):end]
+            # The blocks after the differencing run on the sum.
+            longer = link(chain(gp, d, Differencing(1)), exp)
+            @test simulate(
+                longer, θ, nothing;
+                history = ((nothing, history, nothing), nothing)
+            ) ≈ exp.(cumsum(whole[1:n]))
+        end
+    end
+    @test simulate(chain(gp, Differencing(1)), θ, nothing) ≈ cumsum(f[1:n])
+
+    rows = (; θ..., β = randn(StableRNG(3), 2, m))
+    walks = replicate(chain(gp, Differencing(1)), 2)
+    @test simulate(walks, rows, nothing) ≈
+        cumsum(simulate(replicate(gp, 2), rows, nothing); dims = 2)
+    @test_throws DimensionMismatch simulate(
+        chain(gp, Differencing(1)), θ, nothing; history = (nothing, zeros(2))
+    )
+    d = observe(chain(gp, Differencing(1)), (μ, θ) -> Normal(μ, 1))(θ)
+    y = cumsum(f)
+    @test forecast(d, y[1:n], h, fill(0.5, h)) ≈ y[(n + 1):end]
+end
+
+@testitem "A summed HSGP takes as long as the product by hand" begin
+    using BenchmarkTools: @belapsed
+    using ComposableTimeSeries: Differencing, HSGP, build, chain, replicate,
+        simulate
+    using KernelFunctions: Matern32Kernel
+    using StableRNGs: StableRNG
+
+    m, n = 45, 119
+    gp = HSGP(Matern32Kernel(); m, n, c = 2.589)
+    units = [Float64(i == j) for i in 1:m, j in 1:m]
+    θ = (ℓ = 7.0, σ = 1.1)
+    weights = build(gp, θ).forward
+    basis = simulate(
+        replicate(chain(gp, Differencing(1)), m), (; θ..., β = units), nothing
+    ) ./ weights
+    by_hand(gp, basis, θ) = (θ.β .* build(gp, θ).forward') * basis
+    # The bound is wide, as shared machines are noisy. A basis worked out on
+    # each call, or a second pass to sum the path, takes far longer than it.
+    for series in (1, 4, 50)
+        model = replicate(chain(gp, Differencing(1)), series)
+        θs = (; θ..., β = randn(StableRNG(1), series, m))
+        @test simulate(model, θs, nothing) ≈ by_hand(gp, basis, θs)
+        hand = @belapsed $by_hand($gp, $basis, $θs)
+        ours = @belapsed simulate($model, $θs, nothing)
+        @test ours < 2 * hand
+    end
+end

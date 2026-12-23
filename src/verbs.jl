@@ -52,8 +52,11 @@ function chain(blocks::AbstractBlock...)
                 "block in a chain"
         )
     )
-    return Chain(blocks)
+    return Chain(_join_blocks(blocks...))
 end
+
+# The blocks of a chain, as it stores them.
+_join_blocks(blocks...) = blocks
 
 @doc raw"""
     blocks(model)

@@ -50,27 +50,36 @@ end
 
 # Wren copies the arguments of a model that hold arrays, for Enzyme.
 @testitem "A block can be an argument of a Wren model" tags =
-    [:ad, :enzyme, :enzyme_reverse] begin
-    using ComposableTimeSeries: HSGP, simulate
+    [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
+    using ComposableTimeSeries: Differencing, HSGP, chain, link, replicate,
+        simulate
     using ADFixtures: AutoEnzyme, AutoForwardDiff, Exponential,
         Matern32Kernel, Normal, Wren
     using Enzyme: Enzyme
     using ForwardDiff: ForwardDiff
 
-    Wren.@wren function path(gp)
+    Wren.@wren function path(gp, β)
         ℓ ~ Exponential(5)
         σ ~ Exponential(1)
-        f = simulate(gp, (; ℓ, σ, β = [0.3, -0.2, 0.1]), nothing)
+        f = simulate(gp, (; ℓ, σ, β), nothing)
         y ~ Normal(sum(f), 1)
     end
-    adtype = AutoEnzyme(;
-        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
-    )
-    model = path(HSGP(Matern32Kernel(); m = 3, n = 5))
-    gradient(adtype, x) =
+    gradient(model, adtype, x) =
         last(Wren.lp_and_grad(Wren.VecModel(model, adtype), x))
+    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    β = [0.3, -0.2, 0.1]
     x = [0.4, -0.3, 0.2]
-    @test gradient(adtype, x) ≈ gradient(AutoForwardDiff(), x)
+    for (block, weights) in (
+            (gp, β), (link(gp, exp), β),
+            (replicate(chain(gp, Differencing(1)), 2), permutedims([β β])),
+        )
+        model = path(block, weights)
+        for mode in (Enzyme.Forward, Enzyme.Reverse)
+            adtype = AutoEnzyme(; mode, function_annotation = Enzyme.Const)
+            @test gradient(model, adtype, x) ≈
+                gradient(model, AutoForwardDiff(), x)
+        end
+    end
 end
 
 # A sampler records one tape and replays it at new values, which the scenarios
