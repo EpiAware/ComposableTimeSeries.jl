@@ -129,10 +129,10 @@ band = (;
     upper = vec(mapslices(x -> quantile(x, 0.95), paths_R; dims = 3)),
 )
 draw(
-    data(band) * mapping(:t => "Day", :lower, :upper; color = :region) *
+    data(band) * mapping(:t => "Day", :lower, :upper; color = :region => "Region") *
         visual(Band; alpha = 0.3) +
         data((; days..., R = vec(true_R))) *
-        mapping(:t => "Day", :R; color = :region) * visual(Lines);
+        mapping(:t => "Day", :R; color = :region => "Region") * visual(Lines);
     axis = (ylabel = "Reproduction number",)
 )
 ```
