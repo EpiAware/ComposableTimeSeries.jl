@@ -605,6 +605,9 @@ In place of draws the block takes a number of steps, as in
 They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
 each series.
 
+To run on a device, move the operators there with `adapt`, as for any block, and
+pass ``\beta`` as an array on the device.
+
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
 
@@ -1531,9 +1534,8 @@ simulate(ar, (φ = [0.5], σ = 1.0), [1.0, 0.0])
 The steps after the series `y` under the bound model `d`, driven by the
 standard draws `ε`.
 
-The innovations of `y` give the model's state at its end, as
-[`simulate`](@ref) with `record = ComposableRecurrences.Resume()` records
-it, and the forecast continues from that state.
+The last values of `y`, or for a moving average its last innovations, give the
+model's state at the end of `y`, and the forecast continues from that state.
 A model with coefficients that change over time raises an error, as its
 coefficients end with `y`.
 Draws of zero give the forecast without further noise; draws from the
@@ -1733,6 +1735,8 @@ The inverse applies `InverseFunctions.inverse(f)`, and the log likelihood
 adds the log Jacobian of that inverse from
 `ChangesOfVariables.with_logabsdet_jacobian`, as `exp` and `log` have.
 `link` raises an error if `f` lacks either.
+A series with a value that `f` cannot give, such as zero for `exp`, has a log
+density of `-Inf`.
 
 # Arguments
 - `block`: the block.
