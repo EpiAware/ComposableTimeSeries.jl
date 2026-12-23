@@ -323,3 +323,27 @@ end
     @test all(abs.(vec(var(draws; dims = 2)) ./ vs .- 1) .< 0.05)
     @test_throws ArgumentError forecast(d, y, zeros(n, h); input = ones(1, h))
 end
+
+@testitem "A filtered forecast is smooth in the parameters" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: forecast
+    using ForwardDiff: ForwardDiff
+    using GeneralisedFilters: KalmanFilter
+
+    # The level and the irregular term have equal filtered variances, so an
+    # order of the states by variance would follow rounding.
+    function ahead(σ)
+        d = LocalLevelModel()(
+            (level = (; σ = 0.3), irregular = (; σ));
+            filter = KalmanFilter(), cov = [1.0 0.0; 0.0 0.0]
+        )
+        y = [0.1, 0.4, 0.2, 0.5]
+        return forecast(d, y, zeros(2, 1); ε0 = [1.0, 0.5])[1]
+    end
+    for step in (6.0e-12, -6.0e-12, 1.0e-10)
+        @test ahead(0.5 * (1 + step)) ≈ ahead(0.5) rtol = 1.0e-6
+    end
+    h = 1.0e-5
+    @test ForwardDiff.derivative(ahead, 0.5) ≈
+        (ahead(0.5 + h) - ahead(0.5 - h)) / 2h rtol = 1.0e-5
+end

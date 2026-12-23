@@ -12,8 +12,8 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 # Loaded only for its method invalidations, which DataFrames brings into the
-# docs build. With them in place, Enzyme failed to compile the pivoted
-# Cholesky in `psd_sqrt`, so the scenarios run with them too.
+# docs build. With them in place, Enzyme failed to compile the
+# Cholesky factor in `psd_sqrt`, so the scenarios run with them too.
 import SentinelArrays
 using ComposableTimeSeries: AR, MA, Differencing, RandomWalk, ARIMA, SARIMA,
     add, replicate, link, observe, parameter_space, simulate, innovations,
@@ -778,7 +778,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "VARIMA(2, 1, 1, 1) forecast", with_reference
         )
     )
-    trend = LocalLinearTrendModel()
+    trend, tied = LocalLinearTrendModel(), LocalLevelModel()
     push!(
         out, _scenario(
             (x, y, ε, ε0, cov) -> _filtered_forecast(x, trend, y, ε, ε0, cov),
@@ -789,6 +789,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 Constant([i == j ? 10.0 : 0.0 for i in 1:3, j in 1:3]),
             ),
             "LocalLinearTrendModel Kalman forecast", with_reference
+        ),
+        # The level and the irregular term have equal filtered variances.
+        _scenario(
+            (x, y, ε, ε0, cov) -> _filtered_forecast(x, tied, y, ε, ε0, cov),
+            log.([0.3, 0.5]),
+            (
+                Constant(y), Constant(fill(0.1, 2, 10)), Constant([1.0, 0.5]),
+                Constant([1.0 0.0; 0.0 0.0]),
+            ),
+            "LocalLevelModel Kalman forecast", with_reference
         )
     )
     # Blocks otherwise reached only inside named models, with their own
