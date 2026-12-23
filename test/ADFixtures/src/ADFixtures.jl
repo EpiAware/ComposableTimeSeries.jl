@@ -26,7 +26,7 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP,
     StateSpaceGP
-using KernelFunctions: Matern32Kernel, Matern52Kernel
+using KernelFunctions: Matern32Kernel, Matern52Kernel, SqExponentialKernel
 using TemporalGPs: TemporalGPs
 using PrecompileTools: @compile_workload
 using GeneralisedFilters: KalmanFilter
@@ -72,8 +72,15 @@ function _simulate(x, block, ε)
     return sum(abs2, simulate(block, θ, ε))
 end
 
-# Julia works out constant arrays in a global block at compile time.
+# Julia can work out parts of a block in a constant global at compile time.
 const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
+
+# A spectral density that holds one of the values differentiated.
+function _hsgp_density(x)
+    block = HSGP(ξ -> x[3] * exp(-ξ^2); m = 12, n = 50)
+    θ = transform(as(parameter_space(block)), x)
+    return sum(abs2, simulate(block, θ, nothing))
+end
 
 # The steps after the path that the parameters give.
 function _hsgp_forecast(x, block)
@@ -589,6 +596,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     hsgp_rows = replicate(chain(hsgp, Differencing(1)), 2)
     hsgp_ahead = link(HSGP(Matern32Kernel(); m = 12, n = T, ahead = 5), exp)
     hsgp_counts = observe(link(hsgp, exp), (μ, θ) -> Poisson(μ))
+    hsgp_smooth = HSGP(SqExponentialKernel(); m = 12, n = T)
+    hsgp_own = HSGP(ξ -> sqrt(2π) * exp(-2π^2 * ξ^2); m = 12, n = T)
+    hsgp_long = vcat(log(10T), 0.0, 0.3 .* cos.(1:12))
     hsgp_x = vcat(log(8.0), 0.0, 0.3 .* randn(rng, 12))
     hsgp_y = Float64.(rand(rng, 0:5, T))
     hsgp_θ = transform(as(parameter_space(hsgp)), hsgp_x)
@@ -603,6 +613,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         out, _scenario(
             x -> _simulate(x, hsgp, nothing), hsgp_x, (),
             "HSGP(Matern32Kernel()) simulate", with_reference
+        ),
+        # Length scales past the series, where the density rounds to zero.
+        _scenario(
+            x -> _simulate(x, hsgp_smooth, nothing), hsgp_long, (),
+            "HSGP(SqExponentialKernel()) simulate at a long length scale",
+            with_reference
+        ),
+        _scenario(
+            x -> _simulate(x, hsgp_own, nothing), hsgp_long, (),
+            "HSGP(density) simulate at a long length scale", with_reference
+        ),
+        _scenario(
+            _hsgp_density, hsgp_x .+ 0.5, (),
+            "HSGP with a parameter in its density", with_reference
         ),
         _scenario(
             x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x, (),
