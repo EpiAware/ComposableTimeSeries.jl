@@ -488,11 +488,13 @@ The codes follow the ETS naming.
 `season` is `:N` (none) or `:A` (additive, with `period` at least 2).
 
 It has an inverse, so `logpdf(model(θ), y)` gives its likelihood.
-The draws and output are vectors; the history is the state before the
-first step, a `k × 1` matrix with `k` states.
-The likelihood is conditional on that state, which is zero unless
-`history` is given, so centre the series or pass a history that starts the
-level near the first value.
+The draws and output are vectors.
+The history is a matrix with a row for each of the level, slope and seasonal
+term that the model has, and a column for each of the last `period` steps,
+oldest first, or one column without a season.
+Only the seasonal term is read from the columns before the last.
+The likelihood is conditional on the history, which is zero unless given, so
+centre the series or pass a history that starts the level near the first value.
 It cannot be replicated.
 [`statespace`](@ref) gives its arrays, with the noise as an extra first
 state.
