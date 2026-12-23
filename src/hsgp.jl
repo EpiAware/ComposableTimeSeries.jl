@@ -227,10 +227,11 @@ function _scales(density, ω, ℓ, σ)
     return σ .* sqrt.(ℓ) .* _root_density.(Ref(density), ℓ .* ω ./ (2π))
 end
 # A density rounds to zero at high frequencies, where the derivative of `sqrt`
-# is infinite.
+# is infinite. A recorded ReverseDiff tape would keep a branch for that.
 function _root_density(density, ξ)
     s = density(ξ)
-    return iszero(s) ? zero(s) : sqrt(s)
+    s < 0 && throw(DomainError(ξ, "the spectral density is negative there"))
+    return sqrt(max(s, floatmin(Float64)))
 end
 
 _check_shared(b, x) = nothing

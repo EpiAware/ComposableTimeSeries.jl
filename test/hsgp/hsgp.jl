@@ -56,6 +56,10 @@ end
         @test ForwardDiff.derivative(f, 60.0) ≈
             (f(60 + h) - f(60 - h)) / 2h rtol = 1.0e-6
     end
+    negative = HSGP(ξ -> -1.0; m = 3, n = 5)
+    @test_throws DomainError simulate(
+        negative, (ℓ = 1.0, σ = 1.0, β = ones(3)), nothing
+    )
 end
 
 @testitem "HSGP counts score through Wren" begin
