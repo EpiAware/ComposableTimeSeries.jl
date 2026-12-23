@@ -55,10 +55,26 @@ end
         @test innovations(block, θ, y) ≈ θ.σ .* ε
         @test logpdf(block(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
         @test (@inferred logpdf(block(θ), y)) isa Float64
-        h = randn(StableRNG(52), 1 + (haskey(θ, :β) ? 1 : 0) + m, 1)
+        k = 1 + haskey(θ, :β) + (m > 0)
+        h = randn(StableRNG(52), k, max(m, 1))
         y = simulate(block, θ, ε; history = h)
         @test innovations(block, θ, y; history = h) ≈ θ.σ .* ε
     end
+end
+
+@testitem "ETS costs the same at any period" setup = [ETSLoops] begin
+    θ = (α = 0.3, β = 0.1, γ = 0.2, σ = 0.5)
+    y = randn(StableRNG(55), 200)
+    function memory(period)
+        d = ETS(:A, :A, :A; period)(θ)
+        logpdf(d, y)
+        return @allocated logpdf(d, y)
+    end
+    # The history has a column for each step of a season, held a few times.
+    @test memory(100) < 1.5 * memory(4)
+    e = randn(StableRNG(56), 200)
+    @test simulate(ETS(:A, :A, :A; period = 52), θ, e) ≈
+        ets_loop(θ, θ.σ .* e, 52)
 end
 
 @testitem "ETS composes with chain" setup = [ETSLoops] begin
@@ -127,5 +143,7 @@ end
     catch e
         e
     end
-    @test occursin("a matrix with 1 row, one per state", sprint(showerror, err))
+    @test occursin(
+        "a matrix with 1 row, one per component", sprint(showerror, err)
+    )
 end
