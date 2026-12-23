@@ -121,6 +121,13 @@ function _model_loglik(x, model, y)
     return logpdf(model(θ), y) + lj
 end
 
+# The counts `k` given latent draws, which follow the parameters in `x`.
+function _latent_counts(x, model, k)
+    θ = transform(as(parameter_space(model)), x[1:2])
+    ε = x[3:end]
+    return logpdf(model(θ; latent = ε), k) - sum(abs2, ε) / 2
+end
+
 # A summary of the forecast with draws `ε` after the series `y`.
 function _forecast(x, model, y, ε)
     θ = transform(as(parameter_space(model)), x)
@@ -888,6 +895,29 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (Constant(y), Constant(covariates)),
             "stationary and invertible ARIMAX(2,1,1,2) log likelihood",
             with_reference
+        )
+    )
+    # Counts from latent draws fitted along with the parameters.
+    drawn = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
+    push!(
+        out, _scenario(
+            (x, k) -> _latent_counts(x, drawn, k),
+            vcat(0.4, -0.5, 0.5 .* randn(rng, T)),
+            (Constant(Float64.(rand(rng, 0:4, T))),),
+            "observe(link(AR(1), exp), Poisson) with latent draws",
+            with_reference
+        ),
+        # Enzyme treats the coefficients as constants of the caller.
+        _scenario(
+            (ε, φ) -> sum(abs2, simulate(AR(2), (; φ, σ = 0.7), ε)),
+            randn(rng, T), (Constant([0.5, -0.2]),),
+            "AR(2) simulate with fixed coefficients", with_reference
+        ),
+        # The other scenarios build their model outside the function.
+        _scenario(
+            (x, y) -> logpdf(link(AR(1), exp)((φ = [x[1]], σ = exp(x[2]))), y),
+            [0.5, -0.3], (Constant(exp.(y)),),
+            "link(AR(1), exp) built inside log likelihood", with_reference
         )
     )
     edge = add(ar = AR(1), noise = WhiteNoise())

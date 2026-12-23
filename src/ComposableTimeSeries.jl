@@ -38,8 +38,8 @@ using Random: AbstractRNG, default_rng
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
+using EpiAwareADTools: nondifferentiable, psd_sqrt
 using LogExpFunctions: log1pexp, logit
-using EpiAwareADTools: psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
     as, asℝ, asℝ₊, as𝕀

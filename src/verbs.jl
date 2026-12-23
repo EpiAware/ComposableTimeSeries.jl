@@ -454,7 +454,8 @@ function link(block::AbstractBlock, f)
     finv isa NoInverse && throw(
         ArgumentError("link needs a function with an inverse, as `exp` has")
     )
-    _has_logjac(finv) || throw(
+    # Gradients cannot follow the method lookup.
+    nondifferentiable(() -> _has_logjac(finv))() || throw(
         ArgumentError(
             "link needs a ChangesOfVariables log Jacobian for the inverse " *
                 "of its function, as `log` has"
