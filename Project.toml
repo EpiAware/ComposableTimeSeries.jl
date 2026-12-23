@@ -33,6 +33,7 @@ EnzymeCore = "f151be2c-9106-41f4-ab19-57ee4f262869"
 GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 
 [extensions]
@@ -40,7 +41,7 @@ ComposableTimeSeriesBijectorsExt = "Bijectors"
 ComposableTimeSeriesDistributionsInferenceExt = "DistributionsInference"
 ComposableTimeSeriesEnzymeCoreExt = "EnzymeCore"
 ComposableTimeSeriesGPUArraysCoreExt = "GPUArraysCore"
-ComposableTimeSeriesGeneralisedFiltersExt = "GeneralisedFilters"
+ComposableTimeSeriesGeneralisedFiltersExt = ["GeneralisedFilters", "StaticArrays"]
 ComposableTimeSeriesKernelFunctionsExt = "KernelFunctions"
 ComposableTimeSeriesTemporalGPsExt = ["KernelFunctions", "TemporalGPs"]
 
@@ -63,6 +64,7 @@ LinearAlgebra = "1"
 LogExpFunctions = "0.3, 1"
 PrecompileTools = "1"
 Random = "1"
+StaticArrays = "1.9"
 TemporalGPs = "0.7"
 TransformVariables = "0.8"
 julia = "1.12"

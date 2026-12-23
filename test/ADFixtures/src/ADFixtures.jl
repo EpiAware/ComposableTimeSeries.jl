@@ -468,6 +468,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (name, model, m) in (
             ("LocalLevelModel", LocalLevelModel(), 2),
             ("BasicStructuralModel(4)", bsm, 6),
+            # Past the size that the filter holds in static arrays.
+            ("BasicStructuralModel(12)", BasicStructuralModel(12), 14),
             (
                 "add(ar = AR(2), irregular = WhiteNoise())",
                 add(ar = AR(2), irregular = WhiteNoise()), 3,

@@ -243,6 +243,48 @@ end
     @test all(d -> abs(only(d.θ.φ)) < 1, draws)
 end
 
+@testitem "The filter holds small models in static arrays" setup = [
+    KalmanLoops,
+] begin
+    using ComposableTimeSeries: DynamicFactorModel, parameter_space
+    using ForwardDiff: ForwardDiff
+    using TransformVariables: as, dimension, transform
+
+    kf = KalmanFilter()
+    # `linear_gaussian` keeps ordinary arrays, so it checks the values.
+    function plain(block, θ, cov, y)
+        model = linear_gaussian(block, θ; cov)
+        return marginal_loglikelihood(model, kf, collect.(eachcol(y)))
+    end
+    # Ten states and eleven, for one series and for many.
+    for (block, k) in (
+            (BasicStructuralModel(8), 1), (BasicStructuralModel(9), 1),
+            (DynamicFactorModel(9, 1), 9), (DynamicFactorModel(11, 1), 11),
+        )
+        space = as(parameter_space(block))
+        θ = transform(space, fill(0.1, dimension(space)))
+        m = size(statespace(block, θ).T, 1)
+        cov = Matrix(2.0I, m, m)
+        y = randn(StableRNG(4), k, 20)
+        d = block(θ; filter = kf, cov)
+        @test (@inferred logpdf(d, k == 1 ? vec(y) : y)) ≈
+            plain(block, θ, cov, y)
+    end
+    # The number type comes from every parameter and the series.
+    y = randn(StableRNG(4), 20)
+    at(φ) = AR(1)((; φ = [φ], σ = 1.0); filter = kf, cov = [2.0;;])
+    ahead(φ) = logpdf(at(φ), y)
+    h = 1.0e-5
+    @test ForwardDiff.derivative(ahead, 0.5) ≈
+        (ahead(0.5 + h) - ahead(0.5 - h)) / 2h rtol = 1.0e-6
+    @test logpdf(at(0.5), Float32.(y)) ≈ ahead(0.5) rtol = 1.0e-5
+    # Each step of a small model takes no memory but its observation.
+    θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+    d = LocalLevelModel()(θ; filter = kf, cov = Matrix(2.0I, 2, 2))
+    memory(y) = (logpdf(d, y); @allocated logpdf(d, y))
+    @test memory(zeros(1100)) - memory(zeros(100)) < 16 * 1000
+end
+
 @testitem "The filtered and smoothed state at every step" setup = [
     KalmanLoops,
 ] begin
