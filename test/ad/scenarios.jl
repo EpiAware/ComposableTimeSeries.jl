@@ -48,6 +48,31 @@ end
 #     test_working_backend("ForwardDiff"; category = :latent)
 # end
 
+# Wren copies the arguments of a model that hold arrays, for Enzyme.
+@testitem "A block can be an argument of a Wren model" tags =
+    [:ad, :enzyme, :enzyme_reverse] begin
+    using ComposableTimeSeries: HSGP, simulate
+    using ADFixtures: AutoEnzyme, AutoForwardDiff, Exponential,
+        Matern32Kernel, Normal, Wren
+    using Enzyme: Enzyme
+    using ForwardDiff: ForwardDiff
+
+    Wren.@wren function path(gp)
+        ℓ ~ Exponential(5)
+        σ ~ Exponential(1)
+        f = simulate(gp, (; ℓ, σ, β = [0.3, -0.2, 0.1]), nothing)
+        y ~ Normal(sum(f), 1)
+    end
+    adtype = AutoEnzyme(;
+        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
+    )
+    model = path(HSGP(Matern32Kernel(); m = 3, n = 5))
+    gradient(adtype, x) =
+        last(Wren.lp_and_grad(Wren.VecModel(model, adtype), x))
+    x = [0.4, -0.3, 0.2]
+    @test gradient(adtype, x) ≈ gradient(AutoForwardDiff(), x)
+end
+
 # A sampler records one tape and replays it at new values, which the scenarios
 # above do not, as they record a tape for each set of values.
 @testitem "A compiled ReverseDiff tape replays at other values" tags =
@@ -85,6 +110,11 @@ end
     space = as(parameter_space(Cycle()))
     path(x) = sum(abs2, simulate(Cycle(), transform(space, x), ε))
     @test replays(path, [-0.12, -0.36, -0.02], [0.58, 0.34, 0.68])
+    # From a length scale at which the density rounds to zero, to a short one.
+    smooth = HSGP(ξ -> exp(-2π^2 * ξ^2); m = 3, n = 5)
+    curve(x) =
+        sum(abs2, simulate(smooth, (ℓ = x[1], σ = 1.0, β = x[2:4]), nothing))
+    @test replays(curve, [900.0, 0.1, 0.2, 0.3], [2.0, -0.3, 0.2, -0.1])
     y = [sin(t) for t in 1:20]
     level = as(parameter_space(LocalLevelModel()))
     function filtered(x)

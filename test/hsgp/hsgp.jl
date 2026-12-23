@@ -41,6 +41,27 @@ end
         "m = 20, n = 30)"
 end
 
+@testitem "HSGP gradients hold at a long length scale" begin
+    using ComposableTimeSeries: HSGP, simulate
+    using ForwardDiff: ForwardDiff
+    using KernelFunctions: SqExponentialKernel
+
+    # The density rounds to zero at the higher frequencies.
+    own(ξ) = sqrt(2π) * exp(-2π^2 * ξ^2)
+    @test own(60 * 20 / (4 * 1.5 * 49 / 2)) == 0
+    for density in (SqExponentialKernel(), own)
+        b = HSGP(density; m = 20, n = 50)
+        f(ℓ) = sum(simulate(b, (; ℓ, σ = 1.0, β = ones(20)), nothing))
+        h = 1.0e-4
+        @test ForwardDiff.derivative(f, 60.0) ≈
+            (f(60 + h) - f(60 - h)) / 2h rtol = 1.0e-6
+    end
+    negative = HSGP(ξ -> -1.0; m = 3, n = 5)
+    @test_throws DomainError simulate(
+        negative, (ℓ = 1.0, σ = 1.0, β = ones(3)), nothing
+    )
+end
+
 @testitem "HSGP counts score through Wren" begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, HSGP, chain, simulate, observe, link
