@@ -1,184 +1,247 @@
 # Composing models
 
-This page builds models from blocks with the verbs, one section per verb. Each verb returns something that behaves as a block, so verbs nest. The package is at an early stage, and these names may change.
+Verbs build models from blocks, and most return a block, so they nest. Each section shows what one verb does to a series.
+Packages and plotting helpers
 
 ```julia
-using ComposableTimeSeries: AR, MA, Difference, RandomWalk, ARIMA, SARIMA,
-    chain, add, replicate, link, observe, simulate, innovations, loglik,
-    parameters
-using Distributions: Normal, Poisson
+using ComposableTimeSeries: AR, Differencing, RandomWalk, WhiteNoise,
+    LocalTrend, DummySeasonal, ARIMA, SARIMA, ARIMAX, INGARCH, chain, add,
+    replicate, link, observe, custom, simulate
+using ComposableRecurrences: ComposableRecurrences, Recurrence
+using Distributions: Poisson, TDist
 using Random: Xoshiro
+using AlgebraOfGraphics, CairoMakie
+using TransformVariables: asℝ₊, as𝕀
+```
+
+`stacked` plots named series one above the other, and `together` on one axis.
+
+```julia
+function long(; series...)
+    n = length(first(values(series)))
+    labels = replace.(string.(keys(series)), "_" => " ")
+    return (
+        t = repeat(1:n, length(series)), y = reduce(vcat, values(series)),
+        series = repeat(collect(labels); inner = n),
+    )
+end
+stacked(; series...) = draw(
+    data(long(; series...)) * visual(Lines) *
+        mapping(
+        :t => "Time", :y => "";
+        row = :series => sorter(string.(keys(series)))
+    );
+    facet = (; linkyaxes = :none)
+)
+together(; series...) = draw(
+    data(long(; series...)) * mapping(:t => "Time", :y; color = :series) *
+        visual(Lines)
+);
 ```
 
 ## `chain`
 
-`chain` runs blocks in series: each block's output is the next block's input. Only the first block may have noise. A moving average, then an autoregression without noise of its own, then one sum, is an ARIMA(1, 1, 1) model.
+`chain` runs blocks in series: each block's output is the next block's input. Only the first block may have noise. Here an autoregression drives a cumulative sum.
 
 ```julia
-model = chain(MA(1), AR(1; noise = false), Difference(1))
-keys(parameters(model))
-```
-
-```ansi
-(:θ, :σ, :φ)
-```
-
-`ARIMA` builds the same chain and adds a normal noise model as the default for `loglik`.
-
-```julia
-θ = (θ = [0.3], σ = 1.0, φ = [0.6])
 ε = randn(Xoshiro(1), 100)
-y = simulate(ARIMA(1, 1, 1), θ, ε)
-y == simulate(model, θ, ε)
+θ = (φ = [0.8], σ = 1.0)
+stacked(
+    noise = ε,
+    autoregression = simulate(AR(1), θ, ε),
+    summed = simulate(chain(AR(1), Differencing(1)), θ, ε)
+)
 ```
 
-```ansi
-true
-```
+![](szdghxx.png){width=600px height=450px}
 
-`innovations` runs the chain backwards and recovers the noise.
+`ARIMA` is a chain of `MA`, `AR` and `Differencing`. `SARIMA` adds seasonal blocks, which act at a lag of one period.
 
 ```julia
-innovations(ARIMA(1, 1, 1), θ, y) ≈ θ.σ .* ε
+season = SARIMA((1, 0, 0), (1, 0, 0), 12)
+θ_season = (θ = Float64[], σ = 1.0, Θ = Float64[], φ = [0.3], Φ = [0.9])
+together(
+    AR = simulate(AR(1), (φ = [0.3], σ = 1.0), ε),
+    SARIMA = simulate(season, θ_season, ε)
+)
 ```
 
-```ansi
-true
-```
+![](aswiwhg.png){width=600px height=450px}
 
-The log likelihood uses the default noise model of `ARIMA`. For the hand-built chain, pass the noise model.
+### Noise
+
+The noise is normal unless the model is given another distribution, here a t distribution with 2 degrees of freedom.
 
 ```julia
-loglik(ARIMA(1, 1, 1), θ, y) ≈ loglik(model, θ, y, θ -> Normal(0, θ.σ))
+heavy = AR(1)(θ; length = 100, noise = θ -> θ.σ * TDist(2))
+together(
+    normal = rand(Xoshiro(2), AR(1)(θ; length = 100)),
+    t = rand(Xoshiro(4), heavy)
+)
 ```
 
-```ansi
-true
-```
+![](xhljjcr.png){width=600px height=450px}
 
-Seasonal blocks act at a lag of one period. Chaining them with the other blocks multiplies the lag polynomials, which is how `SARIMA` is defined.
+### Starting a series
+
+`history` holds the values from before the first step, oldest first, and is zero by default. A chain takes a tuple with one history for each block.
 
 ```julia
-seasonal = SARIMA((1, 0, 1), (1, 1, 0), 12)
-keys(parameters(seasonal))
+slow = (φ = [0.95], σ = 0.3)
+together(
+    from_zero = simulate(AR(1), slow, ε),
+    from_ten = simulate(AR(1), slow, ε; history = [10.0])
+)
 ```
 
-```ansi
-(:θ, :σ, :Θ, :φ, :Φ)
-```
+![](ffdvjdk.png){width=600px height=450px}
 
 ## `add`
 
-`add` sums named blocks, each with its own noise. A random-walk level plus an autoregressive cycle is one example. Its parameters and draws are named tuples keyed by the block names.
+`add` sums named blocks, each with its own noise. Its parameters and draws are named tuples keyed by the block names.
 
 ```julia
-structural = add(level = RandomWalk(), cycle = AR(1))
-θ_sum = (level = (; σ = 0.1), cycle = (φ = [0.8], σ = 0.5))
-draws = (level = randn(Xoshiro(5), 20), cycle = randn(Xoshiro(6), 20))
-simulate(structural, θ_sum, draws)
+parts = (trend = LocalTrend(), season = DummySeasonal(12), noise = WhiteNoise())
+θ_parts = (
+    trend = (σ_level = 0.1, σ_slope = 0.02), season = (; σ = 0.2),
+    noise = (; σ = 0.3),
+)
+draws = (
+    trend = randn(Xoshiro(3), 2, 96), season = randn(Xoshiro(4), 96),
+    noise = randn(Xoshiro(5), 96),
+)
+stacked(;
+    map(simulate, parts, θ_parts, draws)...,
+    sum = simulate(add(; parts...), θ_parts, draws)
+)
 ```
 
-```ansi
-20-element Vector{Float64}:
- -0.456466040179048
- -0.05334470210209122
- -0.2321007567900586
-  0.3183972892228435
-  1.0254579592635393
-  1.8281204035037224
-  0.5046569381203012
-  1.0574513456862913
-  0.6224130024984685
-  1.1910605714967781
-  1.1322818690678222
-  1.239482754508866
-  1.2915582725455952
-  0.4854450247029513
- -0.3160678140001264
- -1.0366461653843038
- -0.4982821396503712
- -0.11793277458265758
- -0.23842620287782923
- -0.37455699273681176
-```
+![](voopmkf.png){width=600px height=450px}
 
-A sum has no inverse, so its likelihood waits for the Kalman filter.
+This sum is `BasicStructuralModel(12)`. A sum has no inverse, so the [Kalman filter](/extensions/generalised-filters#extension-generalised-filters) gives its likelihood.
 
 ## `replicate`
 
-`replicate` runs several series with shared parameters in one call. Draws and outputs are matrices with one row per series.
+`replicate` runs several series with shared parameters, one per row.
 
 ```julia
-many = replicate(ARIMA(1, 1, 0), 3)
-θ_many = (θ = Float64[], σ = 1.0, φ = [0.5])
-paths = simulate(many, θ_many, randn(Xoshiro(7), 3, 10))
-size(paths)
+many = replicate(RandomWalk(), 20)
+paths = simulate(many, (; σ = 1.0), randn(Xoshiro(6), 20, 100))
+table = (t = repeat(1:100; inner = 20), y = vec(paths), id = repeat(1:20, 100))
+draw(
+    data(table) *
+        mapping(:t => "Time", :y; group = :id => nonnumeric) *
+        visual(Lines; alpha = 0.4)
+)
 ```
 
-```ansi
-(3, 10)
+![](gunyxal.png){width=600px height=450px}
+
+## `regress`
+
+`regress` adds the effect of covariates to a block, each with its own weights on recent lags. The model's input is the covariate matrix, one row per covariate. `ARIMAX` is regression on covariates with ARIMA errors, here with an event from step 40 to step 60.
+
+```julia
+event = [40 <= t <= 60 ? 1.0 : 0.0 for t in 1:100]
+arimax = ARIMAX(1, 0, 0, 1)
+θ_event = (θ = Float64[], σ = 0.5, φ = [0.6], β = [4.0;;])
+together(
+    without = simulate(arimax, θ_event, ε; input = zeros(1, 100)),
+    with_event = simulate(arimax, θ_event, ε; input = permutedims(event))
+)
 ```
+
+![](blluesq.png){width=600px height=450px}
 
 ## `link`
 
-`link` passes each output through a function, here `exp` to give a positive series.
+`link` passes each output through a function, here `exp` for a positive series.
 
 ```julia
-positive = link(RandomWalk(), exp)
-simulate(positive, (; σ = 0.1), randn(Xoshiro(2), 5))
+growth = RandomWalk()
+stacked(
+    walk = simulate(growth, (; σ = 0.1), ε),
+    exp = simulate(link(growth, exp), (; σ = 0.1), ε)
+)
 ```
 
-```ansi
-5-element Vector{Float64}:
- 0.999426440088382
- 1.188823184139123
- 1.070334700753011
- 1.1337248028779652
- 1.0928287304223525
-```
+![](ukqdzug.png){width=600px height=450px}
 
 ## `observe`
 
-`observe` adds an observation model on top of a block. Here counts are Poisson with a mean that follows a log-scale random walk. Simulation takes uniform draws through the observation quantile.
+`observe` adds an observation model on top of a block. Here counts are Poisson around the linked walk, and uniform draws pick each count.
 
 ```julia
-counts = observe(positive, (μ, θ) -> Poisson(10μ))
-ε, u = randn(Xoshiro(3), 30), rand(Xoshiro(4), 30)
-cases = simulate(counts, (; σ = 0.1), ε, u)
+counts = observe(link(growth, exp), (μ, θ) -> Poisson(20μ))
+u = rand(Xoshiro(7), 100)
+together(
+    mean = 20 .* simulate(link(growth, exp), (; σ = 0.1), ε),
+    counts = simulate(counts, (; σ = 0.1), ε, u)
+)
 ```
 
-```ansi
-30-element Vector{Int64}:
- 12
- 10
- 12
- 10
- 12
- 11
- 11
- 12
-  7
-  3
-  ⋮
-  3
-  2
-  3
-  6
-  7
-  8
-  9
-  7
-  5
-```
+![](wklqefb.png){width=600px height=450px}
 
-`loglik` scores observed counts given the draws of the latent path.
+In an INGARCH model the mean follows the past counts, so it needs no latent draws.
 
 ```julia
-loglik(counts, (; σ = 0.1), cases, ε)
+ingarch = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))
+θ_ingarch = (ω = 1.0, α = [0.6], β = [0.3])
+together(counts = simulate(ingarch, θ_ingarch, nothing, u))
 ```
 
-```ansi
--67.9739378959701
+![](xixxyvz.png){width=600px height=450px}
+
+## `custom`
+
+`custom` wraps your own ComposableRecurrences operators as a block. A modifier changes each step of a recurrence, carrying a state that starts at `init`. This one caps the series softly at `±c`.
+
+```julia
+struct Cap{C}
+    c::C
+end
+ComposableRecurrences.init(::Cap, θ, history) = last(history)
+function ComposableRecurrences.step(::Cap, θ, v, s)
+    y = θ.c * tanh(v / θ.c)
+    return y, y
+end
+
+capped = custom(
+    θ -> Recurrence([θ.φ]; modifiers = (Cap(θ.c),));
+    parameter_space = (φ = as𝕀, σ = asℝ₊, c = asℝ₊), nhistory = 1
+)
+together(
+    AR = simulate(AR(1), (φ = [0.95], σ = 1.0), ε),
+    capped = simulate(capped, (φ = 0.95, σ = 1.0, c = 3.0), ε)
+)
 ```
 
-The API reference lists every block and verb.
+![](rydaqfy.png){width=600px height=450px}
+
+It has no inverse, so it has no likelihood; pass `inverse` to `custom` to add one.
+
+## A latent process in a larger model
+
+A model also serves as one part of a larger model, such as the growth of an epidemic behind reported cases. Here the log of the expected cases follows an ARIMA(1, 1, 0) model, and fewer cases are reported at weekends.
+
+```julia
+trend = simulate(ARIMA(1, 1, 0), (θ = Float64[], σ = 0.05, φ = [0.5]), ε)
+weekday = [1.1, 1.1, 1.1, 1.1, 1.1, 0.8, 0.7]
+expected = 50 .* exp.(trend) .* weekday[mod1.(1:100, 7)]
+cases = rand.(Xoshiro(8), Poisson.(expected))
+draw(
+    data((; day = 1:100, cases, expected)) * (
+        mapping(:day, :cases) * visual(Scatter) +
+            mapping(:day, :expected) * visual(Lines)
+    );
+    axis = (xlabel = "Day", ylabel = "Cases")
+)
+```
+
+![](jxuasyv.png){width=600px height=450px}
+
+[Latent series in Turing](/extensions/bijectors#extension-bijectors) fits a model like this one.
+
+## Next steps
+
+[Multivariate models](/tutorials/multivariate-models#multivariate-models) builds models for several series that affect each other. [Using other packages](/tutorials/using-other-packages#using-other-packages) lists the ways to filter and fit a model. The [API reference](/lib/public#public-api) lists every model and block, such as exponential smoothing.

@@ -1,49 +1,106 @@
 # ComposableTimeSeries.jl
 
-Composable time series models in Julia. The package is at an early stage and under active development.
+Build, fit and forecast time series models, such as ARIMA and exponential smoothing, from small blocks that also work inside a larger model.
 
-Each model can be simulated and scored on its own, and fitting and forecasting will follow. Each model will also be usable as part of a larger model, for example as the latent process in [ComposableTuringIDModels](https://github.com/EpiAware/ComposableTuringIDModels.jl).
+## Why ComposableTimeSeries.jl?
+- Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them into new models.
 
-## Why ComposableTimeSeries?
-- Many time series models are built from a few shared parts: autoregression, moving averages, differencing, trends, seasonality and covariates.
+- ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are built from blocks, and each can be simulated and scored.
 
-- Instead of a separate implementation for each named model, the package provides these parts as small blocks and a few verbs to combine them.
+- The same models serve as latent processes, such as a growth rate or a seasonal pattern, inside a larger model.
 
-- Named models such as ARIMA and SARIMA are constructors that combine blocks in this way.
+- A model with parameter values is a distribution over series, so any optimiser or sampler that takes a log density can fit it.
 
-- All computation runs through the operators in [ComposableRecurrences](https://github.com/EpiAware/ComposableRecurrences.jl), and every block and combination is tested on all modern automatic differentiation backends.
+- Blocks run on the recurrence and convolution operators of [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl), and gradients are tested on ForwardDiff, ReverseDiff, Enzyme and Mooncake.
 
-- Distributions are passed in rather than fixed, so any object with a `Distributions.logpdf` method can be used.
+- The same operators run many series at once on GPU arrays and across CPU threads.
+
+## Installation
+
+ComposableTimeSeries works on Julia 1.12, 1.13 and later. On Julia 1.13 or later, install it from GitHub. The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
+Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
+```
+
+On Julia 1.12, clone the repository and use its docs environment, which has the packages the examples use:
+
+```sh
+git clone https://github.com/EpiAware/ComposableTimeSeries.jl
+cd ComposableTimeSeries.jl
+julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+julia --project=docs
+```
 
 ## Getting started
 
-The package is not yet registered. Install it, and its unregistered dependency ComposableRecurrences, from GitHub with the package manager:
-
-```
-pkg> add https://github.com/EpiAware/ComposableTimeSeries.jl
-```
-
-Simulate an ARIMA(1, 1, 1) series and score it:
+Draw three monthly series from a seasonal ARIMA model, plot them and score one:
 
 ```julia
-using ComposableTimeSeries: ARIMA, simulate, loglik
-θ = (θ = [0.3], σ = 1.0, φ = [0.6])
-y = simulate(ARIMA(1, 1, 1), θ, randn(100))
-loglik(ARIMA(1, 1, 1), θ, y)
+using ComposableTimeSeries
+using Distributions: logpdf
+using AlgebraOfGraphics, CairoMakie
+using Random: Xoshiro
+
+model = SARIMA((1, 0, 1), (0, 1, 1), 12)
+θ = (θ = [0.3], σ = 1.0, Θ = [-0.4], φ = [0.5], Φ = Float64[])
+d = model(θ; length = 72)
+paths = [rand(Xoshiro(i), d) for i in 1:3]
+
+draw(
+    data((
+        month = repeat(1:72, 3), y = reduce(vcat, paths),
+        series = repeat(string.(1:3), inner = 72),
+    )) * mapping(:month, :y, color = :series) * visual(Lines)
+)
+```
+
+![](rezwuio.png){width=600px height=450px}
+
+```julia
+logpdf(d, paths[1])
 ```
 
 ```ansi
--142.85573737276644
+-105.50785815346643
 ```
 
 ## Related packages
-- [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that every block runs on.
+- [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that blocks run on.
 
-- [ComposableTuringIDModels.jl](https://github.com/EpiAware/ComposableTuringIDModels.jl) builds infectious disease models that will be able to use these models as latent processes.
+- [EpiAwareADTools.jl](https://github.com/EpiAware/EpiAwareADTools.jl) provides the differentiable matrix square root that filtered forecasts use.
+
+- [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) gives the Kalman filter and smoother for models without an inverse, such as structural models.
+
+- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns a model with priors into a log density for fitting.
 
 ## Where to learn more
+- [Getting started](/tutorials/getting-started#getting-started): a first model, step by step.
 
-The [roadmap](https://github.com/EpiAware/ComposableTimeSeries.jl/issues/14) sets out what is planned.
+- [Composing models](/tutorials/composing-models#composing-models): building models from blocks with the verbs, and using one as a latent process.
+
+- [Multivariate models](/tutorials/multivariate-models#multivariate-models): several series that affect each other.
+
+- [GPUs and threads](/tutorials/gpus-and-threads#gpus-and-threads): many series at once on GPU arrays and across CPU threads.
+
+- [Using other packages](/tutorials/using-other-packages#using-other-packages): filtering and fitting with other packages.
+    - [DistributionsInference](/extensions/distributions-inference#extension-distributions-inference): fit a model with priors.
+
+    - [Turing and Bijectors](/extensions/bijectors#extension-bijectors): sample a series inside a Turing model.
+
+    - [GeneralisedFilters](/extensions/generalised-filters#extension-generalised-filters): the Kalman filter and smoother.
+
+    - [KernelFunctions](/extensions/kernel-functions#extension-kernel-functions): Gaussian processes for counts.
+
+    - [TemporalGPs](/extensions/temporal-gps#extension-temporal-gps): exact Gaussian processes.
+
+    - [GPU arrays](/extensions/gpuarrays-core#extension-gpuarrays-core): observation models on a GPU.
+
+- [API reference](lib/public.md): every model, block and verb.
+
+- [Developer documentation](/developer/index#developer-overview): how to contribute.
 
 ## Contributing
 

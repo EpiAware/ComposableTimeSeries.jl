@@ -4,10 +4,15 @@
 
 Composable time series models built from small blocks.
 
-Each block is a light specification of one part of a model, such as
-autoregression or differencing. Verbs combine blocks into larger models, and
-named models such as ARIMA are constructors over blocks and verbs. All
-computation runs through the operators in ComposableRecurrences.
+Each block describes one part of a model, such as
+autoregression or differencing.
+Verbs combine blocks into larger models, and named models such as ARIMA are
+constructors over blocks and verbs.
+
+`ARIMA`, `SARIMA`, `ARIMAX`, `ETS` and the structural models are exported.
+The other models, the blocks, the verbs and the interface functions are public
+but not exported: import them by name, as in
+`using ComposableTimeSeries: chain, simulate`.
 
 # Examples
 
@@ -24,7 +29,7 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0])
 
 ## `AR`
 
-    AR(p; noise = true)
+    AR(p; noise = true, stationary = false)
 
 An autoregression of order `p`:
 
@@ -36,14 +41,24 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `φ`, a vector of length `p` on the real line, and, with noise,
 `σ` positive.
+With `stationary = true`, `φ` is mapped from unconstrained values through
+partial autocorrelations (Monahan 1984), so every value gives a stationary
+autoregression; the conditional likelihood does not need this, so the
+default leaves `φ` unbounded.
+With DistributionsInference.jl, a prior on `φ` is then one on each partial
+autocorrelation, in ``(-1, 1)``; the ``k``th is the last coefficient of the
+autoregression of order ``k``.
+Values of `φ` outside that region give an explosive path without an error.
+For coefficients that change over time, pass `φ` as a matrix with `p` rows
+and a column for each step.
 The history is the last `p` outputs.
 The order `p` is at least 0; with `p = 0` the input passes through.
 
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, parameters
-keys(parameters(AR(2)))
+using ComposableTimeSeries: AR, parameter_space
+keys(parameter_space(AR(2)))
 
 # output
 
@@ -52,10 +67,10 @@ keys(parameters(AR(2)))
 
 ## `ARIMA`
 
-    ARIMA(p, d, q)
+    ARIMA(p, d, q; stationary = false, invertible = false)
 
 An ARIMA model: a moving average of order `q`, then an autoregression of
-order `p`, then `d` sums.
+order `p`, then `d` cumulative sums.
 
 ```math
 \phi(B) (1 - B)^d y_t = \theta(B) \sigma \epsilon_t,
@@ -63,8 +78,7 @@ order `p`, then `d` sums.
 
 where ``\phi(B) = 1 - \sum_l \phi_l B^l`` and
 ``\theta(B) = 1 + \sum_l \theta_l B^l``.
-This is `chain(MA(q), AR(p; noise = false), Difference(d))`, with
-`Normal(0, σ)` as the default noise model for [`loglik`](@ref).
+This is `chain(MA(q), AR(p; noise = false), Differencing(d))`.
 
 Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
 
@@ -73,17 +87,59 @@ Parameters: `θ` (length `q`), `σ` positive and `φ` (length `p`).
 - `d`: the order of differencing.
 - `q`: the order of the moving average.
 
+# Keyword Arguments
+- `stationary`: whether to keep the autoregression in its stationary region,
+  as for [`AR`](@ref).
+- `invertible`: whether to keep the moving average in its invertible region,
+  as for [`MA`](@ref).
+
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: ARIMA, simulate, loglik
+using ComposableTimeSeries: ARIMA, simulate
+using Distributions: logpdf
 θ = (θ = [0.3], σ = 1.0, φ = [0.5])
 y = simulate(ARIMA(1, 1, 1), θ, [1.0, 0.0, 0.0])
-loglik(ARIMA(1, 1, 1), θ, y) ≈ -1 / 2 - 3 * log(2π) / 2
+logpdf(ARIMA(1, 1, 1)(θ), y) ≈ -1 / 2 - 3 * log(2π) / 2
 
 # output
 
 true
+```
+
+## `ARIMAX`
+
+    ARIMAX(p, d, q, k; max_lag = 0, stationary = false, invertible = false)
+
+Regression on `k` covariates with ARIMA errors:
+
+```math
+y_t = \eta_t + \sum_{j=1}^{k} \sum_{l=0}^{L} \beta_{j,l} x_{j,t-l},
+```
+
+where ``\eta_t`` follows `ARIMA(p, d, q)` and ``L`` is `max_lag`.
+This is `regress(ARIMA(p, d, q), Covariates(k; max_lag))`.
+The input is the `k × T` covariate matrix.
+
+Parameters: `θ`, `σ`, `φ` and `β`.
+
+# Arguments
+- `p`, `d`, `q`: the ARIMA orders of the errors.
+- `k`: the number of covariates.
+
+# Keyword Arguments
+- `max_lag`: the number of lags of each covariate beyond lag 0.
+- `stationary`, `invertible`: as for [`ARIMA`](@ref).
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMAX, parameter_space
+keys(parameter_space(ARIMAX(1, 0, 1, 2; max_lag = 1)))
+
+# output
+
+(:θ, :σ, :φ, :β)
 ```
 
 ## `AbstractBlock`
@@ -97,26 +153,197 @@ ComposableRecurrences operators, optionally adding its own noise to the
 input first.
 A block holds orders, periods and whether it has noise, never parameter
 values.
-A block runs on one series, a vector over time.
+A series is a vector over time, and several series are a matrix with one row
+per series.
 
 # Interface
 
-  - [`parameters`](@ref): the parameters as a named tuple of
+  - [`parameter_space`](@ref): the parameters as a named tuple of
     TransformVariables.jl transformations, which map unconstrained values to
     the parameters and give the log Jacobian.
-  - [`nstate`](@ref): the number of past values the block starts from.
+  - [`nhistory`](@ref): the number of past values the block starts from.
   - [`nnoise`](@ref): the number of standard draws the block takes per step.
   - [`build`](@ref): the `forward` and `inverse` operators from parameter
     values.
   - [`noise_scale`](@ref): the scale on the standard draws, for a block with
     noise.
 
-[`simulate`](@ref), [`innovations`](@ref) and [`loglik`](@ref) work for
-any block that implements these.
+Every block implements `parameter_space`, `nhistory` and `build`, which may
+give `inverse = nothing` for a block with no inverse.
+A block with noise also implements `nnoise` and `noise_scale`.
+[`simulate`](@ref), [`innovations`](@ref) and the distribution
+`block(θ)`, with `logpdf` and `rand`, work for any block that implements
+these.
+[`custom`](@ref) builds a block from operators without a new type.
 
-## `Difference`
+    (model::AbstractBlock)(θ; length = nothing, input = nothing,
+        history = nothing, noise = nothing, filter = nothing, cov = nothing,
+        mean = nothing, operators = nothing, priors = nothing)
 
-    Difference(d; period = 1)
+The distribution of the series under `model` with parameter values `θ`.
+This binds the model to `θ` and to any keywords given.
+
+The result works with Distributions.jl: `logpdf(d, y)` and
+`loglikelihood(d, y)` score a series, and `rand(d)` draws one.
+The log density is that of the noise at each step, from the inverse of the
+model, plus the log Jacobian of the map from the series to the noise,
+which is zero unless the model includes a [`link`](@ref).
+It is conditional on `history`, zeros by default, so for a series that does
+not start near zero, centre it or pass a history.
+A [`replicate`](@ref) model is a distribution over a matrix with one row
+per series.
+
+A model without an inverse, such as a sum of blocks, is scored by a filter:
+with GeneralisedFilters.jl loaded, pass `filter = KalmanFilter()`.
+The filter starts from the stationary distribution of the state, worked out
+at `θ`.
+Values with no such distribution, as for an explosive [`AR`](@ref), have a log
+density of `-Inf`.
+A state without one at any values, such as a random walk, needs the covariance
+`cov` of the initial state, and optionally its `mean`.
+Such a model has normal noise, and takes no `noise`, `input`, `history` or
+`operators`.
+[The GeneralisedFilters page](@ref extension-generalised-filters) has an
+example.
+
+In a Turing.jl model, `y ~ model(θ; length)` samples the series, as [the
+Bijectors page](@ref extension-bijectors) shows.
+
+# Arguments
+- `θ`: the parameter values, a named tuple with the keys of
+  [`parameter_space`](@ref).
+
+# Keyword Arguments
+- `length`: the number of steps, needed for `rand` without an input.
+- `input`, `history`, `operators`: as for [`simulate`](@ref), with the
+  operators from [`build`](@ref) when `nothing`.
+- `noise`: a function from `θ` to the distribution of the noise at each
+  step, a Distributions.jl distribution or any object with
+  `DensityInterface.logdensityof` and `rand(rng, dist, dims...)` methods.
+  By default it is normal with scale `σ`, independent across series.
+- `filter`, `cov`, `mean`: a filter and the initial state, for a model
+  without an inverse.
+- `priors`: priors for fitting with DistributionsInference.jl, a named
+  tuple with some of the keys of `θ`: a distribution for a scalar, and a
+  distribution or an array of them for an array.
+  Parameters without a prior are held fixed.
+  [The DistributionsInference page](@ref extension-distributions-inference)
+  has an example.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMA
+using Distributions: logpdf
+d = ARIMA(1, 0, 0)((θ = Float64[], σ = 1.0, φ = [0.5]))
+logpdf(d, [1.0, 0.5, 0.25]) ≈ -3 * log(2π) / 2 - 1 / 2
+
+# output
+
+true
+```
+
+## `BasicStructuralModel`
+
+    BasicStructuralModel(s; seasonal = DummySeasonal(s))
+
+The basic structural model: a local linear trend, a seasonal of period `s`
+and irregular noise,
+`add(trend = LocalTrend(), season = seasonal, irregular = WhiteNoise())`.
+Pass `seasonal = TrigSeasonal(s)` for the trigonometric form.
+
+Parameters: `trend = (; σ_level, σ_slope)`, `season = (; σ)` and
+`irregular = (; σ)`.
+
+# Arguments
+- `s`: the seasonal period.
+
+# Keyword Arguments
+- `seasonal`: the seasonal block.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: BasicStructuralModel, parameter_space
+keys(parameter_space(BasicStructuralModel(12)))
+
+# output
+
+(:trend, :season, :irregular)
+```
+
+## `Covariates`
+
+    Covariates(k; max_lag = 0)
+
+The effect of `k` covariates, each with its own weights on lags 0 to
+`max_lag`:
+
+```math
+y_t = \sum_{j=1}^{k} \sum_{l=0}^{L} \beta_{j,l} x_{j,t-l},
+```
+
+where ``L`` is `max_lag`.
+The input is a `k × T` matrix of covariates, and the output one series.
+It has no noise and no inverse, so on its own it has no likelihood; it
+enters a model through [`regress`](@ref).
+
+Parameters: `β`, a `k × (max_lag + 1)` matrix on the real line, lag 0 first.
+The history is the last `max_lag` values of each covariate, a `k × max_lag`
+matrix.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: Covariates, simulate
+x = [1.0 2.0 3.0; 0.0 1.0 0.0]
+β = [1.0 0.5; 2.0 0.0]
+simulate(Covariates(2; max_lag = 1), (; β), nothing; input = x)
+
+# output
+
+3-element Vector{Float64}:
+ 1.0
+ 4.5
+ 4.0
+```
+
+## `Cycle`
+
+    Cycle()
+
+A stochastic cycle: a damped rotation of two states with frequency
+``\lambda`` and damping ``\rho``, each state with noise of scale ``\sigma``,
+
+```math
+\begin{pmatrix} c_t \\ c^*_t \end{pmatrix} = \rho
+\begin{pmatrix} \cos\lambda & \sin\lambda \\ -\sin\lambda & \cos\lambda
+\end{pmatrix}
+\begin{pmatrix} c_{t-1} \\ c^*_{t-1} \end{pmatrix} + \sigma \epsilon_t,
+```
+
+with output ``c_t``.
+The draws are a `2 × T` matrix and the history a `2 × 1` matrix.
+
+Parameters: `ρ` in ``(0, 1)``, `λ` in ``(0, \pi)`` and `σ` positive.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: Cycle, simulate
+y = simulate(Cycle(), (ρ = 1.0, λ = π / 2, σ = 1.0), [1.0 0.0; 0.0 0.0])
+round.(y) .+ 0.0
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 0.0
+```
+
+## `Differencing`
+
+    Differencing(d; period = 1)
 
 Differencing of order `d` at lag `period`, with no parameters and no noise.
 
@@ -128,15 +355,16 @@ operator differences its output `d` times:
 ```
 
 where ``B`` is the backshift operator and ``s`` the period.
-The history is the last `d s` outputs.
+The history is the last `d s` outputs, oldest first, as levels and not
+as differences.
 The order `d` is at least 0, with `d = 0` passing the input through, and
 the period at least 1.
 
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: Difference, simulate
-simulate(Difference(1), (;), nothing; input = [1.0, 2.0, 3.0])
+using ComposableTimeSeries: Differencing, simulate
+simulate(Differencing(1), (;), nothing; input = [1.0, 2.0, 3.0])
 
 # output
 
@@ -146,9 +374,474 @@ simulate(Difference(1), (;), nothing; input = [1.0, 2.0, 3.0])
  6.0
 ```
 
+With second differences of zero, a series continues in a straight line.
+
+```jldoctest
+using ComposableTimeSeries: Differencing, simulate
+simulate(Differencing(2), (;), nothing; input = zeros(3), history = [5.0, 7.0])
+
+# output
+
+3-element Vector{Float64}:
+  9.0
+ 11.0
+ 13.0
+```
+
+## `DummySeasonal`
+
+    DummySeasonal(s)
+
+A dummy seasonal of period `s`, whose last `s` values sum to the noise:
+
+```math
+\gamma_t = -\sum_{j=1}^{s-1} \gamma_{t-j} + u_t,
+```
+
+where ``u_t`` is the input plus ``\sigma \epsilon_t``.
+
+Parameters: `σ` positive.
+The history is the last `s - 1` values.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: DummySeasonal, simulate
+simulate(DummySeasonal(3), (; σ = 1.0), [1.0, 2.0, 0.0, 0.0])
+
+# output
+
+4-element Vector{Float64}:
+  1.0
+  1.0
+ -2.0
+  1.0
+```
+
+## `DynamicFactorModel`
+
+    DynamicFactorModel(m, k; p = 1)
+
+A dynamic factor model: `k` latent factors that follow a VAR of order `p`,
+loaded onto `m` series, each with noise of its own:
+
+```math
+y_t = \Lambda f_t + \sigma \odot \epsilon_t, \qquad
+f_t = \sum_{l=1}^{p} \phi_l f_{t-l} + \sigma^f \odot \eta_t.
+```
+
+This is `add(factors = loadings(VAR(k, p), k, m), irregular = VAR(m, 0))`.
+Its parameters are `factors`, with `φ`, `σ` and `Λ`, and `irregular`, with
+an empty `φ` and `σ`.
+Draws are named tuples of a `k`-row matrix for the factors and an `m`-row
+matrix for the irregular terms.
+The model has more noise terms than series, so its likelihood needs a filter.
+Fix the factors' `σ`, such as to ones, when fitting; see [`loadings`](@ref).
+
+# Arguments
+- `m`: the number of series.
+- `k`: the number of factors.
+
+# Keyword Arguments
+- `p`: the order of the factors' VAR.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: DynamicFactorModel, parameter_space
+keys(parameter_space(DynamicFactorModel(5, 2)))
+
+# output
+
+(:factors, :irregular)
+```
+
+## `ETS`
+
+    ETS(error, trend, season; period = 0)
+
+An exponential smoothing model in innovations state-space form, with a
+single noise term that drives both the output and the states,
+
+```math
+y_t = w' x_{t-1} + \epsilon_t, \quad x_t = F x_{t-1} + g \epsilon_t,
+```
+
+with ``\epsilon_t \sim N(0, \sigma^2)`` by default.
+The state ``x_t`` holds the level ``\ell_t``, the slope ``b_t`` when
+there is a trend, and the last ``m`` seasonal terms
+``s_t, \dots, s_{t - m + 1}`` when there is a season, with ``m`` equal to
+`period`, so that
+
+```math
+\begin{aligned}
+y_t &= \ell_{t-1} + \phi b_{t-1} + s_{t-m} + \epsilon_t, \\
+\ell_t &= \ell_{t-1} + \phi b_{t-1} + \alpha \epsilon_t, \\
+b_t &= \phi b_{t-1} + \beta \epsilon_t, \\
+s_t &= s_{t-m} + \gamma \epsilon_t.
+\end{aligned}
+```
+
+The codes follow the ETS naming.
+`error` must be `:A`, as only additive errors are supported.
+`trend` is `:N` (none), `:A` (additive, ``\phi = 1``) or `:Ad` (damped).
+`season` is `:N` (none) or `:A` (additive, with `period` at least 2).
+
+It has an inverse, so `logpdf(model(θ), y)` gives its likelihood.
+The draws and output are vectors.
+The history is a matrix with a row for each of the level, slope and seasonal
+term that the model has, and a column for each of the last `period` steps,
+oldest first, or one column without a season.
+Only the seasonal term is read from the columns before the last.
+The likelihood is conditional on the history, which is zero unless given, so
+centre the series or pass a history that starts the level near the first value.
+It cannot be replicated.
+[`statespace`](@ref) gives its arrays, with the noise as an extra first
+state.
+
+Parameters: `α`, then `β` with a trend, `φ` with a damped trend and `γ`
+with a season, each in ``(0, 1)``, and `σ` positive.
+The usual extra limits, such as ``\beta < \alpha``, are not imposed.
+
+# Arguments
+- `error`, `trend`, `season`: the ETS codes above.
+
+# Keyword Arguments
+- `period`: the length of the season, given only with a season.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ETS, simulate
+simulate(ETS(:A, :A, :N), (α = 0.5, β = 0.5, σ = 1.0), [1.0, 0.0, 0.0])
+
+# output
+
+3-element Vector{Float64}:
+ 1.0
+ 1.0
+ 1.5
+```
+
+## `GARCH`
+
+    GARCH(p, q)
+
+A generalised autoregressive conditional heteroscedasticity model
+(Bollerslev 1986), whose variance follows the past squared residuals and
+its own past values:
+
+```math
+\sigma^2_t = \omega + \sum_{i=1}^{p} \alpha_i \epsilon^2_{t-i}
+    + \sum_{j=1}^{q} \beta_j \sigma^2_{t-j}.
+```
+
+As in the Python package `arch`, `p` counts the lags of the squared
+residuals and `q` those of the variance.
+The block takes the residuals ``\epsilon_t`` as its input and gives the
+variance ``\sigma^2_t``: a `Convolution` of the past squared residuals,
+then a `Recurrence` on the variance.
+[`observe`](@ref) adds the distribution of the residuals, such as
+`observe(GARCH(1, 1), (v, θ) -> Normal(0, sqrt(v)))`; its `logpdf` scores
+the residuals at the variance they give, and `simulate` and `rand` draw
+each residual through the quantile of the observation at a uniform draw,
+feeding it into the next variance.
+
+Parameters: `ω`, a vector `α` of length `p` and a vector `β` of length
+`q`, all positive.
+The usual extra limit for a stationary variance, ``\sum \alpha + \sum
+\beta < 1``, is not imposed.
+The history is a named tuple `(; input, output)` of the last `p` residuals
+and the last `q` variances; zeros by default, so the likelihood is
+conditional on these.
+The order `p` is at least 1 and `q` at least 0.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: GARCH, simulate
+θ = (ω = 1.0, α = [0.5], β = [0.25])
+simulate(GARCH(1, 1), θ, nothing; input = [2.0, 0.0, 1.0])
+
+# output
+
+3-element Vector{Float64}:
+ 1.0
+ 3.25
+ 1.8125
+```
+
+## `HSGP`
+
+    HSGP(density; m, n, ahead = 0, c = 1.5)
+    HSGP(kernel; m, n, ahead = 0, c = 1.5)
+
+A Gaussian process over `n` steps in the Hilbert space approximation of
+Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
+``[-L, L]``, weighted by the spectral density of a kernel,
+
+```math
+f_t = \sum_{j=1}^m \phi_j(x_t) \sqrt{\sigma^2 S_\ell(\sqrt{\lambda_j})}
+\, \beta_j, \quad
+\phi_j(x) = \frac{\sin(\sqrt{\lambda_j} (x + L))}{\sqrt{L}}, \quad
+\sqrt{\lambda_j} = \frac{\pi j}{2L},
+```
+
+with the ``N`` steps, `n` and those left to forecast, `ahead`, centred,
+``x_t = t - (N + 1) / 2``, and ``L = c (N - 1) / 2``.
+``S_\ell`` is the spectral density of the kernel with length scale ``\ell``,
+in steps, so the covariance of ``f`` approaches ``\sigma^2 k_\ell`` as `m`
+grows.
+
+The weights ``\beta`` are parameters with standard normal priors, so a
+sampler draws the latent path, as for counts through [`observe`](@ref).
+The block has no noise and takes no draws: `simulate(block, θ, nothing)`
+gives its `n` steps.
+[`forecast`](@ref) continues it for up to `ahead` steps, at the same basis
+functions and weights.
+In place of draws the block takes a number of steps, as in
+`forecast(d, y, h, u)`.
+
+[`replicate`](@ref) runs several series, each with its own row of weights, so
+``\beta`` is a matrix with a column per basis function.
+They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
+each series.
+
+To run on a device, move the operators there with `adapt`, as for any block, and
+pass ``\beta`` as an array on the device.
+
+`density(ξ)` is the spectral density of the kernel at unit length scale and
+variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
+
+```math
+k(\tau) = \int S(\xi) e^{2 \pi i \xi \tau} \, d\xi,
+```
+
+so it integrates to one.
+With KernelFunctions.jl loaded, a kernel gives its own density:
+`SqExponentialKernel()`, `ExponentialKernel()` (Matérn 1/2),
+`Matern32Kernel()` or `Matern52Kernel()`.
+[The KernelFunctions page](@ref extension-kernel-functions) fits counts with
+one.
+
+Parameters: the length scale `ℓ` and the standard deviation `σ`, both
+positive, and the weights `β`, a vector of `m` real values.
+
+# Arguments
+- `density`: a function from a frequency to the spectral density there, or a
+  `kernel` from KernelFunctions.jl with unit length scale and variance.
+
+# Keyword Arguments
+- `m`: the number of basis functions.
+  Short length scales need more, and so does a larger `n + ahead`: Riutort-Mayol
+  et al. advise at least ``1.75 L / \ell`` for a squared exponential kernel and
+  ``3.42 L / \ell`` for a Matérn 3/2.
+- `n`: the number of steps.
+- `ahead`: the most steps to forecast after them.
+- `c`: the boundary factor; the basis covers ``c`` times the half range of
+  the steps.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: HSGP, simulate
+using KernelFunctions: Matern32Kernel
+block = HSGP(Matern32Kernel(); m = 10, n = 5)
+f = simulate(block, (ℓ = 2.0, σ = 1.0, β = zeros(10)), nothing)
+f == zeros(5)
+
+# output
+
+true
+```
+
+A density of your own, here that of the squared exponential kernel:
+
+```jldoctest
+using ComposableTimeSeries: HSGP, simulate
+using KernelFunctions: SqExponentialKernel
+θ = (ℓ = 2.0, σ = 1.0, β = [1.0, -0.5, 0.2])
+own = HSGP(ξ -> sqrt(2π) * exp(-2π^2 * ξ^2); m = 3, n = 5)
+theirs = HSGP(SqExponentialKernel(); m = 3, n = 5)
+simulate(own, θ, nothing) ≈ simulate(theirs, θ, nothing)
+
+# output
+
+true
+```
+
+## `INGARCH`
+
+    INGARCH(p, q; loglinear = false)
+
+An integer-valued GARCH model of counts (Ferland, Latour and Oraichi 2006),
+whose mean follows the past counts and its own past values:
+
+```math
+\lambda_t = \omega + \sum_{i=1}^{p} \alpha_i y_{t-i}
+    + \sum_{j=1}^{q} \beta_j \lambda_{t-j}.
+```
+
+With `loglinear = true` it is the log-linear form (Fokianos and Tjøstheim
+2011), on the log of the mean and the log of one plus the counts:
+
+```math
+\nu_t = \omega + \sum_{i=1}^{p} \alpha_i \log(1 + y_{t-i})
+    + \sum_{j=1}^{q} \beta_j \nu_{t-j}, \qquad \lambda_t = e^{\nu_t}.
+```
+
+The block takes the observed counts as its input and gives the mean
+``\lambda_t``: a `Convolution` of the past counts, then a `Recurrence` on
+the mean.
+[`observe`](@ref) adds the distribution of the counts, such as
+`observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))`; its `logpdf` scores the
+counts at the mean they give, and `simulate` and `rand` draw each count
+through the quantile of the observation at a uniform draw, feeding it into
+the next mean.
+The draws are not differentiable in the parameters.
+
+Parameters: `ω`, a vector `α` of length `p` and a vector `β` of length
+`q`, all positive, or all on the real line with `loglinear = true`.
+The usual extra limit for a stationary mean, ``\sum \alpha + \sum \beta <
+1``, is not imposed.
+The history is a named tuple `(; input, output)` of the last `p` counts
+and the last `q` values of the recurrence, ``\lambda`` or ``\nu``; zeros
+by default, so the likelihood is conditional on these.
+The order `p` is at least 1 and `q` at least 0.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: INGARCH, simulate
+θ = (ω = 1.0, α = [0.5], β = [0.25])
+simulate(INGARCH(1, 1), θ, nothing; input = [2.0, 0.0, 4.0])
+
+# output
+
+3-element Vector{Float64}:
+ 1.0
+ 2.25
+ 1.5625
+```
+
+## `IntegratedRandomWalk`
+
+    IntegratedRandomWalk(k)
+
+An integrated random walk of order `k`: `k` states, each the running sum
+of the next, with noise on the last,
+
+```math
+x_{i,t} = x_{i,t-1} + x_{i+1,t-1}, \quad i < k, \qquad
+x_{k,t} = x_{k,t-1} + \sigma \epsilon_t,
+```
+
+with output ``x_{1,t}``.
+Order 1 is a random walk, and order 2 is the discrete prior of a cubic
+smoothing spline.
+The draws are a `1 × T` matrix; the history is the states before the
+first step, a `k × 1` matrix.
+Its likelihood needs a filter.
+
+Parameters: `σ` positive.
+
+# Arguments
+- `k`: the order, at least 1.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: IntegratedRandomWalk, simulate
+simulate(IntegratedRandomWalk(2), (; σ = 1.0), [1.0 0.0 0.0 0.0])
+
+# output
+
+4-element Vector{Float64}:
+ 0.0
+ 1.0
+ 2.0
+ 3.0
+```
+
+## `LocalLevelModel`
+
+    LocalLevelModel()
+
+A local level model: a random walk level plus irregular noise,
+`add(level = RandomWalk(), irregular = WhiteNoise())`.
+
+Parameters: `level = (; σ)` and `irregular = (; σ)`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalLevelModel, parameter_space
+keys(parameter_space(LocalLevelModel()))
+
+# output
+
+(:level, :irregular)
+```
+
+## `LocalLinearTrendModel`
+
+    LocalLinearTrendModel(; damped = false)
+
+A local linear trend model: a [`LocalTrend`](@ref) plus irregular noise,
+`add(trend = LocalTrend(; damped), irregular = WhiteNoise())`.
+With `damped = true` it is the damped trend model.
+
+Parameters: `trend = (; σ_level, σ_slope)`, with `φ` when damped, and
+`irregular = (; σ)`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalLinearTrendModel, parameter_space
+keys(parameter_space(LocalLinearTrendModel(; damped = true)))
+
+# output
+
+(:trend, :irregular)
+```
+
+## `LocalTrend`
+
+    LocalTrend(; damped = false)
+
+A local linear trend: a level and a slope, each with its own noise,
+
+```math
+\mu_t = \mu_{t-1} + \beta_{t-1} + \sigma_\mu \epsilon_{1,t}, \quad
+\beta_t = \phi \beta_{t-1} + \sigma_\beta \epsilon_{2,t},
+```
+
+with output ``\mu_t``, and ``\phi = 1`` unless `damped = true`.
+The draws are a `2 × T` matrix, level first; the history is the level and
+slope before the first step, a `2 × 1` matrix.
+It has no inverse, so its likelihood needs a filter.
+
+Parameters: `σ_level` and `σ_slope` positive, and with damping `φ` in
+``(0, 1)``.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalTrend, simulate
+ε = [0.0 0.0 0.0; 1.0 0.0 0.0]
+simulate(LocalTrend(), (σ_level = 1.0, σ_slope = 1.0), ε)
+
+# output
+
+3-element Vector{Float64}:
+ 0.0
+ 1.0
+ 2.0
+```
+
 ## `MA`
 
-    MA(q; noise = true)
+    MA(q; noise = true, invertible = false)
 
 A moving average of order `q`:
 
@@ -160,7 +853,16 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `θ`, a vector of length `q` on the real line, and, with noise,
 `σ` positive.
-The history is the last `q` values of ``u``.
+With `invertible = true`, `θ` is mapped from unconstrained values through
+partial autocorrelations, as for a stationary [`AR`](@ref) with the sign
+flipped, so every value gives an invertible moving average; by default `θ`
+is unbounded.
+With DistributionsInference.jl, a prior on `θ` is then one on each of these,
+as for a stationary autoregression.
+For coefficients that change over time, pass `θ` as a matrix with `q` rows
+and a column for each step.
+The history is the last `q` values of ``u``, so standard draws from before
+the first step are multiplied by `σ` first.
 The order `q` is at least 0; with `q = 0` the input passes through.
 
 # Examples
@@ -207,7 +909,7 @@ simulate(RandomWalk(), (; σ = 2.0), [1.0, -1.0]; history = [5.0])
 
 ## `SARIMA`
 
-    SARIMA((p, d, q), (P, D, Q), s)
+    SARIMA((p, d, q), (P, D, Q), s; stationary = false, invertible = false)
 
 A seasonal ARIMA model with period `s`:
 
@@ -217,9 +919,8 @@ A seasonal ARIMA model with period `s`:
 ```
 
 This is `chain(MA(q), SeasonalMA(Q, s; noise = false),
-AR(p; noise = false), SeasonalAR(P, s; noise = false), Difference(d),
-Difference(D; period = s))`, with `Normal(0, σ)` as the default noise model
-for [`loglik`](@ref).
+AR(p; noise = false), SeasonalAR(P, s; noise = false), Differencing(d),
+Differencing(D; period = s))`.
 
 Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 
@@ -228,11 +929,17 @@ Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`.
 - `(P, D, Q)`: the seasonal orders.
 - `s`: the period.
 
+# Keyword Arguments
+- `stationary`: whether to keep both autoregressions in their
+  stationary regions, as for [`AR`](@ref).
+- `invertible`: whether to keep both moving averages in their
+  invertible regions, as for [`MA`](@ref).
+
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: SARIMA, parameters
-keys(parameters(SARIMA((1, 0, 1), (1, 1, 0), 12)))
+using ComposableTimeSeries: SARIMA, parameter_space
+keys(parameter_space(SARIMA((1, 0, 1), (1, 1, 0), 12)))
 
 # output
 
@@ -241,7 +948,7 @@ keys(parameters(SARIMA((1, 0, 1), (1, 1, 0), 12)))
 
 ## `SeasonalAR`
 
-    SeasonalAR(P, s; noise = true)
+    SeasonalAR(P, s; noise = true, stationary = false)
 
 A seasonal autoregression of order `P` and period `s`:
 
@@ -253,6 +960,7 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `Φ`, a vector of length `P` on the real line, and, with noise,
 `σ` positive.
+`stationary = true` keeps `Φ` in the stationary region, as for [`AR`](@ref).
 The history is the last `P s` outputs.
 The order `P` is at least 0 and the period `s` at least 1.
 
@@ -273,7 +981,7 @@ simulate(SeasonalAR(1, 2), (Φ = [0.5], σ = 1.0), [1.0, 1.0, 0.0, 0.0])
 
 ## `SeasonalMA`
 
-    SeasonalMA(Q, s; noise = true)
+    SeasonalMA(Q, s; noise = true, invertible = false)
 
 A seasonal moving average of order `Q` and period `s`:
 
@@ -285,6 +993,7 @@ where ``u_t`` is the input plus, with `noise = true`, ``\sigma \epsilon_t``.
 
 Parameters: `Θ`, a vector of length `Q` on the real line, and, with noise,
 `σ` positive.
+`invertible = true` keeps `Θ` in the invertible region, as for [`MA`](@ref).
 The history is the last `Q s` values of ``u``.
 The order `Q` is at least 0 and the period `s` at least 1.
 
@@ -302,6 +1011,370 @@ simulate(SeasonalMA(1, 2), (Θ = [0.5], σ = 1.0), [1.0, 0.0, 0.0])
  0.5
 ```
 
+## `SeasonalVAR`
+
+    SeasonalVAR(m, P, s; noise = true)
+
+A seasonal vector autoregression of order `P` and period `s` over `m`
+series:
+
+```math
+y_t = \sum_{k=1}^{P} \Phi_k y_{t-ks} + u_t,
+```
+
+where ``\Phi_k`` is the ``m \times m`` coupling at lag ``k s`` and ``u_t``
+is the input plus, with `noise = true`, ``\sigma \odot \epsilon_t``.
+
+Parameters: `Φ`, an `m × m × P` array on the real line, and, with noise,
+`σ`, a positive vector with one scale per series.
+The history is the last `P s` outputs, oldest first.
+Matrices and noise are as for [`VAR`](@ref).
+
+# Arguments
+- `m`: the number of series.
+- `P`: the order.
+- `s`: the period.
+
+# Keyword Arguments
+- `noise`: whether the block adds its own noise.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: SeasonalVAR, simulate
+Φ = reshape([0.5 0.0; 0.0 0.5], 2, 2, 1)
+ε = [1.0 0.0 0.0; 1.0 0.0 0.0]
+simulate(SeasonalVAR(2, 1, 2), (; Φ, σ = [1.0, 1.0]), ε)
+
+# output
+
+2×3 Matrix{Float64}:
+ 1.0  0.0  0.5
+ 1.0  0.0  0.5
+```
+
+## `SeasonalVMA`
+
+    SeasonalVMA(m, Q, s; noise = true)
+
+A seasonal vector moving average of order `Q` and period `s` over `m`
+series:
+
+```math
+y_t = u_t + \sum_{k=1}^{Q} \Theta_k u_{t-ks},
+```
+
+where ``\Theta_k`` is the ``m \times m`` coupling at lag ``k s`` and
+``u_t`` is the input plus, with `noise = true`, ``\sigma \odot \epsilon_t``.
+
+Parameters: `Θ`, an `m × m × Q` array on the real line, and, with noise,
+`σ`, a positive vector with one scale per series.
+The history is the last `Q s` values of ``u``, oldest first.
+Matrices and noise are as for [`VAR`](@ref).
+
+# Arguments
+- `m`: the number of series.
+- `Q`: the order.
+- `s`: the period.
+
+# Keyword Arguments
+- `noise`: whether the block adds its own noise.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: SeasonalVMA, simulate
+Θ = reshape([0.5 0.0; 0.0 0.5], 2, 2, 1)
+ε = [1.0 0.0 0.0; 1.0 0.0 0.0]
+simulate(SeasonalVMA(2, 1, 2), (; Θ, σ = [1.0, 1.0]), ε)
+
+# output
+
+2×3 Matrix{Float64}:
+ 1.0  0.0  0.5
+ 1.0  0.0  0.5
+```
+
+## `StateSpaceGP`
+
+    StateSpaceGP(kernel)
+
+A Gaussian process with a Matérn kernel at unit steps, in its exact
+state-space form (Hartikainen and Särkkä 2010), so a Kalman filter scores
+it at a cost linear in the series length.
+
+The state holds the process and its first ``p - 1`` derivatives, with
+``p = \nu + 1/2``, and the output is the process.
+Each step multiplies the state by ``A = e^{F / \ell}`` and adds noise of
+covariance ``P_\infty - A P_\infty A^\top``, where ``F`` is the drift of
+the kernel's stochastic differential equation at unit length scale and
+``P_\infty`` the stationary covariance, so a state drawn from
+``P_\infty`` stays stationary.
+The draws are a ``p \times T`` matrix and the history the state before the
+first step.
+Its likelihood needs a filter, which starts from ``P_\infty``.
+For counts, where the latent path is sampled, see [`HSGP`](@ref).
+
+It needs TemporalGPs.jl and KernelFunctions.jl to be loaded, and takes
+`Matern12Kernel()`, `Matern32Kernel()` or `Matern52Kernel()`, whose drifts
+and stationary covariances come from TemporalGPs.jl.
+[The TemporalGPs page](@ref extension-temporal-gps) fits one to a series.
+
+Parameters: `σ`, the marginal standard deviation, and `ℓ`, the length
+scale in steps, both positive.
+
+# Arguments
+- `kernel`: a Matérn KernelFunctions.jl kernel with unit length scale and
+  variance.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: StateSpaceGP, statespace
+using KernelFunctions: Matern12Kernel
+using TemporalGPs: TemporalGPs
+ss = statespace(StateSpaceGP(Matern12Kernel()), (σ = 1.0, ℓ = 2.0))
+ss.T[1, 1] ≈ exp(-1 / 2)
+
+# output
+
+true
+```
+
+## `StochasticVolatility`
+
+    StochasticVolatility(p = 1)
+
+A stochastic volatility model (Kim, Shephard and Chib 1998), whose log
+variance follows an autoregression:
+
+```math
+y_t = \tau e^{h_t / 2} \epsilon_t, \qquad
+h_t = \sum_{l=1}^{p} \phi_l h_{t-l} + \sigma \eta_t,
+```
+
+with ``\epsilon_t`` and ``\eta_t`` standard normal.
+It is `observe(link(AR(p), exp), obs)`, with `obs` the normal distribution
+of ``y_t`` given the variance ``e^{h_t}``, so `logpdf` of the model bound
+to latent draws, `model(θ; latent = η)`, scores the series given ``h``.
+
+Parameters: those of [`AR`](@ref), `φ` and `σ`, and the scale `τ`,
+positive.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: StochasticVolatility, parameter_space
+keys(parameter_space(StochasticVolatility()))
+
+# output
+
+(:φ, :σ, :τ)
+```
+
+## `TrigSeasonal`
+
+    TrigSeasonal(s)
+
+A trigonometric seasonal of period `s`: one stochastic rotation for each
+harmonic ``j = 1, \dots, \lfloor s/2 \rfloor`` at frequency
+``\lambda_j = 2 \pi j / s``, every state with noise of scale ``\sigma``,
+and output the sum of the first state of each harmonic.
+For even `s` the last harmonic has one state, so there are `s - 1` states.
+The draws are an `(s - 1) × T` matrix and the history an `(s - 1) × 1`
+matrix.
+
+Parameters: `σ` positive.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: TrigSeasonal, simulate
+y = simulate(TrigSeasonal(4), (; σ = 1.0), [1.0 0.0 0.0 0.0; zeros(2, 4)])
+round.(y; digits = 12) .+ 0.0
+
+# output
+
+4-element Vector{Float64}:
+  1.0
+  0.0
+ -1.0
+  0.0
+```
+
+## `VAR`
+
+    VAR(m, p; noise = true)
+
+A vector autoregression of order `p` over `m` series:
+
+```math
+y_t = \sum_{l=1}^{p} \phi_l y_{t-l} + u_t,
+```
+
+where ``y_t`` holds the `m` series at step ``t``, ``\phi_l`` is the
+``m \times m`` coupling at lag ``l`` and ``u_t`` is the input plus, with
+`noise = true`, ``\sigma \odot \epsilon_t``.
+
+Draws, inputs, outputs and history are matrices with one row per series.
+Parameters: `φ`, an `m × m × p` array on the real line with `φ[i, j, l]`
+the effect of series `j` at lag `l` on series `i`, and, with noise, `σ`, a
+positive vector with one scale per series.
+The history is the last `p` outputs, oldest first.
+The noise is normal and independent across series by default; pass
+`noise = θ -> MvNormal(Σ)` for correlated noise.
+
+# Arguments
+- `m`: the number of series.
+- `p`: the order.
+
+# Keyword Arguments
+- `noise`: whether the block adds its own noise.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: VAR, simulate
+φ = reshape([0.5 0.2; 0.0 0.5], 2, 2, 1)
+simulate(VAR(2, 1), (; φ, σ = [1.0, 1.0]), [1.0 0.0; 1.0 0.0])
+
+# output
+
+2×2 Matrix{Float64}:
+ 1.0  0.7
+ 1.0  0.5
+```
+
+## `VARIMA`
+
+    VARIMA(m, p, d, q)
+
+A vector ARIMA model over `m` series:
+
+```math
+\phi(B) (1 - B)^d y_t = \theta(B) (\sigma \odot \epsilon_t).
+```
+
+This is `chain(VMA(m, q), VAR(m, p; noise = false), Differencing(d))`.
+
+Parameters: `θ`, `σ` and `φ`, as for [`VSARIMA`](@ref).
+
+# Arguments
+- `m`: the number of series.
+- `p`, `d`, `q`: the orders.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: VARIMA, parameter_space
+keys(parameter_space(VARIMA(2, 1, 1, 1)))
+
+# output
+
+(:θ, :σ, :φ)
+```
+
+## `VMA`
+
+    VMA(m, q; noise = true)
+
+A vector moving average of order `q` over `m` series:
+
+```math
+y_t = u_t + \sum_{l=1}^{q} \theta_l u_{t-l},
+```
+
+where ``\theta_l`` is the ``m \times m`` coupling at lag ``l`` and ``u_t``
+is the input plus, with `noise = true`, ``\sigma \odot \epsilon_t``.
+
+Parameters: `θ`, an `m × m × q` array on the real line with `θ[i, j, l]`
+the effect of the input of series `j` at lag `l` on series `i`, and, with
+noise, `σ`, a positive vector with one scale per series.
+The history is the last `q` values of ``u``, oldest first.
+Matrices and noise are as for [`VAR`](@ref).
+
+# Arguments
+- `m`: the number of series.
+- `q`: the order.
+
+# Keyword Arguments
+- `noise`: whether the block adds its own noise.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: VMA, simulate
+θ = reshape([0.5 0.2; 0.0 0.5], 2, 2, 1)
+simulate(VMA(2, 1), (; θ, σ = [1.0, 1.0]), [1.0 0.0; 1.0 0.0])
+
+# output
+
+2×2 Matrix{Float64}:
+ 1.0  0.7
+ 1.0  0.5
+```
+
+## `VSARIMA`
+
+    VSARIMA(m, (p, d, q), (P, D, Q), s)
+
+A seasonal vector ARIMA model over `m` series with period `s`:
+
+```math
+\phi(B) \Phi(B^s) (1 - B)^d (1 - B^s)^D y_t =
+    \theta(B) \Theta(B^s) (\sigma \odot \epsilon_t),
+```
+
+where each lag polynomial has ``m \times m`` couplings as coefficients and
+each series is differenced on its own.
+
+This is `chain(VMA(m, q), SeasonalVMA(m, Q, s; noise = false),
+VAR(m, p; noise = false), SeasonalVAR(m, P, s; noise = false),
+Differencing(d), Differencing(D; period = s))`.
+
+Parameters: `θ`, `σ`, `Θ`, `φ` and `Φ`, as for [`SARIMA`](@ref) but with an
+`m × m` coupling per lag and one scale per series.
+
+# Arguments
+- `m`: the number of series.
+- `(p, d, q)`: the non-seasonal orders.
+- `(P, D, Q)`: the seasonal orders.
+- `s`: the period.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: VSARIMA, parameter_space
+keys(parameter_space(VSARIMA(2, (1, 0, 1), (1, 1, 0), 12)))
+
+# output
+
+(:θ, :σ, :Θ, :φ, :Φ)
+```
+
+## `WhiteNoise`
+
+    WhiteNoise()
+
+Independent noise, ``y_t = u_t + \sigma \epsilon_t``, for the irregular
+term of a structural model.
+
+Parameters: `σ` positive.
+It keeps no history.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: WhiteNoise, simulate
+simulate(WhiteNoise(), (; σ = 2.0), [1.0, -1.0])
+
+# output
+
+2-element Vector{Float64}:
+  2.0
+ -2.0
+```
+
 ## `add`
 
     add(; blocks...)
@@ -310,8 +1383,8 @@ The sum of named blocks, each run on the same input with its own noise.
 
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
-A sum has no inverse, so [`innovations`](@ref) and [`loglik`](@ref) raise
-an error for it until the Kalman filter arrives.
+A sum has no inverse, so [`innovations`](@ref) raises an error for it and its
+likelihood needs a filter.
 
 # Keyword Arguments
 - `blocks`: the blocks, each under its own name.
@@ -331,6 +1404,36 @@ simulate(m, θ, (level = [1.0, 0.0], cycle = [1.0, 0.0]))
  1.5
 ```
 
+## `blocks`
+
+    blocks(model)
+
+The blocks of `model` in the order they run, as a tuple.
+
+A [`chain`](@ref), such as [`ARIMA`](@ref), gives the blocks it was built
+from, with those of a chain inside it in their place.
+A [`replicate`](@ref) model gives the blocks that each series runs.
+Any other model is a single block, including a sum or a regression.
+
+[`parameter_space`](@ref) and [`nhistory`](@ref) of each block give its
+parameters and the number of values it starts from, and the history of a chain
+of single blocks is a tuple in the same order.
+
+# Arguments
+- `model`: the model.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: ARIMA, blocks, nhistory, parameter_space
+bs = blocks(ARIMA(2, 1, 1))
+map(b -> (keys(parameter_space(b)), nhistory(b)), bs)
+
+# output
+
+(((:θ, :σ), 1), ((:φ,), 2), ((), 1))
+```
+
 ## `build`
 
     build(block, θ)
@@ -342,7 +1445,7 @@ input).
 # Arguments
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Examples
 
@@ -366,7 +1469,6 @@ noise enters at the start.
 Its parameters are those of its blocks, merged into one named tuple; two
 blocks with a parameter of the same name raise an error.
 Its history is a tuple with one history per block, each as for that block.
-The chain keeps the default noise model of its first block, if it has one.
 
 # Arguments
 - `blocks`: the blocks, first to last.
@@ -374,12 +1476,174 @@ The chain keeps the default noise model of its first block, if it has one.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: chain, MA, AR, Difference, parameters
-keys(parameters(chain(MA(1), AR(1; noise = false), Difference(1))))
+using ComposableTimeSeries: chain, MA, AR, Differencing, parameter_space
+keys(parameter_space(chain(MA(1), AR(1; noise = false), Differencing(1))))
 
 # output
 
 (:θ, :σ, :φ)
+```
+
+## `custom`
+
+    custom(forward; parameter_space, nhistory, inverse = nothing, noise = true)
+
+A block from a user's own ComposableRecurrences operators.
+
+`forward(θ)` returns the operator from the input to the output, and
+`inverse(θ)`, if given, the operator back.
+Each is a `Recurrence` or a `Convolution`, so a user-written operator
+joins a model this way.
+The inverse must undo the forward operator from the same history.
+Without an inverse, [`innovations`](@ref) and `logpdf` raise an error.
+To add a block as a new type instead, implement the
+[`AbstractBlock`](@ref) interface.
+
+# Arguments
+- `forward`: a function from the parameter values to the forward operator.
+
+# Keyword Arguments
+- `parameter_space`: a named tuple of TransformVariables transformations; with
+  noise it includes `σ`, the scale of the noise.
+- `nhistory`: the number of past values the operators start from.
+- `inverse`: a function from the parameter values to the inverse operator,
+  or `nothing`.
+- `noise`: whether the block adds `σ` times a standard draw to its input.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: custom, simulate
+using ComposableRecurrences: Recurrence
+using TransformVariables: as, asℝ, asℝ₊
+ar = custom(
+    θ -> Recurrence(θ.φ); parameter_space = (φ = as(Vector, asℝ, 1), σ = asℝ₊),
+    nhistory = 1
+)
+simulate(ar, (φ = [0.5], σ = 1.0), [1.0, 0.0])
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 0.5
+```
+
+## `forecast`
+
+    forecast(d, y, ε; input = nothing, ε0 = nothing)
+
+The steps after the series `y` under the bound model `d`, driven by the
+standard draws `ε`.
+
+The last values of `y`, or for a moving average its last innovations, give the
+model's state at the end of `y`, and the forecast continues from that state.
+A model with coefficients that change over time raises an error, as its
+coefficients end with `y`.
+Draws of zero give the forecast without further noise; draws from the
+noise model divided by [`noise_scale`](@ref) give a sample path.
+
+A model bound to a filter, `model(θ; filter = KalmanFilter())` with
+GeneralisedFilters.jl loaded, starts from its filtered state at the end of
+`y`, ``\mu + L \epsilon_0`` with ``L L^\top`` its covariance, and steps its
+[`statespace`](@ref) form.
+Its draws `ε` are a matrix with one row per noise term of that form, and
+standard normal `ε` and `ε0` give draws from the forecast distribution.
+
+# Arguments
+- `d`: a model bound to its parameter values, `model(θ; ...)`.
+- `y`: the observed series, as for `logpdf(d, y)`.
+- `ε`: the standard draws for the steps ahead, as for [`simulate`](@ref).
+
+# Keyword Arguments
+- `input`: the input for the steps ahead, such as covariates, or
+  `nothing`.
+- `ε0`: for a model bound to a filter, standard draws for the filtered
+  state, one per state; zeros, the filtered mean, when `nothing`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: AR, forecast
+d = AR(1)((φ = [0.5], σ = 1.0))
+forecast(d, [1.0, 2.0], zeros(2))
+
+# output
+
+2-element Vector{Float64}:
+ 1.0
+ 0.5
+```
+
+    forecast(d, y, ε, u; input = nothing)
+
+The observations after `y` under the bound observed model `d`, from the
+latent draws `ε` and the uniform draws `u`.
+
+The latent draws bound to `d` give the state of the observed block at the
+end of `y`, and the block continues from it with `ε`.
+A feedback block, such as [`INGARCH`](@ref), takes its state from `y`
+itself and continues with `ε = nothing`, each draw fed into the next mean.
+Each step's observation is the quantile of its observation distribution at
+that step's uniform draw, as for `simulate(observed, θ, ε, u)`.
+
+# Arguments
+- `d`: an observed model bound to its parameter values and latent draws,
+  `observed(θ; latent)`.
+- `y`: the observations, as for `logpdf(d, y)`.
+- `ε`: the standard draws of the observed block for the steps ahead.
+- `u`: one uniform draw in ``(0, 1)`` per step ahead.
+
+# Keyword Arguments
+- `input`: the input for the steps ahead, or `nothing`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: observe, link, RandomWalk, forecast
+using Distributions: Poisson
+counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))
+d = counts((; σ = 0.1); latent = zeros(3))
+forecast(d, [1, 0, 2], zeros(2), [0.5, 0.9])
+
+# output
+
+2-element Vector{Int64}:
+ 1
+ 2
+```
+
+    forecast([rng], d, y, h::Integer; input = nothing)
+
+One random path of the `h` steps after the series `y` under the bound model
+`d`.
+
+It draws the noise from the model's noise distribution, and for a model bound
+to a filter also the state at the end of `y`.
+For an observed model it draws the noise of the block, then each observation.
+`forecast(d, y, zeros(h))` gives the path with no further noise instead.
+
+# Arguments
+- `rng`: the random number generator, the default one when left out.
+- `d`: a model bound to its parameter values, `model(θ; ...)`.
+- `y`: the observed series, as for `logpdf(d, y)`.
+- `h`: the number of steps ahead.
+
+# Keyword Arguments
+- `input`: the input for the steps ahead, such as covariates, or `nothing`.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: AR, forecast
+using Random: Xoshiro
+d = AR(1)((φ = [0.5], σ = 1.0))
+paths = [forecast(Xoshiro(i), d, [1.0, 2.0], 5) for i in 1:100]
+length(paths[1])
+
+# output
+
+5
 ```
 
 ## `innovations`
@@ -395,19 +1659,15 @@ This passes `y` through the inverse operator and subtracts `input`.
 # Arguments
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 - `y`: the output series.
 
 # Keyword Arguments
 - `input`: a series subtracted after the inverse operator, or
   `nothing`.
-- `history`: the [`nstate`](@ref) values before the first step, oldest
+- `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
-- `operators`: the operators to run, by default [`build`](@ref) of
-  `block` and `θ`.
-  To run on a device, pass them moved there with
-  `Adapt.adapt(ArrayType, build(block, θ))`, as for any
-  ComposableRecurrences operator.
+- `operators`: the operators to run, as for [`simulate`](@ref).
 
 # Examples
 
@@ -423,14 +1683,62 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
  0.0
 ```
 
+## `linear_gaussian`
+
+    linear_gaussian(block, θ; cov = nothing, mean = zeros)
+
+The linear Gaussian state-space model of `block` at parameter values `θ`,
+as a GeneralisedFilters.jl model.
+It needs GeneralisedFilters.jl to be loaded.
+
+The model takes GeneralisedFilters.jl's Kalman filter and smoother,
+`KalmanFilter()` and `KalmanSmoother()`, with the observations as a vector
+of length-one vectors.
+Its arrays come from [`statespace`](@ref), with the initial state
+``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})`` and no observation
+noise.
+For the log likelihood alone, bind the filter:
+`logpdf(block(θ; filter = KalmanFilter()), y)`.
+[The GeneralisedFilters page](@ref extension-generalised-filters) filters a
+series with it.
+
+# Arguments
+- `block`: a block with a state-space form.
+- `θ`: the parameter values.
+
+# Keyword Arguments
+- `cov`: the covariance of the initial state, an ``m \times m`` matrix for
+  ``m`` states.
+  By default it is that of the stationary distribution at `θ`, and a state
+  without one, such as a random walk, needs `cov`.
+- `mean`: the mean of the initial state, zeros by default.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalLevelModel, linear_gaussian
+using GeneralisedFilters: KalmanFilter, marginal_loglikelihood
+θ = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+model = linear_gaussian(LocalLevelModel(), θ; cov = [1.0 0.0; 0.0 0.0])
+round(marginal_loglikelihood(model, KalmanFilter(), [[0.1], [0.4]]); digits = 4)
+
+# output
+
+-1.7764
+```
+
 ## `link`
 
     link(block, f)
 
 The output of `block` passed through `f` at each step.
 
-The inverse applies `InverseFunctions.inverse(f)`, so `f` needs one, as
-`exp` and `log` have.
+The inverse applies `InverseFunctions.inverse(f)`, and the log likelihood
+adds the log Jacobian of that inverse from
+`ChangesOfVariables.with_logabsdet_jacobian`, as `exp` and `log` have.
+`link` raises an error if `f` lacks either.
+A series with a value that `f` cannot give, such as zero for `exp`, has a log
+density of `-Inf`.
 
 # Arguments
 - `block`: the block.
@@ -449,40 +1757,71 @@ simulate(link(RandomWalk(), exp), (; σ = 1.0), [0.0, 1.0])
  2.718281828459045
 ```
 
-## `loglik`
+## `loadings`
 
-    loglik(block, θ, y[, noise]; input = nothing, history = nothing,
-        operators = build(block, θ))
+    loadings(block, k, m)
 
-The log likelihood of `y` conditional on `history` and `input`.
+The `k` series of `block` loaded onto `m` series:
+
+```math
+y_t = \Lambda x_t,
+```
+
+where ``x_t`` holds the `k` outputs of `block` at step ``t`` and
+``\Lambda`` is the ``m \times k`` matrix of loadings.
+
+A few latent factors loaded onto many series, plus noise for each series,
+is a dynamic factor model, as [`DynamicFactorModel`](@ref) builds.
+Its parameters are those of `block` and `Λ`, an `m × k` array on the real
+line, and its draws and history are those of `block`.
+It has no inverse, so its likelihood needs a filter and a state-space form of
+`block`.
+The scales of `Λ` and of the factors' noise are not separately identified;
+fix one of them when fitting.
 
 # Arguments
-- `block`: a block with noise.
-- `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
-- `y`: the output series.
-- `noise`: a function from `θ` to the distribution of the noise at each
-  step, a Distributions.jl distribution or any object with a
-  `Distributions.logpdf` method.
-  A noise type from another package needs to extend `Distributions.logpdf`,
-  so that package depends on Distributions.
-  Only named models such as [`ARIMA`](@ref) give a default.
-
-# Keyword Arguments
-- `input`, `history`, `operators`: as for [`innovations`](@ref).
+- `block`: a block whose output has `k` rows, such as [`VAR`](@ref).
+- `k`: the number of series of `block`.
+- `m`: the number of series it is loaded onto.
 
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, loglik
-using Distributions: Normal
-y = [1.0, 0.5, 0.25]
-loglik(AR(1), (φ = [0.5], σ = 1.0), y, θ -> Normal(0, θ.σ)) ≈
-    sum(e -> -e^2 / 2 - log(2π) / 2, [1.0, 0.0, 0.0])
+using ComposableTimeSeries: loadings, VAR, simulate
+m = loadings(VAR(1, 1), 1, 2)
+θ = (φ = fill(0.5, 1, 1, 1), σ = [1.0], Λ = reshape([1.0, 2.0], 2, 1))
+simulate(m, θ, [1.0 0.0])
 
 # output
 
-true
+2×2 Matrix{Float64}:
+ 1.0  0.5
+ 2.0  1.0
+```
+
+## `nhistory`
+
+    nhistory(block)
+
+The number of past values that `block` starts from.
+
+The same values serve as history for both the forward and the inverse
+operator.
+A block made of other blocks gives a tuple or named tuple with one entry per
+part.
+
+# Arguments
+- `block`: the block.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: AR, nhistory
+nhistory(AR(3))
+
+# output
+
+3
 ```
 
 ## `nnoise`
@@ -497,8 +1836,8 @@ The number of standard draws that `block` takes at each step.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, Difference, nnoise
-(nnoise(AR(1)), nnoise(AR(1; noise = false)), nnoise(Difference(1)))
+using ComposableTimeSeries: AR, Differencing, nnoise
+(nnoise(AR(1)), nnoise(AR(1; noise = false)), nnoise(Differencing(1)))
 
 # output
 
@@ -517,7 +1856,7 @@ Only a block with noise defines it.
 # Arguments
 - `block`: a block with noise.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 
 # Examples
 
@@ -530,53 +1869,39 @@ noise_scale(AR(1), (φ = [0.5], σ = 2.0))
 2.0
 ```
 
-## `nstate`
-
-    nstate(block)
-
-The number of past values that `block` starts from.
-
-The same values serve as history for both the forward and the inverse
-operator.
-
-# Arguments
-- `block`: the block.
-
-# Examples
-
-```jldoctest
-using ComposableTimeSeries: AR, nstate
-nstate(AR(3))
-
-# output
-
-3
-```
-
 ## `observe`
 
-    observe(block, obs; parameters = (;))
+    observe(block, obs; parameter_space = (;))
 
 Observations of the output of `block`.
 
 `obs(μ, θ)` gives the distribution of the observation at a step whose
 output is `μ`: a Distributions.jl distribution or any object with
-`Distributions.logpdf` and `Distributions.quantile` methods.
+`DensityInterface.logdensityof` and `Distributions.quantile` methods.
 The observed model's parameters are those of `block` merged with
-`parameters`, the observation model's own transformations.
+`parameter_space`, the observation model's own transformations.
 
 Simulate with `simulate(observed, θ, ε, u)`, where `u` are uniform draws
-passed through the observation quantile, and score with
-`loglik(observed, θ, y, ε)`, the log density of `y` given the output from
-draws `ε`.
-Both take the keyword arguments of [`simulate`](@ref).
+passed through the observation quantile.
+`observed(θ; latent = ε)` is the distribution of the observations given
+the output from the latent draws `ε`, for `logpdf` and `rand`.
+Both also take the keyword arguments of [`simulate`](@ref).
+
+A feedback block, such as [`INGARCH`](@ref) or [`GARCH`](@ref), takes the
+observations as its input, so its output follows them and it takes no
+latent draws.
+`observed(θ)` scores the observations at the output they give, and
+`simulate(observed, θ, nothing, u)` draws each observation in turn,
+feeding it into the next output.
+[The GPU page](@ref extension-gpuarrays-core) scores such a model on a
+device.
 
 # Arguments
 - `block`: the block whose output is observed.
 - `obs`: a function from an output and the parameters to a distribution.
 
 # Keyword Arguments
-- `parameters`: a named tuple of TransformVariables transformations for
+- `parameter_space`: a named tuple of TransformVariables transformations for
   the observation model.
 
 # Examples
@@ -594,15 +1919,12 @@ simulate(m, (; σ = 1.0), [0.0, 1.0], [0.5, 0.5])
  3
 ```
 
-## `parameters`
+## `parameter_space`
 
-    parameters(block)
+    parameter_space(block)
 
 The parameters of `block`, as a named tuple of TransformVariables
 transformations from unconstrained values.
-
-Each transformation fixes its shape in its type, so the parameters are
-type stable when built inside a differentiated function.
 
 # Arguments
 - `block`: the block.
@@ -610,13 +1932,57 @@ type stable when built inside a differentiated function.
 # Examples
 
 ```jldoctest
-using ComposableTimeSeries: AR, parameters
+using ComposableTimeSeries: AR, parameter_space
 using TransformVariables: as, dimension
-dimension(as(parameters(AR(2))))
+dimension(as(parameter_space(AR(2))))
 
 # output
 
 3
+```
+
+## `regress`
+
+    regress(block, covariates)
+
+A block plus the effect of covariates: regression with errors that follow
+`block`.
+
+```math
+y_t = \eta_t + \sum_{j} \sum_{l} \beta_{j,l} x_{j,t-l},
+```
+
+where ``\eta_t`` is the output of `block`.
+With an ARIMA block this is regression with ARIMA errors, the same model as
+R's `arima(xreg = )`.
+The model's input is the covariate matrix, and the inverse removes the
+covariate effect before the inverse of `block`, so [`innovations`](@ref)
+and `logpdf` work when they work for `block`.
+The parameters are those of `block` and `β`, and the history is a tuple of
+the history of `block` and that of the covariates.
+
+Unlike R's `arima(xreg = )`, `logpdf` is conditional on the history, and there
+is no intercept unless a covariate of ones gives one.
+The history of `block` is that of the errors ``\eta``, so subtract the
+covariate effect from observed values before passing them as history.
+
+# Arguments
+- `block`: the block for the errors.
+- `covariates`: a [`Covariates`](@ref) block.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: regress, Covariates, AR, simulate
+m = regress(AR(1), Covariates(1))
+simulate(m, (φ = [0.5], σ = 1.0, β = fill(2.0, 1, 1)), [1.0, 0.0];
+    input = [1.0 1.0])
+
+# output
+
+2-element Vector{Float64}:
+ 3.0
+ 2.5
 ```
 
 ## `replicate`
@@ -625,7 +1991,10 @@ dimension(as(parameters(AR(2))))
 
 `n` series of `block` with shared parameters, run as the rows of one call.
 
-Draws, inputs, outputs and history are matrices with one row per series.
+Draws, inputs, outputs and history are matrices with one row per series, and so
+are the weights of an [`HSGP`](@ref).
+A block with a vector state, such as [`LocalTrend`](@ref), already uses the
+rows of its draws, so it cannot be replicated.
 
 # Arguments
 - `block`: the block each series follows.
@@ -647,30 +2016,36 @@ simulate(replicate(AR(1), 2), (φ = [0.5], σ = 1.0), [1.0 0.0; 2.0 0.0])
 ## `simulate`
 
     simulate(block, θ, ε; input = nothing, history = nothing,
-        operators = build(block, θ))
+        operators = build(block, θ), record = nothing)
 
 The output of `block` with parameter values `θ`.
 
 The block adds its noise, the standard draws `ε` times its scale, to
 `input` and passes the sum through its forward operator.
+With `record = ComposableRecurrences.Resume()` it returns `(; y, state)`,
+where `state` is the history the steps after `y` start from.
+Passing `state` as `history` continues the series, as one call over both
+ranges would.
 
 # Arguments
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
-  [`parameters`](@ref).
+  [`parameter_space`](@ref).
 - `ε`: the standard draws, a vector with one per step, or `nothing`.
   A block without noise takes `nothing` and needs `input`.
 
 # Keyword Arguments
 - `input`: a series added to the noise before the forward operator, or
   `nothing`.
-- `history`: the [`nstate`](@ref) values before the first step, oldest
+- `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
 - `operators`: the operators to run, by default [`build`](@ref) of
   `block` and `θ`.
   To run on a device, pass them moved there with
   `Adapt.adapt(ArrayType, build(block, θ))`, as for any
   ComposableRecurrences operator.
+- `record`: `nothing` for the output alone, or
+  `ComposableRecurrences.Resume()` for the output and its state.
 
 # Examples
 
@@ -684,4 +2059,62 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0, 0.0])
  1.0
  0.5
  0.25
+```
+
+```jldoctest
+using ComposableTimeSeries: AR, simulate
+using ComposableRecurrences: Resume
+θ = (φ = [0.5], σ = 1.0)
+(; state) = simulate(AR(1), θ, [1.0, 0.0]; record = Resume())
+simulate(AR(1), θ, [0.0]; history = state)
+
+# output
+
+1-element Vector{Float64}:
+ 0.25
+```
+
+## `statespace`
+
+    statespace(block, θ)
+
+The linear Gaussian state-space form of `block` for parameter values `θ`,
+as a named tuple of arrays:
+
+  - `T`, the ``m \times m`` transition;
+  - `R`, the ``m \times r`` noise loading;
+  - `Q`, the ``r \times r`` noise covariance;
+  - `Z`, the length-``m`` observation vector, or for ``k`` series the
+    ``m \times k`` observation matrix,
+
+for ``m`` states and ``r`` noise terms, with
+
+```math
+\alpha_t = T \alpha_{t-1} + R \eta_t, \quad
+\eta_t \sim \mathrm{N}(0, Q), \quad
+y_t = Z^\top \alpha_t.
+```
+
+The output at ``t`` already includes that step's noise.
+There is no observation variance `H`: an irregular term is a state with no
+memory, as [`WhiteNoise`](@ref) gives.
+[`linear_gaussian`](@ref) builds a GeneralisedFilters.jl model from these
+arrays.
+
+# Arguments
+- `block`: a block with a linear Gaussian state-space form.
+- `θ`: the parameter values, a named tuple with the keys of
+  [`parameter_space`](@ref).
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: LocalTrend, statespace
+statespace(LocalTrend(), (σ_level = 0.2, σ_slope = 0.1)).T
+
+# output
+
+2×2 Matrix{Float64}:
+ 1.0  1.0
+ 0.0  1.0
 ```

@@ -107,6 +107,16 @@ excluded = EpiAwarePackageTools.ad_excluded_scenarios(ADFixtures, name)
 scens = filter(
     s -> s.name in keep && !(s.name in excluded), ADFixtures.scenarios()
 )
+# Warm-up: one gradient per scenario before anything is timed. The first call
+# compiles the objective, which should not count as benchmark time. It also
+# keeps Julia 1.13 from inferring the objective inside the benchmark closure,
+# which can run away in the compiler (`append_edges!`) on a large objective.
+# `DIT.DI` is DifferentiationInterface, which the docs environment reaches
+# through DifferentiationInterfaceTest.
+for s in scens
+    s isa DIT.Scenario{:gradient} || continue
+    DIT.DI.gradient(s.f, entry.backend, s.x, s.contexts...)
+end
 part = DataFrame(
     DIT.benchmark_differentiation(
         [entry.backend], scens;
@@ -270,13 +280,13 @@ have_data ? markdown_table(summarise(rel, n_total)) :
 
 | Backend                | Relative time | Relative allocations | Scenarios |
 |:---------------------- | -------------:| --------------------:| ---------:|
-| Enzyme forward         |          0.93 |                 1.59 |     15/15 |
-| ForwardDiff            |           1.0 |                  1.0 |     15/15 |
-| Enzyme reverse         |          1.08 |                  1.0 |     15/15 |
-| Mooncake reverse       |           2.0 |                 1.07 |     15/15 |
-| Mooncake forward       |          5.73 |                 3.36 |     15/15 |
-| ReverseDiff (compiled) |         61.68 |                13.01 |     15/15 |
-| ReverseDiff (tape)     |         76.35 |                19.53 |     15/15 |
+| ForwardDiff            |           1.0 |                  1.0 |       3/3 |
+| Enzyme forward         |          1.04 |                 1.44 |       3/3 |
+| Enzyme reverse         |          1.27 |                  1.1 |       3/3 |
+| Mooncake reverse       |          1.97 |                 1.56 |       3/3 |
+| Mooncake forward       |          6.63 |                  5.6 |       3/3 |
+| ReverseDiff (compiled) |         38.32 |                 22.1 |       3/3 |
+| ReverseDiff (tape)     |         38.96 |                 22.1 |       3/3 |
 
 ### Spread across scenarios
 
