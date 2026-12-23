@@ -42,6 +42,7 @@ pages = [
         "Extensions" => [
             "Bijectors" => "extensions/bijectors.md",
             "DistributionsInference" => "extensions/distributions-inference.md",
+            "EnzymeCore" => "extensions/enzyme-core.md",
             "GPUArraysCore" => "extensions/gpuarrays-core.md",
             "GeneralisedFilters + StaticArrays" => "extensions/generalised-filters.md",
             "KernelFunctions" => "extensions/kernel-functions.md",
@@ -49,6 +50,7 @@ pages = [
         ],
     ],
     "Benchmarks" => [
+        "Performance over time" => "benchmarks/over-time.md",
         "AD comparison" => "benchmarks/ad-comparison.md",
     ],
     "Development" => [

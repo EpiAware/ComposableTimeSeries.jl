@@ -174,9 +174,9 @@ function _check_ets(b::ETS, input, history)
 end
 
 # What the output reads at each step: the step before, and the seasonal term one
-# season before. ReverseDiff cannot join a constant history with `hcat`.
+# season before.
 function _observe_previous(b::ETS, w, x, history)
-    past = cat(history, x; dims = 2)
+    past = _join_steps(history, x)
     T, p = size(x, 2), size(history, 2)
     y = vec(permutedims(w) * past[:, p:(p + T - 1)])
     return _has_season(b) ? y .+ past[end, 1:T] : y

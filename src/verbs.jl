@@ -52,8 +52,11 @@ function chain(blocks::AbstractBlock...)
                 "block in a chain"
         )
     )
-    return Chain(blocks)
+    return _settle(Chain(_join_blocks(blocks...)))
 end
+
+# The blocks of a chain, as it stores them.
+_join_blocks(blocks...) = blocks
 
 @doc raw"""
     blocks(model)
@@ -221,7 +224,7 @@ function add(; blocks...)
                 "regress(add(...), covariates)"
         )
     )
-    return Sum(NamedTuple(blocks))
+    return _settle(Sum(NamedTuple(blocks)))
 end
 
 parameter_space(s::Sum) = map(b -> as(parameter_space(b)), s.blocks)
@@ -532,7 +535,7 @@ function observe(block::AbstractBlock, obs; parameter_space::NamedTuple = (;))
                 "its output inside the observation model"
         )
     )
-    return Observed(block, obs, parameter_space)
+    return _settle(Observed(block, obs, parameter_space))
 end
 
 function parameter_space(o::Observed)

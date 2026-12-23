@@ -1,0 +1,26 @@
+[deps]
+ADFixtures = "28cb9671-f6a0-45b4-b0f2-3b96d2bcf11b"
+BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
+ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
+EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
+KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[sources]
+ADFixtures = {path = "../test/ADFixtures"}
+ComposableRecurrences = {rev = "61c6f02582c644648068c4f88a0dfe6e5d439e6e", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
+ComposableTimeSeries = {path = ".."}
+EpiAwareADTools = {rev = "dc0b80ba6d99fb5573e045e7b71f4aa4bbee81b4", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwarePackageTools = {rev = "6603c131a6d966934d08b01473c665f27dbbfbd9", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+
+[compat]
+BenchmarkTools = "1"
+ComposableRecurrences = "0.3"
+DifferentiationInterface = "0.6, 0.7"
+EpiAwareADTools = "0.2.5"
+EpiAwarePackageTools = "0.6"
+KernelFunctions = "0.10, 0.11"
+Random = "1"

@@ -29,6 +29,7 @@ EpiAwareADTools = {rev = "dc0b80ba6d99fb5573e045e7b71f4aa4bbee81b4", url = "http
 [weakdeps]
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
+EnzymeCore = "f151be2c-9106-41f4-ab19-57ee4f262869"
 GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
 KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
@@ -38,6 +39,7 @@ TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 [extensions]
 ComposableTimeSeriesBijectorsExt = "Bijectors"
 ComposableTimeSeriesDistributionsInferenceExt = "DistributionsInference"
+ComposableTimeSeriesEnzymeCoreExt = "EnzymeCore"
 ComposableTimeSeriesGPUArraysCoreExt = "GPUArraysCore"
 ComposableTimeSeriesGeneralisedFiltersExt = ["GeneralisedFilters", "StaticArrays"]
 ComposableTimeSeriesKernelFunctionsExt = "KernelFunctions"
@@ -52,6 +54,7 @@ DensityInterface = "0.4, 1"
 Distributions = "0.25"
 DistributionsInference = "0.2"
 DocStringExtensions = "0.9.5"
+EnzymeCore = "0.8"
 EpiAwareADTools = "0.2.5"
 GPUArraysCore = "0.2"
 GeneralisedFilters = "0.5"
