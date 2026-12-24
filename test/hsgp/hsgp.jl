@@ -314,7 +314,7 @@ end
         @test !stores(observe(model, noisy(2.0)))
     end
 
-    # An exact boundary factor is fixed inside a gradient, and a float may not be.
+    # Inside a gradient an exact boundary factor is fixed, and a float may vary.
     inside(c) = ForwardDiff.derivative(1.0) do x
         block = HSGP(Matern32Kernel(); m = 5, n = 20, c = c(x))
         @test stores(block) == (c(x) isa Union{Integer, Rational})
