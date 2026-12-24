@@ -159,6 +159,13 @@ function _latent_counts(x, model, k)
     return logpdf(model(θ; latent = ε), k) - sum(abs2, ε) / 2
 end
 
+# The arrays of the given sizes that `x` holds end to end.
+_split(x) = ()
+@inline function _split(x, size, sizes...)
+    n = prod(size)
+    return (reshape(x[1:n], size), _split(x[(n + 1):end], sizes...)...)
+end
+
 # A summary of the forecast with draws `ε` after the series `y`.
 function _forecast(x, model, y, ε)
     θ = transform(as(parameter_space(model)), x)
@@ -924,6 +931,82 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             draw(model, 0.2), data
         )
     end
+    # Every array fitted at once, as a gradient can be right for each alone.
+    function fitted!(name, f, arrays...)
+        sizes = map(size, arrays)
+        return scenario!(
+            "$name, all fitted", x -> f(_split(x, sizes...)...),
+            0.3 .* mapreduce(vec, vcat, arrays)
+        )
+    end
+    θ_of(model, x) = transform(as(parameter_space(model)), x)
+    n = 10
+    series, coupled = randn(rng, n), randn(rng, 2, n)
+    arima, varima = ARIMA(1, 1, 1), VARIMA(2, 1, 1, 1)
+    fitted!(
+        "ARIMA(1, 1, 1) log likelihood",
+        (x, y, input, h1, h2, h3) -> logpdf(
+            arima(θ_of(arima, x); input, history = (h1, h2, h3)), y
+        ),
+        draw(arima, 1.0), series, randn(rng, n), [1.0], [2.0], [-1.0]
+    )
+    fitted!(
+        "ARIMA(1, 1, 1) forecast",
+        (x, y, ε, h1, h2, h3) ->
+        _forecast_from(x, arima, y, ε, (h1, h2, h3)),
+        draw(arima, 1.0), series, randn(rng, 3), [1.0], [2.0], [-1.0]
+    )
+    fitted!(
+        "replicate(SeasonalAR(1, 3), 2) simulate",
+        (x, ε, h) ->
+        _simulate_from(x, replicate(SeasonalAR(1, 3), 2), ε, h),
+        randn(rng, 2), coupled, randn(rng, 2, 3)
+    )
+    fitted!(
+        "VARIMA(2, 1, 1, 1) log likelihood",
+        (x, y, input, h1, h2, h3) -> logpdf(
+            varima(θ_of(varima, x); input, history = (h1, h2, h3)), y
+        ),
+        draw(varima, 1.0), coupled, randn(rng, 2, n), randn(rng, 2, 1),
+        randn(rng, 2, 1), randn(rng, 2, 1)
+    )
+    fitted!(
+        "ETS(:A, :Ad, :A; period = 4) simulate",
+        (x, ε, h) -> _simulate_from(x, seasonal, ε, h),
+        draw(seasonal, 1.0), series, level
+    )
+    fitted!(
+        "LocalTrend() simulate",
+        (x, ε, h) -> _simulate_from(x, LocalTrend(), ε, h),
+        draw(LocalTrend(), 1.0), coupled, randn(rng, 2, 1)
+    )
+    fitted!(
+        "regress(ARIMA(1, 0, 1), Covariates(2)) log likelihood",
+        (x, y, X, h1, h2, h3, hx) -> logpdf(
+            regressed(
+                θ_of(regressed, x); input = X, history = ((h1, h2, h3), hx)
+            ), y
+        ),
+        draw(regressed, 1.0), series, coupled, [1.0], [2.0], none,
+        randn(rng, 2, 1)
+    )
+    fitted!(
+        "LocalLevelModel Kalman log likelihood",
+        (x, y, mean) -> logpdf(
+            LocalLevelModel()(
+                θ_of(LocalLevelModel(), x); filter = KalmanFilter(),
+                cov = [1.0 0.0; 0.0 1.0], mean
+            ), y
+        ),
+        draw(LocalLevelModel(), 1.0), series, [1.0, 0.0]
+    )
+    fitted!(
+        "GARCH(1, 1) log likelihood",
+        (x, y, input, output) -> _loglik_from(
+            x, observe(GARCH(1, 1), _residual), y, (; input, output)
+        ),
+        draw(GARCH(1, 1), 1.0), series, [1.0], [2.0]
+    )
     return out
 end
 
