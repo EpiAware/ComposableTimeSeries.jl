@@ -84,6 +84,12 @@ function _hsgp_density(x, rest...)
     return sum(abs2, simulate(block, θ, nothing))
 end
 
+# A boundary factor among the values differentiated, `1 + exp(x[1])`.
+function _hsgp_boundary(x)
+    gp = HSGP(Matern32Kernel(); m = 12, n = 50, c = 1 + exp(x[1]))
+    return _simulate(x[2:end], chain(gp, Differencing(1)), nothing)
+end
+
 # The steps after the path that the parameters give.
 function _hsgp_forecast(x, block)
     θ = transform(as(parameter_space(block)), x)
@@ -614,6 +620,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scenario!(
         "chain(HSGP, Differencing(1)) with a parameter in its density",
         x -> _hsgp_density(x, Differencing(1)), hsgp_x .+ 0.5
+    )
+    scenario!(
+        "chain(HSGP, Differencing(1)) with a fitted boundary", _hsgp_boundary,
+        vcat(-0.5, hsgp_x)
     )
     scenario!(
         "link(HSGP, exp) forecast", x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x
