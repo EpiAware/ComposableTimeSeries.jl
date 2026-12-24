@@ -47,6 +47,7 @@ pages = [
             "GeneralisedFilters + StaticArrays" => "extensions/generalised-filters.md",
             "KernelFunctions" => "extensions/kernel-functions.md",
             "KernelFunctions + TemporalGPs" => "extensions/temporal-gps.md",
+            "Mooncake" => "extensions/mooncake.md",
         ],
     ],
     "Benchmarks" => [

@@ -21,9 +21,10 @@ mutable struct _Basis{G, S}
     const values::Matrix{Float64}
     const summed::S
 end
-# The EnzymeCore extension marks the type and these as constant. Enzyme
-# otherwise refuses a function that holds a block, or takes the basis for its
-# own derivative when the density in the same block holds an active value.
+# The EnzymeCore and Mooncake extensions mark the type and these as constant.
+# Enzyme otherwise refuses a function that holds a block, or takes the basis for
+# its own derivative when the density in the same block holds an active value,
+# and Mooncake works out a derivative for the basis on each gradient.
 _frequencies(basis::_Basis) = basis.frequencies
 _values(basis::_Basis) = basis.values
 _summed(basis::_Basis) = basis.summed
@@ -215,20 +216,24 @@ function build(b::_HSGP, θ)
 end
 
 function _simulate(b::_HSGP, θ, ε, input, history, operators)
-    return _weigh(b, θ, ε, input, history, operators.forward, _values(b.basis))
+    return _weigh(b, θ, ε, input, history, operators.forward, _values)
 end
-# The path from a basis, `basis`, and the weight of each function in it.
-function _weigh(b::_HSGP, θ, ε, input, history, scale, basis)
+# The path from the weight `scale` of each basis function, whose values
+# `table(b.basis)` holds. Inlined, as Mooncake is slower with the extra call.
+@inline function _weigh(b::_HSGP, θ, ε, input, history, scale, table)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
-    β = _check_weights(b, θ.β)
-    Φ = _move(view(basis, :, _steps(b, ε, history)), β)
-    return _path(scale, β, Φ)
+    weights = scale .* _check_weights(b, θ.β)
+    return _path(weights, table, b.basis, _steps(b, ε, history))
 end
-# The basis `Φ` where the weights `β` are. The GPUArraysCore extension moves it
+# The basis `Φ` where the weights are. The GPUArraysCore extension moves it
 # to a device.
-_move(Φ, β) = Φ
-_path(scale, β::AbstractVector, Φ) = transpose(Φ) * (scale .* β)
-_path(scale, β::AbstractMatrix, Φ) = (scale .* β) * Φ
+_move(Φ, weights) = Φ
+# The Mooncake extension has a rule for this, as only the weights vary.
+function _path(weights, table, basis, steps)
+    return _combine(weights, _move(view(table(basis), :, steps), weights))
+end
+_combine(weights::AbstractVector, Φ) = transpose(Φ) * weights
+_combine(weights::AbstractMatrix, Φ) = weights * Φ
 
 function _check_weights(b::_HSGP{D, Nothing}, β) where {D}
     m = b.m
@@ -330,7 +335,7 @@ function _simulate(
     gp, d = c.blocks
     _, h, hs... = _histories(c, history)
     scale, sums, forward... = operators.forward
-    x = _weigh(gp, θ, ε, input, nothing, scale, _summed(gp.basis))
+    x = _weigh(gp, θ, ε, input, nothing, scale, _summed)
     y = _add_start(d, sums, x, h)
     rest = Base.tail(Base.tail(c.blocks))
     return _forward(forward, y, map((b, hk) -> _history(b, y, hk), rest, hs))
