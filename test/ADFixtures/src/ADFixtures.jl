@@ -42,6 +42,8 @@ using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
 export scenarios, backends, broken_scenario_names,
     backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios
 
+_diagonal(v, n) = [i == j ? v : 0.0 for i in 1:n, j in 1:n]
+
 # ForwardDiff reference gradient for a scenario function.
 function _reference(f, θ, contexts)
     return DifferentiationInterface.gradient(
@@ -222,12 +224,6 @@ function _regression_loglik(x, model, y, X)
     return logpdf(model(θ; input = X), y) + lj
 end
 
-# A summary of the covariate effect.
-function _effect(x, block, X)
-    θ = transform(as(parameter_space(block)), x)
-    return sum(abs2, simulate(block, θ, nothing; input = X))
-end
-
 # A summary of the basic structural model's path from draws per component.
 function _structural(x, model, εt, εs, εi)
     θ = transform(as(parameter_space(model)), x)
@@ -272,7 +268,7 @@ function _bsm_fit()
         trend = (σ_level = Exponential(1), σ_slope = Exponential(1)),
         season = σ, irregular = σ,
     )
-    cov = [i == j ? 2.0 : 0.0 for i in 1:6, j in 1:6]
+    cov = _diagonal(2.0, 6)
     return BasicStructuralModel(4)(θ; filter = KalmanFilter(), cov, priors)
 end
 # The Kalman filter log likelihood of `y`, from unconstrained values `x`,
@@ -316,53 +312,43 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     T = 50
     y, ε = randn(rng, T), randn(rng, T)
     out = DIT.Scenario{:gradient, :out}[]
+    # Adds the gradient of `f` at `x`, with `data` held constant.
+    function scenario!(name, f, x, data...; prepare = false)
+        contexts = map(Constant, data)
+        return push!(
+            out, _scenario(f, x, contexts, name, with_reference; prepare)
+        )
+    end
+    # Unconstrained values for the parameters of a model.
+    draw(model, scale, rng = rng) =
+        scale .* randn(rng, dimension(as(parameter_space(model))))
     for (name, block) in (
             ("AR(2)", AR(2)), ("MA(2)", MA(2)), ("RandomWalk", RandomWalk()),
             ("AR(3; stationary = true)", AR(3; stationary = true)),
             ("MA(2; invertible = true)", MA(2; invertible = true)),
         )
-        x = 0.3 .* randn(rng, dimension(as(parameter_space(block))))
-        push!(
-            out, _scenario(
-                (x, y) -> _loglik(x, block, y), x, (Constant(y),),
-                "$name log likelihood", with_reference
-            )
-        )
-        push!(
-            out, _scenario(
-                (x, ε) -> _simulate(x, block, ε), x, (Constant(ε),),
-                "$name simulate", with_reference
-            )
-        )
+        x = draw(block, 0.3)
+        scenario!("$name log likelihood", (x, y) -> _loglik(x, block, y), x, y)
+        scenario!("$name simulate", (x, ε) -> _simulate(x, block, ε), x, ε)
     end
-    push!(
-        out, _scenario(
-            x -> _difference(x, Differencing(2)), randn(rng, T), (),
-            "Differencing(2) simulate and invert", with_reference
-        )
+    scenario!(
+        "Differencing(2) simulate and invert",
+        x -> _difference(x, Differencing(2)), randn(rng, T)
     )
     u = randn(rng, T)
     quiet = AR(2; noise = false)
-    push!(
-        out, _scenario(
-            (x, u) -> _driven(x, quiet, u), 0.3 .* randn(rng, 2),
-            (Constant(u),), "AR(2) without noise driven by an input",
-            with_reference
-        )
+    scenario!(
+        "AR(2) without noise driven by an input",
+        (x, u) -> _driven(x, quiet, u), 0.3 .* randn(rng, 2), u
     )
-    push!(
-        out, _scenario(
-            (x, y, u, h) -> _loglik_given(x, AR(2), y, u, h),
-            0.3 .* randn(rng, 3),
-            (Constant(y), Constant(u), Constant(randn(rng, 2))),
-            "AR(2) log likelihood with input and history", with_reference
-        )
+    scenario!(
+        "AR(2) log likelihood with input and history",
+        (x, y, u, h) -> _loglik_given(x, AR(2), y, u, h), 0.3 .* randn(rng, 3),
+        y, u, randn(rng, 2)
     )
-    push!(
-        out, _scenario(
-            (x, y) -> _innovations(x, MA(2), y), 0.3 .* randn(rng, 3),
-            (Constant(y),), "MA(2) innovations", with_reference
-        )
+    scenario!(
+        "MA(2) innovations", (x, y) -> _innovations(x, MA(2), y),
+        0.3 .* randn(rng, 3), y
     )
     for (name, model, data) in (
             ("ARIMA(2,1,1)", ARIMA(2, 1, 1), y),
@@ -373,47 +359,34 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 randn(rng, 3, T),
             ),
         )
-        x = 0.3 .* randn(rng, dimension(as(parameter_space(model))))
-        push!(
-            out, _scenario(
-                (x, y) -> _model_loglik(x, model, y), x, (Constant(data),),
-                "$name log likelihood", with_reference
-            )
+        x = draw(model, 0.3)
+        scenario!(
+            "$name log likelihood", (x, y) -> _model_loglik(x, model, y), x,
+            data
         )
     end
     sum_model = add(level = RandomWalk(), cycle = AR(2))
-    push!(
-        out, _scenario(
-            (x, ε1, ε2) -> _sum_simulate(x, sum_model, ε1, ε2),
-            0.3 .* randn(rng, dimension(as(parameter_space(sum_model)))),
-            (Constant(ε), Constant(randn(rng, T))),
-            "add(level, cycle) simulate", with_reference
-        )
+    scenario!(
+        "add(level, cycle) simulate",
+        (x, ε1, ε2) -> _sum_simulate(x, sum_model, ε1, ε2),
+        draw(sum_model, 0.3), ε,
+        randn(rng, T)
     )
-    push!(
-        out, _scenario(
-            (x, ε) -> _simulate(x, chain(_capped, Differencing(1)), ε),
-            [0.4, -0.3, 0.2, 0.3], (Constant(ε),),
-            "chain(custom smooth-cap AR(1), Differencing(1)) simulate",
-            with_reference
-        )
+    scenario!(
+        "chain(custom smooth-cap AR(1), Differencing(1)) simulate",
+        (x, ε) -> _simulate(x, chain(_capped, Differencing(1)), ε),
+        [0.4, -0.3, 0.2, 0.3], ε
     )
-    push!(
-        out, _scenario(
-            (x, y) -> _loglik(x, _custom_ar, y), 0.3 .* randn(rng, 3),
-            (Constant(y),), "custom AR(2) with inverse log likelihood",
-            with_reference
-        )
+    scenario!(
+        "custom AR(2) with inverse log likelihood",
+        (x, y) -> _loglik(x, _custom_ar, y), 0.3 .* randn(rng, 3), y
     )
     covariates = randn(rng, 2, T)
     arimax = ARIMAX(1, 1, 1, 2; max_lag = 1)
-    push!(
-        out, _scenario(
-            (x, y, X) -> _regression_loglik(x, arimax, y, X),
-            0.3 .* randn(rng, dimension(as(parameter_space(arimax)))),
-            (Constant(y), Constant(covariates)),
-            "ARIMAX(1,1,1,2; max_lag = 1) log likelihood", with_reference
-        )
+    scenario!(
+        "ARIMAX(1,1,1,2; max_lag = 1) log likelihood",
+        (x, y, X) -> _regression_loglik(x, arimax, y, X),
+        draw(arimax, 0.3), y, covariates
     )
     for (name, model, data) in (
             (
@@ -425,22 +398,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 replicate(ARIMAX(1, 0, 1, 2), 2), randn(rng, 2, T),
             ),
         )
-        push!(
-            out, _scenario(
-                (x, y, X) -> _regression_loglik(x, model, y, X),
-                0.3 .* randn(rng, dimension(as(parameter_space(model)))),
-                (Constant(data), Constant(covariates)),
-                "$name log likelihood", with_reference
-            )
+        scenario!(
+            "$name log likelihood",
+            (x, y, X) -> _regression_loglik(x, model, y, X),
+            draw(model, 0.3), data,
+            covariates
         )
     end
     lagged = Covariates(2; max_lag = 2)
-    push!(
-        out, _scenario(
-            (x, X) -> _effect(x, lagged, X), 0.3 .* randn(rng, 6),
-            (Constant(covariates),), "Covariates(2; max_lag = 2) effect",
-            with_reference
-        )
+    scenario!(
+        "Covariates(2; max_lag = 2) effect", (x, X) -> _driven(x, lagged, X),
+        0.3 .* randn(rng, 6), covariates
     )
     for (name, block, draws) in (
             (
@@ -450,34 +418,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("Cycle", Cycle(), randn(rng, 2, T)),
             ("TrigSeasonal(4)", TrigSeasonal(4), randn(rng, 3, T)),
         )
-        push!(
-            out, _scenario(
-                (x, ε) -> _simulate(x, block, ε),
-                0.3 .* randn(rng, dimension(as(parameter_space(block)))),
-                (Constant(draws),), "$name simulate", with_reference
-            )
+        scenario!(
+            "$name simulate", (x, ε) -> _simulate(x, block, ε),
+            draw(block, 0.3), draws
         )
     end
-    push!(
-        out, _scenario(
-            (x, y) -> _loglik(x, DummySeasonal(4), y), [0.1],
-            (Constant(y),), "DummySeasonal(4) log likelihood", with_reference
-        )
+    scenario!(
+        "DummySeasonal(4) log likelihood",
+        (x, y) -> _loglik(x, DummySeasonal(4), y), [0.1], y
     )
     bsm = BasicStructuralModel(4)
-    push!(
-        out, _scenario(
-            (x, εt, εs, εi) -> _structural(x, bsm, εt, εs, εi),
-            0.3 .* randn(rng, 4),
-            (Constant(randn(rng, 2, T)), Constant(ε), Constant(randn(rng, T))),
-            "BasicStructuralModel(4) simulate", with_reference
-        )
+    scenario!(
+        "BasicStructuralModel(4) simulate",
+        (x, εt, εs, εi) -> _structural(x, bsm, εt, εs, εi),
+        0.3 .* randn(rng, 4), randn(rng, 2, T), ε, randn(rng, T)
     )
-    push!(
-        out, _scenario(
-            x -> _statespace(x, bsm), 0.3 .* randn(rng, 4), (),
-            "BasicStructuralModel(4) statespace", with_reference
-        )
+    scenario!(
+        "BasicStructuralModel(4) statespace", x -> _statespace(x, bsm),
+        0.3 .* randn(rng, 4)
     )
     seasonal = ETS(:A, :Ad, :A; period = 4)
     for (name, block) in (
@@ -485,29 +443,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("ETS(:A, :Ad, :A; period = 4)", seasonal),
         )
         n = dimension(as(parameter_space(block)))
-        push!(
-            out, _scenario(
-                (x, y) -> _loglik(x, block, y), 0.3 .* randn(rng, n),
-                (Constant(y),), "$name log likelihood", with_reference
-            ),
-            _scenario(
-                (x, ε) -> _simulate(x, block, ε), 0.3 .* randn(rng, n),
-                (Constant(ε),), "$name simulate", with_reference
-            )
+        scenario!(
+            "$name log likelihood", (x, y) -> _loglik(x, block, y),
+            0.3 .* randn(rng, n), y
+        )
+        scenario!(
+            "$name simulate", (x, ε) -> _simulate(x, block, ε),
+            0.3 .* randn(rng, n), ε
         )
     end
     integrated = chain(ETS(:A, :A, :N), Differencing(1))
-    push!(
-        out, _scenario(
-            x -> _statespace(x, seasonal), 0.3 .* randn(rng, 5), (),
-            "ETS(:A, :Ad, :A; period = 4) statespace", with_reference
-        ),
-        _scenario(
-            (x, y) -> _model_loglik(x, integrated, y),
-            0.3 .* randn(rng, 3), (Constant(cumsum(y)),),
-            "chain(ETS(:A, :A, :N), Differencing(1)) log likelihood",
-            with_reference
-        )
+    scenario!(
+        "ETS(:A, :Ad, :A; period = 4) statespace",
+        x -> _statespace(x, seasonal), 0.3 .* randn(rng, 5)
+    )
+    scenario!(
+        "chain(ETS(:A, :A, :N), Differencing(1)) log likelihood",
+        (x, y) -> _model_loglik(x, integrated, y), 0.3 .* randn(rng, 3),
+        cumsum(y)
     )
     for (name, model, m) in (
             ("LocalLevelModel", LocalLevelModel(), 2),
@@ -519,39 +472,28 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 add(ar = AR(2), irregular = WhiteNoise()), 3,
             ),
         )
-        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
+        cov = _diagonal(2.0, m)
         n = dimension(as(parameter_space(model)))
-        push!(
-            out, _scenario(
-                (x, y, cov) -> _kalman(x, model, y, cov),
-                0.3 .* randn(rng, n), (Constant(y), Constant(cov)),
-                "$name Kalman log likelihood", with_reference
-            )
+        scenario!(
+            "$name Kalman log likelihood",
+            (x, y, cov) -> _kalman(x, model, y, cov), 0.3 .* randn(rng, n), y,
+            cov
         )
     end
-    push!(
-        out, _scenario(
-            (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4],
-            (Constant(cumsum(y)),),
-            "ARIMA(1, 1, 1) DistributionsInference reconstruct",
-            with_reference
-        ),
-        _scenario(
-            (x, y) -> _fit_logpdf(x, y, _stationary_fit),
-            [0.5, -0.3, 0.2, 1.1], (Constant(y),),
-            "AR(3; stationary = true) DistributionsInference reconstruct",
-            with_reference
-        )
+    scenario!(
+        "ARIMA(1, 1, 1) DistributionsInference reconstruct",
+        (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4], cumsum(y)
+    )
+    scenario!(
+        "AR(3; stationary = true) DistributionsInference reconstruct",
+        (x, y) -> _fit_logpdf(x, y, _stationary_fit), [0.5, -0.3, 0.2, 1.1], y
     )
     # The structural scales enter on the log scale, so that the zeros the
     # test preparation uses stay valid for the Kalman filter.
-    push!(
-        out, _scenario(
-            (x, y) -> _fit_logpdf(exp.(x), y, _bsm_fit),
-            log.([0.4, 0.2, 0.3, 0.6]), (Constant(cumsum(y)),),
-            "BasicStructuralModel(4) Kalman DistributionsInference reconstruct",
-            with_reference
-        )
+    scenario!(
+        "BasicStructuralModel(4) Kalman DistributionsInference reconstruct",
+        (x, y) -> _fit_logpdf(exp.(x), y, _bsm_fit), log.([0.4, 0.2, 0.3, 0.6]),
+        cumsum(y)
     )
     gaps = Union{Missing, Float64}[y...]
     gaps[[2, 5]] .= missing
@@ -559,81 +501,58 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     pairs[1, 2], pairs[:, 4] = missing, [missing, missing]
     v = [0.1 + 0.02t for t in eachindex(y)]
     level_cov = [1.0 0.0; 0.0 0.0]
-    push!(
-        out, _scenario(
-            _varying_kalman, [-1.0, -0.5],
-            (Constant(y), Constant(v), Constant(level_cov)),
-            "LocalLevelModel Kalman log likelihood, noise per step",
-            with_reference; prepare = true
-        ),
-        _scenario(
-            _varying_kalman, [-1.0, -0.5],
-            (Constant(gaps), Constant(v), Constant(level_cov)),
-            "LocalLevelModel Kalman log likelihood, noise per step, missing",
-            with_reference; prepare = true
-        ),
-        _scenario(
-            (x, y) -> _kalman(x, VAR(2, 1), y, nothing),
-            [0.4, 0.1, -0.1, 0.3, 0.1, -0.2], (Constant(pairs),),
-            "VAR(2, 1) Kalman log likelihood, missing", with_reference;
-            prepare = true
-        )
+    scenario!(
+        "LocalLevelModel Kalman log likelihood, noise per step",
+        _varying_kalman, [-1.0, -0.5], y, v, level_cov; prepare = true
+    )
+    scenario!(
+        "LocalLevelModel Kalman log likelihood, noise per step, missing",
+        _varying_kalman, [-1.0, -0.5], gaps, v, level_cov; prepare = true
+    )
+    scenario!(
+        "VAR(2, 1) Kalman log likelihood, missing",
+        (x, y) -> _kalman(x, VAR(2, 1), y, nothing),
+        [0.4, 0.1, -0.1, 0.3, 0.1, -0.2], pairs; prepare = true
     )
     prob = DistributionsInference.to_logdensity(
         _arima_fit(), [cumsum(y)]
     )
-    push!(
-        out, _scenario(
-            _fit_logdensity, [1.1, 0.4], (Constant(prob),),
-            "ARIMA(1, 1, 1) DistributionsInference log density",
-            with_reference; prepare = true
-        )
+    scenario!(
+        "ARIMA(1, 1, 1) DistributionsInference log density", _fit_logdensity,
+        [1.1, 0.4], prob; prepare = true
     )
     wren = Wren.VecModel(
         DistributionsInference.to_wren(_arima_fit(), [cumsum(y)]),
         nothing
     )
-    push!(
-        out, _scenario(
-            _wren_lp, [0.1, 0.4], (Constant(wren),),
-            "ARIMA(1, 1, 1) Wren log density", with_reference; prepare = true
-        )
+    scenario!(
+        "ARIMA(1, 1, 1) Wren log density", _wren_lp, [0.1, 0.4],
+        wren; prepare = true
     )
     # One coefficient for each step.
     for (name, block, key) in (("AR(1)", AR(1), :φ), ("MA(1)", MA(1), :θ))
-        push!(
-            out, _scenario(
-                (x, y) -> _varying_loglik(x, block, key, y),
-                0.3 .* sin.(1.0:(T + 1)), (Constant(y),),
-                "$name with coefficients that change, log likelihood",
-                with_reference
-            ),
-            _scenario(
-                (x, ε) -> _varying_simulate(x, block, key, ε),
-                0.3 .* sin.(1.0:(T + 1)), (Constant(ε),),
-                "$name with coefficients that change, simulate",
-                with_reference
-            )
+        scenario!(
+            "$name with coefficients that change, log likelihood",
+            (x, y) -> _varying_loglik(x, block, key, y),
+            0.3 .* sin.(1.0:(T + 1)), y
+        )
+        scenario!(
+            "$name with coefficients that change, simulate",
+            (x, ε) -> _varying_simulate(x, block, key, ε),
+            0.3 .* sin.(1.0:(T + 1)), ε
         )
     end
     space = as(parameter_space(AR(3; stationary = true, noise = false)))
-    push!(
-        out, _scenario(
-            x -> last(transform_and_logjac(space, x)), [19.0, -0.3, 25.0], (),
-            "AR(3; stationary = true) log Jacobian at large values",
-            with_reference
-        )
+    scenario!(
+        "AR(3; stationary = true) log Jacobian at large values",
+        x -> last(transform_and_logjac(space, x)), [19.0, -0.3, 25.0]
     )
     # The step covariance has one form for long length scales and one for short.
     gp = StateSpaceGP(Matern52Kernel())
     for ℓ in (0.3, 1.0e4)
-        push!(
-            out, _scenario(
-                (x, ε) -> _simulate(x, gp, ε), log.([1.3, ℓ]),
-                (Constant(ones(3, 5)),),
-                "StateSpaceGP(Matern52Kernel()) simulate at length scale $ℓ",
-                with_reference
-            )
+        scenario!(
+            "StateSpaceGP(Matern52Kernel()) simulate at length scale $ℓ",
+            (x, ε) -> _simulate(x, gp, ε), log.([1.3, ℓ]), ones(3, 5)
         )
     end
     for (name, gp) in (
@@ -641,18 +560,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("StateSpaceGP(Matern52Kernel())", StateSpaceGP(Matern52Kernel())),
         )
         p = size(statespace(gp, (σ = 1.0, ℓ = 1.0)).T, 1)
-        cov = [i == j ? 2.0 : 0.0 for i in 1:p, j in 1:p]
-        push!(
-            out, _scenario(
-                (x, ε) -> _simulate(x, gp, ε), log.([1.3, 2.5]),
-                (Constant(randn(rng, p, T)),), "$name simulate",
-                with_reference
-            ),
-            _scenario(
-                (x, y, cov) -> _kalman(x, gp, y, cov), log.([1.3, 2.5]),
-                (Constant(y), Constant(cov)), "$name Kalman log likelihood",
-                with_reference
-            )
+        cov = _diagonal(2.0, p)
+        scenario!(
+            "$name simulate", (x, ε) -> _simulate(x, gp, ε), log.([1.3, 2.5]),
+            randn(rng, p, T)
+        )
+        scenario!(
+            "$name Kalman log likelihood",
+            (x, y, cov) -> _kalman(x, gp, y, cov), log.([1.3, 2.5]), y, cov
         )
     end
     hsgp = HSGP(Matern32Kernel(); m = 12, n = T)
@@ -673,81 +588,66 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         nothing
     )
-    push!(
-        out, _scenario(
-            x -> _simulate(x, hsgp, nothing), hsgp_x, (),
-            "HSGP(Matern32Kernel()) simulate", with_reference
-        ),
-        # Length scales past the series, where the density rounds to zero.
-        _scenario(
-            x -> _simulate(x, hsgp_smooth, nothing), hsgp_long, (),
-            "HSGP(SqExponentialKernel()) simulate at a long length scale",
-            with_reference
-        ),
-        _scenario(
-            x -> _simulate(x, hsgp_own, nothing), hsgp_long, (),
-            "HSGP(density) simulate at a long length scale", with_reference
-        ),
-        _scenario(
-            _hsgp_density, hsgp_x .+ 0.5, (),
-            "HSGP with a parameter in its density", with_reference
-        ),
-        _scenario(
-            x -> _hsgp_density(x, Differencing(1)), hsgp_x .+ 0.5, (),
-            "chain(HSGP, Differencing(1)) with a parameter in its density",
-            with_reference
-        ),
-        _scenario(
-            x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x, (),
-            "link(HSGP, exp) forecast", with_reference
-        ),
-        _scenario(
-            x -> _simulate(x, _GLOBAL_HSGP, nothing), hsgp_x, (),
-            "HSGP in a constant global simulate", with_reference
-        ),
-        _scenario(
-            x -> _simulate(x, hsgp_rows, nothing),
-            vcat(log(8.0), 0.0, 0.3 .* sin.(1:24)), (),
-            "replicate(chain(HSGP, Differencing(1)), 2) simulate",
-            with_reference
-        ),
-        _scenario(
-            x -> _simulate_from(x, hsgp_sum, nothing, (nothing, [0.4])),
-            hsgp_x, (), "chain(HSGP, Differencing(1)) simulate from a history",
-            with_reference
-        ),
-        _scenario(
-            (x, y) -> _model_loglik(x, hsgp_counts, y), hsgp_x,
-            (Constant(hsgp_y),),
-            "observe(link(HSGP, exp), Poisson) log likelihood", with_reference
-        ),
-        _scenario(
-            _wren_lp, hsgp_x, (Constant(hsgp_wren),),
-            "HSGP Poisson Wren log density", with_reference; prepare = true
-        )
+    scenario!(
+        "HSGP(Matern32Kernel()) simulate", x -> _simulate(x, hsgp, nothing),
+        hsgp_x
+    )
+    # Length scales past the series, where the density rounds to zero.
+    scenario!(
+        "HSGP(SqExponentialKernel()) simulate at a long length scale",
+        x -> _simulate(x, hsgp_smooth, nothing), hsgp_long
+    )
+    scenario!(
+        "HSGP(density) simulate at a long length scale",
+        x -> _simulate(x, hsgp_own, nothing), hsgp_long
+    )
+    scenario!(
+        "HSGP with a parameter in its density", _hsgp_density, hsgp_x .+ 0.5
+    )
+    scenario!(
+        "chain(HSGP, Differencing(1)) with a parameter in its density",
+        x -> _hsgp_density(x, Differencing(1)), hsgp_x .+ 0.5
+    )
+    scenario!(
+        "link(HSGP, exp) forecast", x -> _hsgp_forecast(x, hsgp_ahead), hsgp_x
+    )
+    scenario!(
+        "HSGP in a constant global simulate",
+        x -> _simulate(x, _GLOBAL_HSGP, nothing), hsgp_x
+    )
+    scenario!(
+        "replicate(chain(HSGP, Differencing(1)), 2) simulate",
+        x -> _simulate(x, hsgp_rows, nothing),
+        vcat(log(8.0), 0.0, 0.3 .* sin.(1:24))
+    )
+    scenario!(
+        "chain(HSGP, Differencing(1)) simulate from a history",
+        x -> _simulate_from(x, hsgp_sum, nothing, (nothing, [0.4])), hsgp_x
+    )
+    scenario!(
+        "observe(link(HSGP, exp), Poisson) log likelihood",
+        (x, y) -> _model_loglik(x, hsgp_counts, y), hsgp_x, hsgp_y
+    )
+    scenario!(
+        "HSGP Poisson Wren log density", _wren_lp, hsgp_x,
+        hsgp_wren; prepare = true
     )
     var = VAR(3, 2)
-    var_x = 0.2 .* randn(rng, dimension(as(parameter_space(var))))
-    push!(
-        out, _scenario(
-            (x, y) -> _model_loglik(x, var, y), var_x,
-            (Constant(randn(rng, 3, T)),), "VAR(3, 2) log likelihood",
-            with_reference
-        ),
-        _scenario(
-            (x, ε) -> _simulate(x, var, ε), var_x,
-            (Constant(randn(rng, 3, T)),), "VAR(3, 2) simulate",
-            with_reference
-        )
+    var_x = draw(var, 0.2)
+    scenario!(
+        "VAR(3, 2) log likelihood", (x, y) -> _model_loglik(x, var, y), var_x,
+        randn(rng, 3, T)
+    )
+    scenario!(
+        "VAR(3, 2) simulate", (x, ε) -> _simulate(x, var, ε), var_x,
+        randn(rng, 3, T)
     )
     integrated_var = chain(VAR(2, 1), Differencing(1))
     levels = cumsum(randn(rng, 2, T); dims = 2)
-    push!(
-        out, _scenario(
-            (x, y) -> _model_loglik(x, integrated_var, y),
-            0.2 .* randn(rng, 6), (Constant(levels),),
-            "chain(VAR(2, 1), Differencing(1)) log likelihood", with_reference
-        )
+    scenario!(
+        "chain(VAR(2, 1), Differencing(1)) log likelihood",
+        (x, y) -> _model_loglik(x, integrated_var, y), 0.2 .* randn(rng, 6),
+        levels
     )
     for (name, model) in (
             ("VMA(2, 2)", VMA(2, 2)),
@@ -757,18 +657,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 VSARIMA(2, (1, 1, 1), (1, 0, 1), 4),
             ),
         )
-        x = 0.2 .* randn(rng, dimension(as(parameter_space(model))))
-        push!(
-            out, _scenario(
-                (x, y) -> _model_loglik(x, model, y), x,
-                (Constant(cumsum(randn(rng, 2, T); dims = 2)),),
-                "$name log likelihood", with_reference
-            ),
-            _scenario(
-                (x, ε) -> _simulate(x, model, ε), x,
-                (Constant(randn(rng, 2, T)),), "$name simulate",
-                with_reference
-            )
+        x = draw(model, 0.2)
+        scenario!(
+            "$name log likelihood", (x, y) -> _model_loglik(x, model, y), x,
+            cumsum(randn(rng, 2, T); dims = 2)
+        )
+        scenario!(
+            "$name simulate", (x, ε) -> _simulate(x, model, ε), x,
+            randn(rng, 2, T)
         )
     end
     factor_model = DynamicFactorModel(4, 2)
@@ -776,97 +672,66 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("VAR(2, 1)", VAR(2, 1), randn(rng, 2, T), 2),
             ("DynamicFactorModel(4, 2)", factor_model, randn(rng, 4, T), 6),
         )
-        cov = [i == j ? 2.0 : 0.0 for i in 1:m, j in 1:m]
-        push!(
-            out, _scenario(
-                (x, y, cov) -> _kalman(x, model, y, cov),
-                0.2 .* randn(rng, dimension(as(parameter_space(model)))),
-                (Constant(data), Constant(cov)),
-                "$name Kalman log likelihood", with_reference
-            )
+        cov = _diagonal(2.0, m)
+        scenario!(
+            "$name Kalman log likelihood",
+            (x, y, cov) -> _kalman(x, model, y, cov),
+            draw(model, 0.2), data, cov
         )
     end
-    push!(
-        out, _scenario(
-            (x, εf, εi) -> _factor_simulate(x, factor_model, εf, εi),
-            0.2 .* randn(rng, dimension(as(parameter_space(factor_model)))),
-            (Constant(randn(rng, 2, T)), Constant(randn(rng, 4, T))),
-            "DynamicFactorModel(4, 2) simulate", with_reference
-        )
+    scenario!(
+        "DynamicFactorModel(4, 2) simulate",
+        (x, εf, εi) -> _factor_simulate(x, factor_model, εf, εi),
+        draw(factor_model, 0.2),
+        randn(rng, 2, T), randn(rng, 4, T)
     )
     irw = IntegratedRandomWalk(2)
-    push!(
-        out, _scenario(
-            (x, ε) -> _simulate(x, irw, ε), [0.1],
-            (Constant(randn(rng, 1, T)),), "IntegratedRandomWalk(2) simulate",
-            with_reference
-        )
+    scenario!(
+        "IntegratedRandomWalk(2) simulate", (x, ε) -> _simulate(x, irw, ε),
+        [0.1], randn(rng, 1, T)
     )
     # A bare integrated random walk has a deterministic first output from a
     # fixed start, so its likelihood is scored with irregular noise.
     spline = add(trend = irw, irregular = WhiteNoise())
-    spline_cov = [i == j ? 2.0 : 0.0 for i in 1:3, j in 1:3]
-    push!(
-        out, _scenario(
-            (x, y, cov) -> _kalman(x, spline, y, cov), [0.1, -0.2],
-            (Constant(y), Constant(spline_cov)),
-            "add(IntegratedRandomWalk(2), WhiteNoise()) Kalman log likelihood",
-            with_reference
-        )
+    spline_cov = _diagonal(2.0, 3)
+    scenario!(
+        "add(IntegratedRandomWalk(2), WhiteNoise()) Kalman log likelihood",
+        (x, y, cov) -> _kalman(x, spline, y, cov), [0.1, -0.2], y, spline_cov
     )
     for (name, model, data, ahead) in (
             ("ARIMA(1, 1, 1)", ARIMA(1, 1, 1), cumsum(y), randn(rng, 10)),
             ("ETS(:A, :Ad, :A; period = 4)", seasonal, y, randn(rng, 10)),
             ("VAR(2, 1)", VAR(2, 1), randn(rng, 2, T), randn(rng, 2, 10)),
         )
-        push!(
-            out, _scenario(
-                (x, y, ε) -> _forecast(x, model, y, ε),
-                0.3 .* randn(rng, dimension(as(parameter_space(model)))),
-                (Constant(data), Constant(ahead)), "$name forecast",
-                with_reference
-            )
+        scenario!(
+            "$name forecast", (x, y, ε) -> _forecast(x, model, y, ε),
+            draw(model, 0.3), data,
+            ahead
         )
     end
     varima = VARIMA(2, 1, 1, 1)
-    push!(
-        out, _scenario(
-            (x, y, ε) -> _forecast(x, ARIMA(1, 1, 1), y, ε), [0.2, 0.0, 1.2],
-            (Constant(cumsum(y)), Constant(randn(rng, 10))),
-            "ARIMA(1, 1, 1) forecast of an explosive series", with_reference
-        ),
-        _scenario(
-            (x, y, ε) -> _forecast(x, varima, y, ε),
-            0.2 .* randn(rng, dimension(as(parameter_space(varima)))),
-            (
-                Constant(cumsum(randn(rng, 2, T); dims = 2)),
-                Constant(randn(rng, 2, 10)),
-            ),
-            "VARIMA(2, 1, 1, 1) forecast", with_reference
-        )
+    scenario!(
+        "ARIMA(1, 1, 1) forecast of an explosive series",
+        (x, y, ε) -> _forecast(x, ARIMA(1, 1, 1), y, ε), [0.2, 0.0, 1.2],
+        cumsum(y), randn(rng, 10)
+    )
+    scenario!(
+        "VARIMA(2, 1, 1, 1) forecast", (x, y, ε) -> _forecast(x, varima, y, ε),
+        draw(varima, 0.2),
+        cumsum(randn(rng, 2, T); dims = 2), randn(rng, 2, 10)
     )
     trend, tied = LocalLinearTrendModel(), LocalLevelModel()
-    push!(
-        out, _scenario(
-            (x, y, ε, ε0, cov) -> _filtered_forecast(x, trend, y, ε, ε0, cov),
-            log.([0.5, 0.1, 0.8]),
-            (
-                Constant(cumsum(y)), Constant(randn(rng, 3, 10)),
-                Constant(randn(rng, 3)),
-                Constant([i == j ? 10.0 : 0.0 for i in 1:3, j in 1:3]),
-            ),
-            "LocalLinearTrendModel Kalman forecast", with_reference
-        ),
-        # The level and the irregular term have equal filtered variances.
-        _scenario(
-            (x, y, ε, ε0, cov) -> _filtered_forecast(x, tied, y, ε, ε0, cov),
-            log.([0.3, 0.5]),
-            (
-                Constant(y), Constant(fill(0.1, 2, 10)), Constant([1.0, 0.5]),
-                Constant([1.0 0.0; 0.0 0.0]),
-            ),
-            "LocalLevelModel Kalman forecast", with_reference
-        )
+    scenario!(
+        "LocalLinearTrendModel Kalman forecast",
+        (x, y, ε, ε0, cov) -> _filtered_forecast(x, trend, y, ε, ε0, cov),
+        log.([0.5, 0.1, 0.8]), cumsum(y), randn(rng, 3, 10), randn(rng, 3),
+        _diagonal(10.0, 3)
+    )
+    # The level and the irregular term have equal filtered variances.
+    scenario!(
+        "LocalLevelModel Kalman forecast",
+        (x, y, ε, ε0, cov) -> _filtered_forecast(x, tied, y, ε, ε0, cov),
+        log.([0.3, 0.5]), y, fill(0.1, 2, 10), [1.0, 0.5], [1.0 0.0; 0.0 0.0]
     )
     # Blocks otherwise reached only inside named models, with their own
     # stream so the scenarios above keep their draws.
@@ -875,63 +740,42 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("SeasonalAR(2, 4)", SeasonalAR(2, 4)),
             ("SeasonalMA(1, 4)", SeasonalMA(1, 4)),
         )
-        x = 0.3 .* randn(rng2, dimension(as(parameter_space(block))))
-        push!(
-            out, _scenario(
-                (x, y) -> _loglik(x, block, y), x, (Constant(y),),
-                "$name log likelihood", with_reference
-            ),
-            _scenario(
-                (x, ε) -> _simulate(x, block, ε), x, (Constant(ε),),
-                "$name simulate", with_reference
-            )
-        )
+        x = draw(block, 0.3, rng2)
+        scenario!("$name log likelihood", (x, y) -> _loglik(x, block, y), x, y)
+        scenario!("$name simulate", (x, ε) -> _simulate(x, block, ε), x, ε)
     end
     for (name, model) in (
             ("SeasonalVAR(2, 1, 4)", SeasonalVAR(2, 1, 4)),
             ("VARIMA(2, 1, 1, 1)", VARIMA(2, 1, 1, 1)),
         )
-        x = 0.2 .* randn(rng2, dimension(as(parameter_space(model))))
-        push!(
-            out, _scenario(
-                (x, y) -> _model_loglik(x, model, y), x,
-                (Constant(cumsum(randn(rng2, 2, T); dims = 2)),),
-                "$name log likelihood", with_reference
-            ),
-            _scenario(
-                (x, ε) -> _simulate(x, model, ε), x,
-                (Constant(randn(rng2, 2, T)),), "$name simulate",
-                with_reference
-            )
+        x = draw(model, 0.2, rng2)
+        scenario!(
+            "$name log likelihood", (x, y) -> _model_loglik(x, model, y), x,
+            cumsum(randn(rng2, 2, T); dims = 2)
+        )
+        scenario!(
+            "$name simulate", (x, ε) -> _simulate(x, model, ε), x,
+            randn(rng2, 2, T)
         )
     end
     regression = regress(MA(1), Covariates(2; max_lag = 1))
-    push!(
-        out, _scenario(
-            (x, y, X) -> _regress_loglik(x, regression, y, X),
-            0.3 .* randn(rng2, dimension(as(parameter_space(regression)))),
-            (Constant(y), Constant(randn(rng2, 2, T))),
-            "regress(MA(1), Covariates(2; max_lag = 1)) log likelihood",
-            with_reference
-        )
+    scenario!(
+        "regress(MA(1), Covariates(2; max_lag = 1)) log likelihood",
+        (x, y, X) -> _regress_loglik(x, regression, y, X),
+        draw(regression, 0.3, rng2), y,
+        randn(rng2, 2, T)
     )
     loaded = loadings(VAR(2, 1), 2, 3)
-    push!(
-        out, _scenario(
-            (x, ε) -> _simulate(x, loaded, ε),
-            0.2 .* randn(rng2, dimension(as(parameter_space(loaded)))),
-            (Constant(randn(rng2, 2, T)),),
-            "loadings(VAR(2, 1), 2, 3) simulate", with_reference
-        )
+    scenario!(
+        "loadings(VAR(2, 1), 2, 3) simulate", (x, ε) -> _simulate(x, loaded, ε),
+        draw(loaded, 0.2, rng2),
+        randn(rng2, 2, T)
     )
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
-    push!(
-        out, _scenario(
-            (x, y, ε) -> _observed_loglik(x, counts, y, ε), [0.2, -0.5],
-            (Constant(Float64.(rand(rng, 0:5, T))), Constant(ε)),
-            "observe(link(AR(1), exp), Poisson) log likelihood",
-            with_reference
-        )
+    scenario!(
+        "observe(link(AR(1), exp), Poisson) log likelihood",
+        (x, y, ε) -> _observed_loglik(x, counts, y, ε), [0.2, -0.5],
+        Float64.(rand(rng, 0:5, T)), ε
     )
     counts_y = Float64.(rand(rng, 0:8, T))
     residuals = 0.5 .* randn(rng, T)
@@ -949,28 +793,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 residuals,
             ),
         )
-        push!(
-            out, _scenario(
-                (x, y) -> _model_loglik(x, model, y),
-                0.3 .* randn(rng, dimension(as(parameter_space(model)))),
-                (Constant(data),), "$name log likelihood", with_reference
-            )
+        scenario!(
+            "$name log likelihood", (x, y) -> _model_loglik(x, model, y),
+            draw(model, 0.3), data
         )
     end
-    push!(
-        out, _scenario(
-            (x, u) -> _driven(x, INGARCH(1, 1), u),
-            0.3 .* randn(rng, 3), (Constant(counts_y),), "INGARCH(1, 1) mean",
-            with_reference
-        )
+    scenario!(
+        "INGARCH(1, 1) mean", (x, u) -> _driven(x, INGARCH(1, 1), u),
+        0.3 .* randn(rng, 3), counts_y
     )
     volatility = StochasticVolatility()
-    push!(
-        out, _scenario(
-            (x, y, ε) -> _observed_loglik(x, volatility, y, ε),
-            [0.5, -0.5, 0.2], (Constant(residuals), Constant(ε)),
-            "StochasticVolatility() log likelihood", with_reference
-        )
+    scenario!(
+        "StochasticVolatility() log likelihood",
+        (x, y, ε) -> _observed_loglik(x, volatility, y, ε), [0.5, -0.5, 0.2],
+        residuals, ε
     )
     region = (; stationary = true, invertible = true)
     for (name, model) in (
@@ -980,23 +816,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 SARIMA((1, 0, 1), (1, 1, 1), 4; region...),
             ),
         )
-        x = 0.3 .* randn(rng, dimension(as(parameter_space(model))))
-        push!(
-            out, _scenario(
-                (x, y) -> _model_loglik(x, model, y), x, (Constant(y),),
-                "stationary and invertible $name log likelihood", with_reference
-            )
+        x = draw(model, 0.3)
+        scenario!(
+            "stationary and invertible $name log likelihood",
+            (x, y) -> _model_loglik(x, model, y), x, y
         )
     end
     bounded = ARIMAX(2, 1, 1, 2; region...)
-    push!(
-        out, _scenario(
-            (x, y, X) -> _regression_loglik(x, bounded, y, X),
-            0.3 .* randn(rng, dimension(as(parameter_space(bounded)))),
-            (Constant(y), Constant(covariates)),
-            "stationary and invertible ARIMAX(2,1,1,2) log likelihood",
-            with_reference
-        )
+    scenario!(
+        "stationary and invertible ARIMAX(2,1,1,2) log likelihood",
+        (x, y, X) -> _regression_loglik(x, bounded, y, X),
+        draw(bounded, 0.3), y,
+        covariates
     )
     # From a constant history: a seasonal state, coupled series, a link, and
     # blocks of order zero, whose history is empty.
@@ -1004,117 +835,86 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     linked, errors = link(ARIMA(1, 0, 1), exp), ARIMA(1, 0, 1)
     seasonal_arima = SARIMA((1, 0, 1), (1, 0, 0), 4)
     regressed = regress(errors, Covariates(2; max_lag = 1))
-    start, none = Constant([0.4]), Constant(Float64[])
-    push!(
-        out, _scenario(
-            (x, y, ε, h1, h2, h3, h4) ->
-            _forecast_from(x, linked, y, ε, ((h1, h2, h3), h4)),
-            0.2 .* randn(rng, 3),
-            (Constant(exp.(y)), Constant(ones(3)), start, start, none, none),
-            "link(ARIMA(1, 0, 1), exp) forecast from a history",
-            with_reference; prepare = true
-        ),
-        _scenario(
-            (x, y, ε, h1, h2, h3, h4, h5, h6) -> _forecast_from(
-                x, seasonal_arima, y, ε, (h1, h2, h3, h4, h5, h6)
-            ),
-            0.2 .* randn(rng, 4),
-            (
-                Constant(y), Constant(ones(3)), start, none, start,
-                Constant([0.1, 0.2, 0.3, 0.4]), none, none,
-            ),
-            "SARIMA forecast from a history", with_reference
-        )
+    start, none = [0.4], Float64[]
+    scenario!(
+        "link(ARIMA(1, 0, 1), exp) forecast from a history",
+        (x, y, ε, h1, h2, h3, h4) ->
+        _forecast_from(x, linked, y, ε, ((h1, h2, h3), h4)),
+        0.2 .* randn(rng, 3), exp.(y), ones(3), start, start, none,
+        none; prepare = true
     )
-    push!(
-        out, _scenario(
-            (x, y, h) -> _loglik_from(x, seasonal, y, h),
-            0.3 .* randn(rng, 5), (Constant(y), Constant(level)),
-            "ETS(:A, :Ad, :A; period = 4) log likelihood from a history",
-            with_reference
+    scenario!(
+        "SARIMA forecast from a history",
+        (x, y, ε, h1, h2, h3, h4, h5, h6) -> _forecast_from(
+            x, seasonal_arima, y, ε, (h1, h2, h3, h4, h5, h6)
         ),
-        _scenario(
-            (x, ε, h) -> _simulate_from(x, seasonal, ε, h),
-            0.3 .* randn(rng, 5), (Constant(randn(rng, T)), Constant(level)),
-            "ETS(:A, :Ad, :A; period = 4) simulate from a history",
-            with_reference
+        0.2 .* randn(rng, 4), y, ones(3), start, none, start,
+        [0.1, 0.2, 0.3, 0.4], none, none
+    )
+    scenario!(
+        "ETS(:A, :Ad, :A; period = 4) log likelihood from a history",
+        (x, y, h) -> _loglik_from(x, seasonal, y, h), 0.3 .* randn(rng, 5), y,
+        level
+    )
+    scenario!(
+        "ETS(:A, :Ad, :A; period = 4) simulate from a history",
+        (x, ε, h) -> _simulate_from(x, seasonal, ε, h), 0.3 .* randn(rng, 5),
+        randn(rng, T), level
+    )
+    scenario!(
+        "VAR(2, 1) simulate from a history",
+        (x, ε, h) -> _simulate_from(x, VAR(2, 1), ε, h), 0.2 .* randn(rng, 6),
+        randn(rng, 2, T), [0.4; -0.2;;]
+    )
+    scenario!(
+        "regress(ARIMA(1, 0, 1), Covariates(2)) forecast from a history",
+        (x, y, X, ε, h1, h2, h3, hx) -> _regression_forecast_from(
+            x, regressed, y, X, ε, ((h1, h2, h3), hx)
         ),
-        _scenario(
-            (x, ε, h) -> _simulate_from(x, VAR(2, 1), ε, h),
-            0.2 .* randn(rng, 6),
-            (Constant(randn(rng, 2, T)), Constant([0.4; -0.2;;])),
-            "VAR(2, 1) simulate from a history", with_reference
-        ),
-        _scenario(
-            (x, y, X, ε, h1, h2, h3, hx) -> _regression_forecast_from(
-                x, regressed, y, X, ε, ((h1, h2, h3), hx)
-            ),
-            0.2 .* randn(rng, dimension(as(parameter_space(regressed)))),
-            (
-                Constant(y), Constant(covariates), Constant(ones(3)), start,
-                start, none, Constant([0.3; -0.1;;]),
-            ),
-            "regress(ARIMA(1, 0, 1), Covariates(2)) forecast from a history",
-            with_reference
-        )
+        draw(regressed, 0.2), y,
+        covariates, ones(3), start, start, none, [0.3; -0.1;;]
     )
     # The history of a feedback block, values that are not zero.
     counts_model = observe(INGARCH(1, 1), _poisson)
-    push!(
-        out, _scenario(
-            (x, y, input, output) ->
-            _loglik_from(x, counts_model, y, (; input, output)),
-            0.3 .* randn(rng, 3),
-            (Constant(counts_y), Constant([2.0]), Constant([1.5])),
-            "observe(INGARCH(1, 1), Poisson) from a history",
-            with_reference
-        )
+    scenario!(
+        "observe(INGARCH(1, 1), Poisson) from a history",
+        (x, y, input, output) ->
+        _loglik_from(x, counts_model, y, (; input, output)),
+        0.3 .* randn(rng, 3), counts_y, [2.0], [1.5]
     )
     # Counts from latent draws fitted along with the parameters.
     drawn = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
-    push!(
-        out, _scenario(
-            (x, k) -> _latent_counts(x, drawn, k),
-            vcat(0.4, -0.5, 0.5 .* randn(rng, T)),
-            (Constant(Float64.(rand(rng, 0:4, T))),),
-            "observe(link(AR(1), exp), Poisson) with latent draws",
-            with_reference
-        ),
-        # Enzyme treats the coefficients as constants of the caller.
-        _scenario(
-            (ε, φ) -> sum(abs2, simulate(AR(2), (; φ, σ = 0.7), ε)),
-            randn(rng, T), (Constant([0.5, -0.2]),),
-            "AR(2) simulate with fixed coefficients", with_reference
-        ),
-        # The other scenarios build their model outside the function.
-        _scenario(
-            (x, y) -> logpdf(link(AR(1), exp)((φ = [x[1]], σ = exp(x[2]))), y),
-            [0.5, -0.3], (Constant(exp.(y)),),
-            "link(AR(1), exp) built inside log likelihood", with_reference
-        )
+    scenario!(
+        "observe(link(AR(1), exp), Poisson) with latent draws",
+        (x, k) -> _latent_counts(x, drawn, k),
+        vcat(0.4, -0.5, 0.5 .* randn(rng, T)), Float64.(rand(rng, 0:4, T))
+    )
+    # Enzyme treats the coefficients as constants of the caller.
+    scenario!(
+        "AR(2) simulate with fixed coefficients",
+        (ε, φ) -> sum(abs2, simulate(AR(2), (; φ, σ = 0.7), ε)), randn(rng, T),
+        [0.5, -0.2]
+    )
+    # The other scenarios build their model outside the function.
+    scenario!(
+        "link(AR(1), exp) built inside log likelihood",
+        (x, y) -> logpdf(link(AR(1), exp)((φ = [x[1]], σ = exp(x[2]))), y),
+        [0.5, -0.3], exp.(y)
     )
     edge = add(ar = AR(1), noise = WhiteNoise())
-    push!(
-        out, _scenario(
-            (x, y) -> _kalman(x, edge, y, nothing), [0.9999, 0.0, 0.0],
-            (Constant(y),),
-            "AR(1) Kalman log likelihood near the edge of its stationary set",
-            with_reference
-        )
+    scenario!(
+        "AR(1) Kalman log likelihood near the edge of its stationary set",
+        (x, y) -> _kalman(x, edge, y, nothing), [0.9999, 0.0, 0.0], y
     )
     noisy_gp = add(gp = StateSpaceGP(Matern32Kernel()), noise = WhiteNoise())
     for (name, model, data) in (
             ("add(StateSpaceGP(Matern32Kernel()), WhiteNoise())", noisy_gp, y),
             ("DynamicFactorModel(4, 2)", factor_model, randn(rng, 4, T)),
         )
-        push!(
-            out, _scenario(
-                (x, y) -> _kalman(x, model, y, nothing),
-                0.2 .* randn(rng, dimension(as(parameter_space(model)))),
-                (Constant(data),),
-                "$name Kalman log likelihood from its stationary state",
-                with_reference
-            )
+        scenario!(
+            "$name Kalman log likelihood from its stationary state",
+            (x, y) -> _kalman(x, model, y, nothing),
+            draw(model, 0.2), data
         )
     end
     return out

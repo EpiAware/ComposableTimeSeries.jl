@@ -6,98 +6,70 @@
     using StableRNGs: StableRNG
     using TransformVariables: asℝ₊
 
-    # The mean m_t = ω + Σ α_i f(y_{t-i}) + Σ β_j m_{t-j} from the given
-    # history, by a loop over time.
-    function feedback_loop(θ, f, y, hy, hm)
+    # Observations y_t = next(t, m_t) and their means
+    # m_t = ω + Σ α_i f(y_{t-i}) + Σ β_j m_{t-j} after a history, by a loop.
+    function feedback_loop(θ, f, next, T, hy, hm)
         p, q = length(θ.α), length(θ.β)
-        ys, ms = vcat(hy, y), vcat(hm, zeros(length(y)))
-        for t in eachindex(y)
-            i, j = t + p, t + q
-            ms[j] = θ.ω + sum(θ.α[l] * f(ys[i - l]) for l in 1:p) +
-                sum(θ.β[l] * ms[j - l] for l in 1:q; init = 0.0)
+        ys, ms = [hy; zeros(T)], [hm; zeros(T)]
+        for t in 1:T
+            m = θ.ω + sum(θ.α[l] * f(ys[p + t - l]) for l in 1:p) +
+                sum(θ.β[l] * ms[q + t - l] for l in 1:q; init = 0.0)
+            ms[q + t], ys[p + t] = m, next(t, m)
         end
-        return ms[(q + 1):end]
-    end
-
-    # Observations drawn in turn, each through the quantile at its mean.
-    function draw_loop(θ, f, g, obs, u)
-        p, q = length(θ.α), length(θ.β)
-        ys, ms = zeros(p + length(u)), zeros(q + length(u))
-        for t in eachindex(u)
-            i, j = t + p, t + q
-            ms[j] = θ.ω + sum(θ.α[l] * f(ys[i - l]) for l in 1:p) +
-                sum(θ.β[l] * ms[j - l] for l in 1:q; init = 0.0)
-            ys[i] = quantile(obs(g(ms[j]), θ), u[t])
-        end
-        return ys[(p + 1):end], g.(ms[(q + 1):end])
+        return ys[(p + 1):end], ms[(q + 1):end]
     end
 end
 
-@testitem "INGARCH matches a hand loop" setup = [FeedbackLoops] begin
+@testitem "Feedback blocks match a hand loop" setup = [FeedbackLoops] begin
     rng = StableRNG(41)
-    θ = (ω = 1.5, α = [0.3, 0.1], β = [0.4])
-    y = Float64.(rand(rng, 0:8, 40))
-    m = INGARCH(2, 1)
-    λ = simulate(m, θ, nothing; input = y)
-    @test λ ≈ feedback_loop(θ, identity, y, zeros(2), zeros(1))
-    h = (input = [3.0, 1.0], output = [2.0])
-    @test simulate(m, θ, nothing; input = y, history = h) ≈
-        feedback_loop(θ, identity, y, h.input, h.output)
-    o = observe(m, (λ, θ) -> Poisson(λ))
-    @test logpdf(o(θ), y) ≈ sum(logpdf.(Poisson.(λ), y))
-    @test logpdf(o(θ; history = h), y) ≈ sum(
-        logpdf.(Poisson.(feedback_loop(θ, identity, y, h.input, h.output)), y)
-    )
-    @test keys(parameter_space(m)) == (:ω, :α, :β)
-end
-
-@testitem "Log-linear INGARCH matches a hand loop" setup = [FeedbackLoops] begin
-    rng = StableRNG(42)
-    θ = (ω = 0.5, α = [0.4], β = [0.3, -0.2])
-    y = Float64.(rand(rng, 0:8, 40))
-    m = INGARCH(1, 2; loglinear = true)
-    ν = feedback_loop(θ, log1p, y, zeros(1), zeros(2))
-    @test simulate(m, θ, nothing; input = y) ≈ exp.(ν)
-    o = observe(m, (λ, θ) -> Poisson(λ))
-    @test logpdf(o(θ), y) ≈ sum(logpdf.(Poisson.(exp.(ν)), y))
-end
-
-@testitem "GARCH matches a hand loop" setup = [FeedbackLoops] begin
-    rng = StableRNG(43)
-    θ = (ω = 0.2, α = [0.2], β = [0.5, 0.1])
-    ε = randn(rng, 50)
-    m = GARCH(1, 2)
-    v = simulate(m, θ, nothing; input = ε)
-    @test v ≈ feedback_loop(θ, abs2, ε, zeros(1), zeros(2))
-    o = observe(m, (v, θ) -> Normal(0, sqrt(v)))
-    @test logpdf(o(θ), ε) ≈ sum(logpdf.(Normal.(0, sqrt.(v)), ε))
-end
-
-@testitem "Feedback draws follow the observations they feed" setup = [
-    FeedbackLoops,
-] begin
-    rng = StableRNG(44)
-    u = rand(rng, 60)
-    θ = (ω = 2.0, α = [0.3], β = [0.4])
-    o = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))
-    y = simulate(o, θ, nothing, u)
-    yl, λ = draw_loop(θ, identity, identity, (λ, θ) -> Poisson(λ), u)
-    @test y == yl
-    @test simulate(INGARCH(1, 1), θ, nothing; input = Float64.(y)) ≈ λ
-    θn = (ω = 0.3, α = [0.5], β = [0.2], r = 4.0)
-    nb(λ, θ) = NegativeBinomial(θ.r, θ.r / (θ.r + λ))
-    on = observe(
-        INGARCH(1, 1; loglinear = true), nb; parameter_space = (; r = asℝ₊)
-    )
-    @test simulate(on, θn, nothing, u) ==
-        first(draw_loop(θn, log1p, exp, nb, u))
-    θg = (ω = 0.2, α = [0.3], β = [0.5])
-    gauss(v, θ) = Normal(0, sqrt(v))
-    og = observe(GARCH(1, 1), gauss)
-    @test simulate(og, θg, nothing, u) ≈
-        first(draw_loop(θg, abs2, identity, gauss, u))
-    d = o(θ; length = 60)
-    @test rand(StableRNG(44), d) == y
+    T = 50
+    poisson(λ, θ) = Poisson(λ)
+    residual(v, θ) = Normal(0, sqrt(v))
+    negative(λ, θ) = NegativeBinomial(θ.r, θ.r / (θ.r + λ))
+    counts, ε = Float64.(rand(rng, 0:8, T)), randn(rng, T)
+    # `f` acts on the observations, and `g` gives the output from the mean.
+    for (block, θ, f, g, obs, y) in (
+            (
+                INGARCH(2, 1), (ω = 1.5, α = [0.3, 0.1], β = [0.4]), identity,
+                identity, poisson, counts,
+            ),
+            (
+                INGARCH(1, 2; loglinear = true),
+                (ω = 0.5, α = [0.4], β = [0.3, -0.2]), log1p, exp, poisson,
+                counts,
+            ),
+            (
+                INGARCH(1, 1; loglinear = true),
+                (ω = 0.3, α = [0.5], β = [0.2], r = 4.0), log1p, exp, negative,
+                counts,
+            ),
+            (
+                GARCH(1, 2), (ω = 0.2, α = [0.2], β = [0.5, 0.1]), abs2,
+                identity, residual, ε,
+            ),
+        )
+        extra = haskey(θ, :r) ? (; r = asℝ₊) : (;)
+        @test keys(parameter_space(block)) == (:ω, :α, :β)
+        o = observe(block, obs; parameter_space = extra)
+        @test keys(parameter_space(o)) == keys(θ)
+        p, q = length(θ.α), length(θ.β)
+        zero_start = (input = zeros(p), output = zeros(q))
+        start = (input = Float64.(rand(rng, 1:4, p)), output = rand(rng, q))
+        for h in (nothing, start)
+            hy, hm = something(h, zero_start)
+            _, ms = feedback_loop(θ, f, (t, m) -> y[t], T, hy, hm)
+            @test simulate(block, θ, nothing; input = y, history = h) ≈ g.(ms)
+            @test logpdf(o(θ; history = h), y) ≈
+                sum(logpdf.(obs.(g.(ms), Ref(θ)), y))
+        end
+        # Each draw is the quantile at its mean, and feeds the next one.
+        u = rand(StableRNG(44), T)
+        next(t, m) = quantile(obs(g(m), θ), u[t])
+        drawn, ms = feedback_loop(θ, f, next, T, zero_start...)
+        @test simulate(o, θ, nothing, u) ≈ drawn
+        @test simulate(block, θ, nothing; input = drawn) ≈ g.(ms)
+        @test rand(StableRNG(44), o(θ; length = T)) ≈ drawn
+    end
 end
 
 @testitem "A feedback block resumes where it stopped" setup = [

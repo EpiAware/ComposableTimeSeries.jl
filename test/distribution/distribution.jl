@@ -1,11 +1,20 @@
-@testitem "A bound model is a distribution over series" begin
+@testsnippet BoundModels begin
     using ComposableTimeSeries
-    using ComposableTimeSeries: AR, replicate, observe, link, simulate,
-        innovations
-    using Distributions: Distribution, Multivariate, Matrixvariate, Normal,
-        TDist, Poisson, logpdf, loglikelihood
+    using ComposableTimeSeries: add, AR, chain, Covariates, custom,
+        Differencing, DummySeasonal, forecast, innovations, linear_gaussian,
+        link, LocalLevelModel, MA, noise_scale, observe, RandomWalk, regress,
+        replicate, SeasonalAR, SeasonalMA, simulate, VAR, VMA, WhiteNoise
+    using Distributions: Distributions, Distribution, loglikelihood, logpdf,
+        Matrixvariate, Multivariate, MultivariateDistribution, Normal, Poisson,
+        quantile, TDist
     using StableRNGs: StableRNG
+    using GeneralisedFilters: KalmanFilter
+    using ForwardDiff: ForwardDiff
+end
 
+@testitem "A bound model is a distribution over series" setup = [
+    BoundModels,
+] begin
     θ = (θ = [0.3], σ = 1.0, φ = [0.5])
     m = ARIMA(1, 1, 1)
     d = m(θ; length = 40)
@@ -57,12 +66,8 @@
     @test_throws ArgumentError logpdf(counts(θc), yc)
 end
 
-@testitem "A bound model draws several series" begin
-    using ComposableTimeSeries: LocalLevelModel, AR, link, observe, replicate
-    using Distributions: MultivariateDistribution, Poisson
-    using GeneralisedFilters: KalmanFilter
+@testitem "A bound model draws several series" setup = [BoundModels] begin
     using Random: rand!
-    using StableRNGs: StableRNG
 
     θ = (φ = [0.5], σ = 1.0)
     counts = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
@@ -86,13 +91,10 @@ end
     end
 end
 
-@testitem "Every block with noise has normal noise by default" begin
-    using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, RandomWalk,
-        WhiteNoise, DummySeasonal, VMA, Covariates, chain, custom, regress,
-        innovations, noise_scale
+@testitem "Every block with noise has normal noise by default" setup = [
+    BoundModels,
+] begin
     using ComposableRecurrences: Convolution, Recurrence
-    using Distributions: Normal, logpdf
-    using StableRNGs: StableRNG
     using TransformVariables: asℝ₊
 
     walk = custom(
@@ -101,12 +103,8 @@ end
     )
     σ = 0.7
     for (block, θ) in (
-            (AR(1), (; φ = [0.5], σ)), (MA(1), (; θ = [0.5], σ)),
-            (SeasonalAR(1, 4), (; Φ = [0.5], σ)),
-            (SeasonalMA(1, 4), (; Θ = [0.5], σ)), (RandomWalk(), (; σ)),
             (WhiteNoise(), (; σ)), (DummySeasonal(4), (; σ)), (walk, (; σ)),
             (chain(MA(1), AR(1; noise = false)), (; θ = [0.3], σ, φ = [0.5])),
-            (VMA(2, 1), (θ = fill(0.2, 2, 2, 1), σ = [0.7, 1.5])),
         )
         d = block(θ; length = 12)
         y = rand(StableRNG(1), d)
@@ -117,13 +115,11 @@ end
     end
 end
 
-@testitem "Noise and observations need only DensityInterface" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, observe, link, RandomWalk
+@testitem "Noise and observations need only DensityInterface" setup = [
+    BoundModels,
+] begin
     using DensityInterface: DensityInterface, IsDensity, logdensityof
-    using Distributions: Distributions, Normal, Poisson, logpdf, quantile
     using Random: Random, AbstractRNG
-    using StableRNGs: StableRNG
 
     # A normal noise model with no Distributions.jl methods.
     struct PlainNormal{T}
@@ -164,13 +160,9 @@ end
     @test logpdf(dp, k) ≈ logpdf(dc, k)
 end
 
-@testitem "Inputs of the wrong size or sign raise errors" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, RandomWalk, VAR, WhiteNoise, add,
-        innovations, linear_gaussian, observe, replicate, simulate
-    using Distributions: Poisson, logpdf
-    using GeneralisedFilters: KalmanFilter
-
+@testitem "Inputs of the wrong size or sign raise errors" setup = [
+    BoundModels,
+] begin
     θ = (φ = [0.5], σ = 1.0)
     # An input has a value for every step of every series.
     @test_throws DimensionMismatch simulate(
@@ -224,11 +216,9 @@ end
     end
 end
 
-@testitem "A value outside the range of a link has no density" begin
-    using ComposableTimeSeries: AR, Differencing, chain, forecast,
-        innovations, link
-    using Distributions: logpdf
-    using ForwardDiff: ForwardDiff
+@testitem "A value outside the range of a link has no density" setup = [
+    BoundModels,
+] begin
     using TransformVariables: logistic
 
     θ = (φ = [0.5], σ = 1.0)

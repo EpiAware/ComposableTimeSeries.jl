@@ -1,6 +1,6 @@
 @testsnippet VerbLoops begin
     using ComposableTimeSeries: AR, MA, SeasonalAR, SeasonalMA, Differencing,
-        RandomWalk, ARIMA, SARIMA, chain, add, replicate, link, observe,
+        RandomWalk, ARIMA, ARIMAX, SARIMA, chain, add, replicate, link, observe,
         simulate, innovations, parameter_space
     using Distributions: Normal, Poisson, logpdf, quantile
     using StableRNGs: StableRNG
@@ -213,45 +213,24 @@ end
 ] begin
     using TransformVariables: as, dimension, transform_and_logjac
     rng = StableRNG(16)
-    y = randn(rng, 40)
-    function objective(model, x, y)
+    y, input = randn(rng, 40), randn(rng, 2, 40)
+    function objective(model, x, y, input)
         θ, lj = transform_and_logjac(as(parameter_space(model)), x)
-        return logpdf(model(θ), y) + lj
+        return logpdf(model(θ; input), y) + lj
     end
-    for model in (
-            ARIMA(2, 1, 1), SARIMA((1, 0, 1), (1, 1, 0), 4),
-            link(ARIMA(1, 0, 0), identity),
+    for (model, y, input) in (
+            (AR(2), y, nothing), (MA(2), y, nothing),
+            (RandomWalk(), y, nothing), (ARIMA(2, 1, 1), y, nothing),
+            (SARIMA((1, 0, 1), (1, 1, 0), 4), y, nothing),
+            (link(ARIMA(1, 0, 0), identity), y, nothing),
+            (link(ARIMA(1, 0, 0), exp), exp.(y), nothing),
+            (ARIMAX(1, 1, 1, 2; max_lag = 1), y, input),
         )
         x = randn(rng, dimension(as(parameter_space(model))))
-        @test (@inferred objective(model, x, y)) isa Float64
+        @test (@inferred objective(model, x, y, input)) isa Float64
     end
-    positive = link(ARIMA(1, 0, 0), exp)
-    x = randn(rng, dimension(as(parameter_space(positive))))
-    @test (@inferred objective(positive, x, exp.(y))) isa Float64
     s = add(level = RandomWalk(), cycle = AR(1))
     θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))
     εs = (level = y, cycle = y)
     @test (@inferred simulate(s, θs, εs)) isa Vector{Float64}
-end
-
-@testitem "Models run on device arrays" setup = [VerbLoops] begin
-    using Adapt: adapt
-    using ComposableTimeSeries: build
-    using JLArrays: JLArray
-    rng = StableRNG(17)
-    ε = randn(rng, 30)
-    for (model, θ) in (
-            (ARIMA(2, 1, 1), (θ = [0.3], σ = 0.7, φ = [0.5, -0.2])),
-            (
-                SARIMA((1, 0, 1), (1, 1, 0), 4),
-                (θ = [0.3], σ = 0.7, Θ = Float64[], φ = [0.5], Φ = [0.2]),
-            ),
-        )
-        ops = adapt(JLArray, build(model, θ))
-        y = simulate(model, θ, ε)
-        yd = simulate(model, θ, JLArray(ε); operators = ops)
-        @test yd isa JLArray
-        @test Array(yd) ≈ y
-        @test Array(innovations(model, θ, yd; operators = ops)) ≈ θ.σ .* ε
-    end
 end

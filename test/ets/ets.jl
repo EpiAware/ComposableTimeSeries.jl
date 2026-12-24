@@ -20,15 +20,6 @@
         end
     end
 
-    # The state-space recursion from zero starting states.
-    function statespace_loop(ss, η)
-        α = zeros(size(ss.T, 1))
-        return map(η) do ηt
-            α = ss.T * α + ss.R[:, 1] * ηt
-            ss.Z' * α
-        end
-    end
-
     const ETS_CASES = (
         (ETS(:A, :N, :N), (α = 0.3, σ = 0.5), 0),
         (ETS(:A, :A, :N), (α = 0.3, β = 0.1, σ = 0.5), 0),
@@ -45,13 +36,15 @@
     )
 end
 
-@testitem "ETS matches the error-correction form" setup = [ETSLoops] begin
+@testitem "ETS matches the error-correction form" setup = [
+    Loops, ETSLoops,
+] begin
     ε = randn(StableRNG(51), 30)
     for (block, θ, m) in ETS_CASES
         @test keys(parameter_space(block)) == keys(θ)
         y = simulate(block, θ, ε)
         @test y ≈ ets_loop(θ, θ.σ .* ε, m)
-        @test statespace_loop(statespace(block, θ), θ.σ .* ε) ≈ y
+        @test statespace_loop(statespace(block, θ), θ.σ .* ε') ≈ y
         @test innovations(block, θ, y) ≈ θ.σ .* ε
         @test logpdf(block(θ), y) ≈ sum(logpdf.(Normal(0, θ.σ), θ.σ .* ε))
         @test (@inferred logpdf(block(θ), y)) isa Float64
@@ -138,12 +131,7 @@ end
     @test_throws DimensionMismatch innovations(
         b, θ, ones(3); history = zeros(1)
     )
-    err = try
-        simulate(b, θ, ones(3); history = zeros(2, 1))
-    catch e
-        e
-    end
-    @test occursin(
-        "a matrix with 1 row, one per component", sprint(showerror, err)
+    @test_throws "a matrix with 1 row, one per component" simulate(
+        b, θ, ones(3); history = zeros(2, 1)
     )
 end

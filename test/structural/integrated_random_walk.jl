@@ -5,29 +5,16 @@
     using GeneralisedFilters: KalmanFilter
     using LinearAlgebra: Symmetric
     using StableRNGs: StableRNG
-
-    # The states from `x_t = A x_{t-1} + u_t`, by a loop over time.
-    function state_loop(A, u)
-        x = zero(u)
-        prev = zeros(size(u, 1))
-        for t in axes(u, 2)
-            x[:, t] = A * prev + u[:, t]
-            prev = x[:, t]
-        end
-        return x
-    end
 end
 
-@testitem "Integrated random walk matches a hand loop" setup =
-    [SmoothBlocks] begin
+@testitem "Integrated random walk matches its state-space form" setup =
+    [Loops, SmoothBlocks] begin
     rng = StableRNG(381)
     for k in (1, 2, 3)
         b = IntegratedRandomWalk(k)
         θ = (; σ = 0.7)
         ε = randn(rng, 1, 30)
-        A = statespace(b, θ).T
-        u = vcat(zeros(k - 1, 30), θ.σ .* ε)
-        @test simulate(b, θ, ε) ≈ state_loop(A, u)[1, :]
+        @test simulate(b, θ, ε) ≈ statespace_loop(statespace(b, θ), θ.σ .* ε)
     end
     ε = randn(rng, 1, 30)
     @test simulate(IntegratedRandomWalk(1), (; σ = 0.7), ε) ≈

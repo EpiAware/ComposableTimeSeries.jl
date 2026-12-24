@@ -22,6 +22,16 @@
         return transform(t, Optim.minimizer(res))
     end
 
+    # The parameters at the posterior mode of the bound model `d`.
+    function posterior_mode(d, y)
+        prob = to_logdensity(d, [y]; unconstrained = true)
+        res = Optim.optimize(
+            x -> -LogDensityProblems.logdensity(prob, x),
+            DI.to_unconstrained(prob), LBFGS(); autodiff = AutoForwardDiff()
+        )
+        return from_inference(prob, Optim.minimizer(res)).θ
+    end
+
     m = ARIMA(1, 0, 0)
     truth = (θ = Float64[], σ = 0.5, φ = [0.6])
     y = simulate(m, truth, randn(StableRNG(1), 300))
@@ -61,14 +71,9 @@ end
 ] begin
     priors = (σ = Exponential(1), φ = Normal(0, 1))
     d = m((θ = Float64[], σ = 1.0, φ = [0.0]); priors)
-    prob = to_logdensity(d, [y]; unconstrained = true)
-    res = Optim.optimize(
-        x -> -LogDensityProblems.logdensity(prob, x),
-        DI.to_unconstrained(prob), LBFGS(); autodiff = AutoForwardDiff()
-    )
-    fitted = from_inference(prob, Optim.minimizer(res))
-    @test fitted.θ.φ[1] ≈ 0.6 atol = 0.1
-    @test fitted.θ.σ ≈ 0.5 atol = 0.1
+    fitted = posterior_mode(d, y)
+    @test fitted.φ[1] ≈ 0.6 atol = 0.1
+    @test fitted.σ ≈ 0.5 atol = 0.1
     # An observed model of counts fits the same way.
     # A mean the optimiser pushes out of range scores as minus infinity.
     counts = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ; check_args = false))
@@ -78,12 +83,7 @@ end
         (ω = 1.0, α = [0.1], β = [0.1]);
         priors = (ω = Exponential(2), α = Exponential(1), β = Exponential(1))
     )
-    pc = to_logdensity(dc, [c]; unconstrained = true)
-    rc = Optim.optimize(
-        x -> -LogDensityProblems.logdensity(pc, x),
-        DI.to_unconstrained(pc), LBFGS(); autodiff = AutoForwardDiff()
-    )
-    θf = from_inference(pc, Optim.minimizer(rc)).θ
+    θf = posterior_mode(dc, c)
     @test θf.α[1] + θf.β[1] ≈ 0.7 atol = 0.15
 end
 

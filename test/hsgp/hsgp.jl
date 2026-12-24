@@ -1,7 +1,19 @@
-@testitem "HSGP approaches its kernel's covariance" begin
-    using ComposableTimeSeries: HSGP, simulate, parameter_space
-    using KernelFunctions: ExponentialKernel, Matern32Kernel,
-        Matern52Kernel, SqExponentialKernel, kernelmatrix, with_lengthscale
+@testsnippet HSGPs begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: _Basis, _unstore, add, AR, chain, Covariates,
+        Differencing, forecast, HSGP, link, loadings, observe, parameter_space,
+        regress, replicate, simulate, StateSpaceGP, WhiteNoise
+    using Distributions: Exponential, InverseGamma, logpdf, MvNormal, Normal,
+        Poisson
+    using StableRNGs: StableRNG
+    using KernelFunctions: ExponentialKernel, kernelmatrix, Matern32Kernel,
+        Matern52Kernel, SqExponentialKernel, with_lengthscale
+    using GeneralisedFilters: KalmanFilter
+    using ForwardDiff: ForwardDiff
+    using TemporalGPs: TemporalGPs
+end
+
+@testitem "HSGP approaches its kernel's covariance" setup = [HSGPs] begin
     using TransformVariables: as, dimension
 
     n, m, ℓ, σ = 40, 200, 6.0, 1.3
@@ -25,10 +37,7 @@
     end
 end
 
-@testitem "HSGP takes a spectral density" begin
-    using ComposableTimeSeries: HSGP, simulate
-    using KernelFunctions: Matern32Kernel
-
+@testitem "HSGP takes a spectral density" setup = [HSGPs] begin
     # Matérn 3/2 over angular frequency, with k(τ) = ∫ S(ω) exp(iωτ) dω.
     angular(ω) = 2 * 3^(3 / 2) / (π * (3 + ω^2)^2)
     own = HSGP(ξ -> 2π * angular(2π * ξ); m = 20, n = 30)
@@ -40,11 +49,7 @@ end
         "HSGP(Matern32Kernel(); m = 20, n = 30)"
 end
 
-@testitem "HSGP gradients hold at a long length scale" begin
-    using ComposableTimeSeries: HSGP, simulate
-    using ForwardDiff: ForwardDiff
-    using KernelFunctions: SqExponentialKernel
-
+@testitem "HSGP gradients hold at a long length scale" setup = [HSGPs] begin
     # The density rounds to zero at the higher frequencies.
     own(ξ) = sqrt(2π) * exp(-2π^2 * ξ^2)
     @test own(60 * 20 / (4 * 1.5 * 49 / 2)) == 0
@@ -61,15 +66,10 @@ end
     )
 end
 
-@testitem "HSGP counts score through Wren" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, HSGP, chain, simulate, observe, link
-    using KernelFunctions: Matern32Kernel, with_lengthscale
-    using Distributions: Poisson, Normal, InverseGamma, Exponential, logpdf
+@testitem "HSGP counts score through Wren" setup = [HSGPs] begin
     using DistributionsInference: DistributionsInference as DI,
         to_logdensity, to_wren
     using Wren: Wren
-    using StableRNGs: StableRNG
 
     n, m = 50, 20
     b = HSGP(Matern32Kernel(); m, n)
@@ -97,15 +97,10 @@ end
     @test_throws ArgumentError chain(AR(1), b)
 end
 
-@testitem "HSGP forecasts approach those of the exact Gaussian process" begin
-    using ComposableTimeSeries: HSGP, StateSpaceGP, WhiteNoise, add, forecast,
-        simulate
-    using KernelFunctions: Matern32Kernel, kernelmatrix, with_lengthscale
-    using TemporalGPs: TemporalGPs
-    using GeneralisedFilters: KalmanFilter
-    using Distributions: MvNormal
+@testitem "HSGP forecasts approach the exact Gaussian process" setup = [
+    HSGPs,
+] begin
     using LinearAlgebra: I, Symmetric
-    using StableRNGs: StableRNG
 
     n, h, m, ℓ, σ, τ = 40, 20, 150, 8.0, 1.2, 0.4
     K = σ^2 .* kernelmatrix(
@@ -148,13 +143,8 @@ end
     @test steps * steps' + starts * starts' ≈ V + τ^2 * I
 end
 
-@testitem "HSGP forecasts continue through the verbs" begin
-    using ComposableTimeSeries: AR, Differencing, HSGP, add, chain, forecast,
-        link, observe, simulate
+@testitem "HSGP forecasts continue through the verbs" setup = [HSGPs] begin
     using ComposableRecurrences: Resume
-    using KernelFunctions: Matern32Kernel
-    using Distributions: Poisson
-    using StableRNGs: StableRNG
 
     n, h, m = 30, 10, 12
     gp = HSGP(Matern32Kernel(); m, n, ahead = h)
@@ -205,14 +195,9 @@ end
     @test_throws ArgumentError HSGP(Matern32Kernel(); m, n, ahead = -1)
 end
 
-@testitem "Replicated HSGPs have a row of weights each" begin
-    using ComposableTimeSeries: Differencing, HSGP, chain, forecast, link,
-        observe, parameter_space, replicate, simulate
-    using Distributions: Exponential, InverseGamma, Normal, Poisson, logpdf
+@testitem "Replicated HSGPs have a row of weights each" setup = [HSGPs] begin
     using DistributionsInference: DistributionsInference as DI,
         to_logdensity
-    using KernelFunctions: Matern32Kernel
-    using StableRNGs: StableRNG
     using TransformVariables: as, dimension
 
     n, m, s = 30, 12, 3
@@ -264,13 +249,8 @@ end
     )
 end
 
-@testitem "Differencing after an HSGP sums the path" begin
-    using ComposableTimeSeries: Differencing, HSGP, chain, forecast, link,
-        observe, replicate, simulate
+@testitem "Differencing after an HSGP sums the path" setup = [HSGPs] begin
     using ComposableRecurrences: Resume
-    using Distributions: Normal
-    using KernelFunctions: Matern32Kernel
-    using StableRNGs: StableRNG
 
     m, n, h = 6, 20, 5
     gp = HSGP(Matern32Kernel(); m, n, ahead = h)
@@ -310,14 +290,7 @@ end
     @test forecast(d, y[1:n], h, fill(0.5, h)) ≈ y[(n + 1):end]
 end
 
-@testitem "Which models store the basis of an HSGP" begin
-    using ComposableTimeSeries: AR, Covariates, Differencing, HSGP, _Basis,
-        _unstore, add, chain, loadings, observe, regress, replicate,
-        simulate
-    using KernelFunctions: Matern32Kernel
-    using Distributions: Normal
-    using StableRNGs: StableRNG
-
+@testitem "Which models store the basis of an HSGP" setup = [HSGPs] begin
     holds(::Type{<:_Basis}) = true
     holds(T::DataType) = !ismutabletype(T) && any(holds, fieldtypes(T))
     stores(model) = holds(typeof(model))

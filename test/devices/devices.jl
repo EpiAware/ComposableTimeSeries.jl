@@ -73,31 +73,6 @@ end
         logpdf(model(θ), Y)
 end
 
-@testitem "Every operator moves to a device" setup = [Devices] begin
-    using ComposableTimeSeries: AR, Differencing, MA, SeasonalAR,
-        SeasonalMA, VAR, VMA, innovations
-    y, Y₂ = randn(StableRNG(5), 30), randn(StableRNG(6), 2, 30)
-    varying = 0.3 .* randn(StableRNG(7), 2, 30)
-    coupling = fill(0.2, 2, 2, 1)
-    for (block, θ, x) in (
-            (AR(2; noise = false), (; φ = varying), y),
-            (MA(2; noise = false), (; θ = varying), y),
-            (SeasonalAR(2, 4; noise = false), (; Φ = [0.3, 0.1]), y),
-            (SeasonalMA(1, 4; noise = false), (; Θ = [0.3]), y),
-            (Differencing(1; period = 4), (;), y),
-            (VAR(2, 1; noise = false), (; φ = coupling), Y₂),
-            (VMA(2, 1; noise = false), (; θ = coupling), Y₂),
-        )
-        operators = adapt(JLArray, build(block, θ))
-        ahead = simulate(block, θ, nothing; input = JLArray(x), operators)
-        @test ahead isa JLArray
-        @test Array(ahead) ≈ simulate(block, θ, nothing; input = x)
-        back = innovations(block, θ, JLArray(x); operators)
-        @test back isa JLArray
-        @test Array(back) ≈ innovations(block, θ, x)
-    end
-end
-
 @testitem "An HSGP runs on device arrays" setup = [Devices] begin
     using ComposableTimeSeries: HSGP
     using KernelFunctions: Matern32Kernel
@@ -118,5 +93,60 @@ end
         y = Float64.(rand(rng, 0:3, size(f)...))
         @test logpdf(counts(moved; operators), JLArray(y)) ≈
             logpdf(counts(host), y)
+    end
+end
+
+@testitem "Blocks and models run on device arrays" setup = [Devices] begin
+    using ComposableTimeSeries: AR, ARIMAX, Differencing, MA, RandomWalk,
+        SARIMA, SeasonalAR, SeasonalMA, VAR, VMA, innovations, nhistory
+    rng = StableRNG(5)
+    y, Y₂ = randn(rng, 30), randn(rng, 2, 30)
+    varying, coupling = 0.3 .* randn(rng, 2, 30), fill(0.2, 2, 2, 1)
+    device(x) = JLArray(x)
+    device(::Nothing) = nothing
+    θ₁ = (θ = [0.3], σ = 0.7, φ = [0.5, -0.2])
+    # Blocks run on `y` as their input from a history, and models on draws.
+    for (block, θ, ε, input) in (
+            (AR(2), (φ = [0.5, -0.2], σ = 0.7), nothing, y),
+            (MA(2), (θ = [0.4, 0.2], σ = 0.7), nothing, y),
+            (RandomWalk(), (; σ = 0.7), nothing, y),
+            (Differencing(2), (;), nothing, y),
+            (Differencing(1; period = 4), (;), nothing, y),
+            (AR(2; noise = false), (; φ = varying), nothing, y),
+            (MA(2; noise = false), (; θ = varying), nothing, y),
+            (SeasonalAR(2, 4; noise = false), (; Φ = [0.3, 0.1]), nothing, y),
+            (SeasonalMA(1, 4; noise = false), (; Θ = [0.3]), nothing, y),
+            (VAR(2, 1; noise = false), (; φ = coupling), nothing, Y₂),
+            (VMA(2, 1; noise = false), (; θ = coupling), nothing, Y₂),
+            (ARIMA(2, 1, 1), θ₁, y, nothing),
+            (
+                SARIMA((1, 0, 1), (1, 1, 0), 4),
+                (θ = [0.3], σ = 0.7, Θ = Float64[], φ = [0.5], Φ = [0.2]), y,
+                nothing,
+            ),
+            (
+                ARIMAX(2, 1, 1, 2; max_lag = 1),
+                merge(θ₁, (; β = [1.0 0.5; -0.7 0.2])), y, Y₂,
+            ),
+        )
+        operators = adapt(JLArray, build(block, θ))
+        # With a history for the plain blocks, which are the first four.
+        history = haskey(θ, :σ) && ε === nothing || θ == (;) ?
+            randn(rng, nhistory(block)) : nothing
+        x = simulate(block, θ, ε; input, history)
+        xd = simulate(
+            block, θ, device(ε); input = device(input),
+            history = device(history), operators
+        )
+        @test xd isa JLArray
+        @test Array(xd) ≈ x
+        # A block's own input is what it recovers; covariates are given again.
+        given = ε === nothing ? nothing : input
+        ed = innovations(
+            block, θ, xd; input = device(given), history = device(history),
+            operators
+        )
+        @test ed isa JLArray
+        @test Array(ed) ≈ (ε === nothing ? input : θ.σ .* ε)
     end
 end
