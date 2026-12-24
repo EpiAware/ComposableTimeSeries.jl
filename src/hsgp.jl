@@ -14,11 +14,11 @@ _values(grid::_Grid) = nondifferentiable(_table)(grid.m, grid.N, grid.L)
 # at every step, and the same after the differencing that follows the block in a
 # chain, which sums them over the steps. It is mutable so that a block stores a
 # reference to it, and not the bare arrays, which Enzyme would not know are
-# constant.
-mutable struct _Basis{G, S}
+# constant. The array types are parameters, as Reactant swaps in its own.
+mutable struct _Basis{G, F, V, S}
     const grid::G
-    const frequencies::Vector{Float64}
-    const values::Matrix{Float64}
+    const frequencies::F
+    const values::V
     const summed::S
 end
 # The EnzymeCore and Mooncake extensions mark the type and these as constant.
@@ -75,7 +75,8 @@ Base.@assume_effects :foldable function _holds_real(::Type{T}) where {T}
     (ismutabletype(T) || !isconcretetype(T)) && return false
     return any(_holds_real, fieldtypes(T))
 end
-const _Summed = _HSGP{<:Any, <:Any, <:_Basis{<:Any, <:Matrix}}
+const _SummedBasis = _Basis{<:Any, <:Any, <:Any, <:AbstractMatrix}
+const _Summed = _HSGP{<:Any, <:Any, <:_SummedBasis}
 _unstore(block) = block
 _unstore(b::_HSGP{D, S, <:_Basis}) where {D, S} =
     _HSGP(b.density, b.m, b.n, b.ahead, b.series, b.basis.grid)
