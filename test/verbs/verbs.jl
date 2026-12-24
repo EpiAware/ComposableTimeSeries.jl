@@ -219,8 +219,8 @@ end
         return logpdf(model(θ; input), y) + lj
     end
     for (model, y, input) in (
-            (AR(2), y, nothing), (MA(2), y, nothing), (RandomWalk(), y, nothing),
-            (ARIMA(2, 1, 1), y, nothing),
+            (AR(2), y, nothing), (MA(2), y, nothing),
+            (RandomWalk(), y, nothing), (ARIMA(2, 1, 1), y, nothing),
             (SARIMA((1, 0, 1), (1, 1, 0), 4), y, nothing),
             (link(ARIMA(1, 0, 0), identity), y, nothing),
             (link(ARIMA(1, 0, 0), exp), exp.(y), nothing),

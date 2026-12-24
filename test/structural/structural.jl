@@ -7,7 +7,9 @@
     using StableRNGs: StableRNG
 end
 
-@testitem "LocalTrend matches a hand loop" setup = [Loops, StructuralLoops] begin
+@testitem "LocalTrend matches a hand loop" setup = [
+    Loops, StructuralLoops,
+] begin
     rng = StableRNG(41)
     ε = randn(rng, 2, 40)
     for (block, θ) in (

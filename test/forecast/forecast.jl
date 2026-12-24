@@ -1,3 +1,15 @@
+@testsnippet Forecasts begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: add, AR, chain, Covariates, custom, forecast,
+        INGARCH, linear_gaussian, link, loadings, LocalTrend, MA, nhistory,
+        observe, RandomWalk, regress, replicate, SeasonalAR, SeasonalMA,
+        simulate, statespace, VAR, VARIMA, VMA
+    using Distributions: Poisson, TDist
+    using StableRNGs: StableRNG
+    using GeneralisedFilters: GeneralisedFilters, KalmanFilter
+    using ForwardDiff: ForwardDiff
+end
+
 @testsnippet SplitRuns begin
     using ComposableTimeSeries: simulate
     using ComposableRecurrences: Resume
@@ -22,13 +34,9 @@
     end
 end
 
-@testitem "A recorded state resumes a run" setup = [SplitRuns] begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, MA, RandomWalk, LocalTrend, Covariates,
-        VAR, link, replicate, add, regress, custom, loadings
+@testitem "A recorded state resumes a run" setup = [Forecasts, SplitRuns] begin
     using ComposableRecurrences: Recurrence
     using TransformVariables: as, asℝ, asℝ₊
-    using StableRNGs: StableRNG
 
     rng = StableRNG(1)
     ε = randn(rng, 20)
@@ -80,14 +88,7 @@ end
     end
 end
 
-@testitem "A forecast continues the series" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, Covariates, regress, simulate, forecast,
-        observe, link, RandomWalk, INGARCH
-    using Distributions: Poisson
-    using GeneralisedFilters: KalmanFilter
-    using StableRNGs: StableRNG
-
+@testitem "A forecast continues the series" setup = [Forecasts] begin
     rng = StableRNG(2)
     ε = randn(rng, 20)
     for (model, θ) in (
@@ -139,13 +140,9 @@ end
     )
 end
 
-@testitem "A forecast starts from the end of every series" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, Covariates, MA, SeasonalAR, SeasonalMA,
-        VAR, VARIMA, VMA, chain, forecast, link, nhistory, regress,
-        replicate, simulate
-    using StableRNGs: StableRNG
-
+@testitem "A forecast starts from the end of every series" setup = [
+    Forecasts,
+] begin
     # A path split in two, from a history that is not zero.
     rng = StableRNG(3)
     φ = [0.4 0.1; 0.2 0.3;;;]
@@ -177,12 +174,9 @@ end
     end
 end
 
-@testitem "The forecast of an explosive series is exact" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, Covariates, VAR, forecast, link, regress,
-        replicate
-    using StableRNGs: StableRNG
-
+@testitem "The forecast of an explosive series is exact" setup = [
+    Forecasts,
+] begin
     y = randn(StableRNG(1), 400)
     ahead(model, θ) = only(forecast(model(θ), y, zeros(1)))
     for φ in (1.05, 1.1, 2.0)
@@ -217,14 +211,10 @@ end
     @test forecast(VAR(2, 1)(θ), Y, zeros(2, 1)) ≈ Φ * Y[:, end:end]
 end
 
-@testitem "A forecast draws its own noise for a number of steps" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: AR, Covariates, INGARCH, RandomWalk, VAR,
-        add, forecast, link, observe, regress, replicate
-    using Distributions: Poisson, TDist
-    using GeneralisedFilters: KalmanFilter
+@testitem "A forecast draws its own noise for a number of steps" setup = [
+    Forecasts,
+] begin
     using Random: Random
-    using StableRNGs: StableRNG
 
     draw(d, y, h; kw...) = forecast(StableRNG(5), d, y, h; kw...)
     ε, y = randn(StableRNG(5), 6), randn(StableRNG(6), 20)
@@ -280,14 +270,11 @@ end
     )
 end
 
-@testitem "A filtered forecast has the Kalman forecast moments" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: forecast, simulate, statespace,
-        linear_gaussian
-    using GeneralisedFilters: GeneralisedFilters, KalmanFilter
+@testitem "A filtered forecast has the Kalman forecast moments" setup = [
+    Forecasts,
+] begin
     using LinearAlgebra: I, dot
     using Statistics: mean, var
-    using StableRNGs: StableRNG
 
     rng = StableRNG(3)
     m = LocalLinearTrendModel()
@@ -324,12 +311,9 @@ end
     @test_throws ArgumentError forecast(d, y, zeros(n, h); input = ones(1, h))
 end
 
-@testitem "A filtered forecast is smooth in the parameters" begin
-    using ComposableTimeSeries
-    using ComposableTimeSeries: forecast
-    using ForwardDiff: ForwardDiff
-    using GeneralisedFilters: KalmanFilter
-
+@testitem "A filtered forecast is smooth in the parameters" setup = [
+    Forecasts,
+] begin
     # The level and the irregular term have equal filtered variances, so an
     # order of the states by variance would follow rounding.
     function ahead(σ)

@@ -16,8 +16,14 @@
     for (block, θb, loop, c) in (
             (n -> AR(3; noise = n), (; φ, σ), ar_loop, fixed(φ)),
             (n -> MA(2; noise = n), (; θ, σ), ma_loop, fixed(θ)),
-            (n -> AR(2; noise = n), (; φ = varying, σ), ar_loop, moving(varying)),
-            (n -> MA(2; noise = n), (; θ = varying, σ), ma_loop, moving(varying)),
+            (
+                n -> AR(2; noise = n), (; φ = varying, σ), ar_loop,
+                moving(varying),
+            ),
+            (
+                n -> MA(2; noise = n), (; θ = varying, σ), ma_loop,
+                moving(varying),
+            ),
             (
                 n -> SeasonalAR(2, 4; noise = n), (; Φ = θ, σ), ar_loop,
                 seasonal(fixed(θ), 4),
@@ -36,7 +42,10 @@
                 n -> SeasonalVMA(2, 2, 3; noise = n), (Θ = C, σ = s₂), ma_loop,
                 seasonal(coupled(C), 3),
             ),
-            (n -> n ? RandomWalk() : Differencing(1), (; σ), ar_loop, (l, t) -> 1),
+            (
+                n -> n ? RandomWalk() : Differencing(1), (; σ), ar_loop,
+                difference(1),
+            ),
             (n -> Differencing(2), (; σ), ar_loop, difference(2)),
             (n -> Differencing(3), (; σ), ar_loop, difference(3)),
             (
