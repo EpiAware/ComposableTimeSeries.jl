@@ -344,7 +344,9 @@ end
 _add_start(d, sums, x, ::Nothing) = x
 function _add_start(d, sums, x, history)
     h = _history(d, x, history)
-    return x .+ _forward(sums, zero(x), h)
+    # ReverseDiff's `zero` of an array starts a new tape, which loses the
+    # gradient of the history. A broadcast stays on the tape of `x`.
+    return x .+ _forward(sums, zero.(x), h)
 end
 
 function _innovations(::_HSGP, θ, y, input, history, operators)
