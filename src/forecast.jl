@@ -44,11 +44,22 @@ forecast(d, [1.0, 2.0], zeros(2))
  0.5
 ```
 """
-function forecast(d::BoundModel, y, ε; input = nothing, ε0 = nothing)
+@inline function forecast(d::BoundModel, y, ε; input = nothing, ε0 = nothing)
+    return _forecast_bound(d, y, ε, input, ε0)
+end
+# One method takes the draws or a number of steps, so that the call above is
+# known when `ε` is an untyped global.
+function _forecast_bound(d, y, ε, input, ε0)
     return _forecast(
         d.filter, d.model, d.θ, y, ε, d.input, d.history, d.operators, input,
         ε0, d.cov, d.mean
     )
+end
+function _forecast_bound(d, y, h::Integer, input, ε0)
+    ε0 === nothing || throw(
+        ArgumentError("a random path draws its own `ε0`: pass draws `ε` too")
+    )
+    return forecast(default_rng(), d, y, h; input)
 end
 
 function _forecast(
@@ -110,7 +121,7 @@ forecast(d, [1, 0, 2], zeros(2), [0.5, 0.9])
  2
 ```
 """
-function forecast(
+@inline function forecast(
         d::BoundModel{V, <:Observed}, y, ε, u; input = nothing
     ) where {V <: ArrayLikeVariate}
     o = d.model
@@ -174,7 +185,7 @@ length(paths[1])
 5
 ```
 """
-function forecast(
+@inline function forecast(
         rng::AbstractRNG, d::BoundModel, y, h::Integer; input = nothing
     )
     if d.filter === nothing
@@ -188,7 +199,7 @@ function forecast(
     ε, ε0 = randn(rng, size(ss.Q, 1), h), randn(rng, size(ss.T, 1))
     return forecast(d, y, ε; input, ε0)
 end
-function forecast(
+@inline function forecast(
         rng::AbstractRNG, d::BoundModel{V, <:Observed}, y, h::Integer;
         input = nothing
     ) where {V <: ArrayLikeVariate}
@@ -196,9 +207,6 @@ function forecast(
     ε = _draws(rng, block, d.θ, nothing, h)
     u = V === Multivariate ? rand(rng, h) : rand(rng, _nseries(block), h)
     return forecast(d, y, ε, u; input)
-end
-function forecast(d::BoundModel, y, h::Integer; input = nothing)
-    return forecast(default_rng(), d, y, h; input)
 end
 
 # The state of an observed block at the end of the observations: from the

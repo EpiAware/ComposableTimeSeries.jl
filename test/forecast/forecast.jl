@@ -251,6 +251,7 @@ end
     rng = StableRNG(5)
     E, ε0 = randn(rng, 2, 6), randn(rng, 2)
     @test draw(level, y, 6) ≈ forecast(level, y, E; ε0)
+    @test_throws "a random path draws its own" forecast(level, y, 6; ε0)
 
     # Observed models draw their observations, fed back or not.
     counts = observe(link(RandomWalk(), exp), (μ, θ) -> Poisson(μ))

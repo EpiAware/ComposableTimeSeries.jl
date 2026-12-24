@@ -214,7 +214,7 @@ simulate(AR(1), θ, [0.0]; history = state)
  0.25
 ```
 """
-function simulate(
+@inline function simulate(
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
         operators = build(block, θ), record = nothing
     )
@@ -222,7 +222,9 @@ function simulate(
 end
 
 # The keyword functions forward to positional ones, which take the input,
-# history and operators as separate arguments.
+# history and operators as separate arguments. They are inlined here and in the
+# other files, as Enzyme forward otherwise gives a wrong gradient with no error
+# when one of these is an untyped global.
 function _record(block, θ, ε, input, history, operators, ::Nothing)
     return _simulate(block, θ, ε, input, history, operators)
 end
@@ -278,7 +280,7 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
  0.0
 ```
 """
-function innovations(
+@inline function innovations(
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = build(block, θ)
     )

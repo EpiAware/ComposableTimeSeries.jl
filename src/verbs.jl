@@ -545,7 +545,7 @@ function parameter_space(o::Observed)
     )
 end
 
-function simulate(
+@inline function simulate(
         o::Observed, θ, ε, u; input = nothing, history = nothing,
         operators = build(o.block, θ)
     )

@@ -42,7 +42,7 @@ round(marginal_loglikelihood(model, KalmanFilter(), [[0.1], [0.4]]); digits = 4)
 -1.7764
 ```
 """
-function linear_gaussian(
+@inline function linear_gaussian(
         block::AbstractBlock, θ; cov = nothing, mean = nothing
     )
     return _from_start(statespace(block, θ), block, θ, cov, mean)

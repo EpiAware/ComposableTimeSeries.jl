@@ -114,7 +114,7 @@ logpdf(d, [1.0, 0.5, 0.25]) ≈ -3 * log(2π) / 2 - 1 / 2
 true
 ```
 """
-function (model::AbstractBlock)(
+@inline function (model::AbstractBlock)(
         θ; length = nothing, input = nothing, history = nothing,
         noise = nothing, filter = nothing, cov = nothing, mean = nothing,
         operators = nothing, priors = nothing
@@ -183,7 +183,7 @@ and `rand(d)` draws observations through the observation quantile, with
 fresh latent draws when `latent` is `nothing`.
 The other keywords are as for a model without observations.
 """
-function (o::Observed)(
+@inline function (o::Observed)(
         θ; latent = nothing, length = nothing, input = nothing,
         history = nothing, operators = build(o.block, θ), priors = nothing
     )
