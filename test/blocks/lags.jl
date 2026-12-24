@@ -65,6 +65,8 @@
         y = simulate(quiet, θq, nothing; input, history)
         @test steps(y) ≈ loop(c, steps(input), steps(history))
         @test innovations(quiet, θq, y; history) ≈ input
+        @test innovations(quiet, θq, y; input, history) ≈ zero(input) atol =
+            1.0e-10
         @test_throws ArgumentError simulate(quiet, θq, ε)
         @test_throws ArgumentError simulate(quiet, θq, nothing)
         nnoise(noisy) == 0 && continue
