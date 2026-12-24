@@ -136,8 +136,6 @@ each series.
 Building the block works out its basis, so build it once, outside the model, and
 pass it in: `simulate(block, θ, nothing)` in the model, with
 `block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
-If a model has to build it, give `c` as an integer or a fraction, such as
-`5 // 2`, unless it is fitted: a gradient then takes the basis as fixed.
 
 To run on a device, move the operators there with `adapt`, as for any block, and
 pass ``\beta`` as an array on the device.
@@ -172,6 +170,8 @@ positive, and the weights `β`, a vector of `m` real values.
 - `ahead`: the most steps to forecast after them.
 - `c`: the boundary factor; the basis covers ``c`` times the half range of
   the steps.
+  A float such as `1.5` is treated as a value that may be fitted, and costs more
+  when the block is built inside a model, so write `3 // 2` for a fixed one.
 
 # Examples
 
