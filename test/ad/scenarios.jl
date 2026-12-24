@@ -200,3 +200,58 @@ end
     @test value ≈ stationary([0.3])
     @test slope ≈ ForwardDiff.gradient(stationary, [0.3])
 end
+
+# A test item is a module, so the arrays below are untyped globals, as in a
+# script. Enzyme forward can take one passed by keyword for its own derivative,
+# and gives a wrong gradient with no error.
+@testitem "Untyped globals passed by keyword" tags =
+    [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
+    using ComposableTimeSeries: AR, LocalLevelModel, forecast, innovations,
+        linear_gaussian, link, observe, simulate
+    using ADFixtures: AutoEnzyme, AutoForwardDiff, KalmanFilter, Normal,
+        Poisson, logpdf
+    using DifferentiationInterface: gradient
+    using Enzyme
+    using Enzyme.Compiler: EnzymeRuntimeActivityError
+
+    y, input, history = [0.4, 0.1, -0.2, 0.3], [0.5, -0.3, 0.8, 0.2], [0.7]
+    ahead, uniform = [0.1, 0.5, -0.4], fill(0.4, 3)
+    counts = [2.0, 1.0, 3.0, 0.0]
+    steps, ε0 = [0.3 0.1; -0.2 0.4], [0.2, -0.1]
+    cov, mean = [1.3 0.0; 0.0 0.9], [0.4, -0.2]
+    const ar, level, filter = AR(1), LocalLevelModel(), KalmanFilter()
+    const counted = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
+    const seen = observe(AR(1), (μ, θ) -> Normal(μ, 1))
+    θ(x) = (φ = [x[1]], σ = x[2])
+    θ_level(x) = (level = (; σ = x[1]), irregular = (; σ = x[2]))
+    filtered(x) = level(θ_level(x); filter, cov = [1.3 0.0; 0.0 0.9])
+    total(x) = sum(abs2, x)
+    started(ssm) = total(ssm.prior.Σ0) * total(ssm.prior.μ0) * total(ssm.dyn.Q)
+
+    x = [0.5, 1.3]
+    right(f, mode) = gradient(
+        f, AutoEnzyme(; mode, function_annotation = Enzyme.Const), x
+    ) ≈ gradient(f, AutoForwardDiff(), x)
+    modes = (Enzyme.Forward, Enzyme.Reverse)
+    for f in (
+                x -> total(simulate(ar, θ(x), y; input)),
+                x -> total(simulate(ar, θ(x), y; history)),
+                x -> total(innovations(ar, θ(x), y; input)),
+                x -> total(innovations(ar, θ(x), y; history)),
+                x -> started(linear_gaussian(level, θ_level(x); cov, mean)),
+                x -> total(forecast(ar(θ(x)), y, ahead; input = ahead)),
+                x -> total(forecast(filtered(x), y, steps; ε0)),
+            ), mode in modes
+        @test right(f, mode)
+    end
+    # A distribution keeps the array, which Enzyme refuses.
+    for f in (
+                x -> logpdf(ar(θ(x); input), y),
+                x -> logpdf(ar(θ(x); history), y),
+                x -> logpdf(level(θ_level(x); filter, cov, mean), y),
+                x -> logpdf(counted(θ(x); latent = y), counts),
+                x -> total(simulate(seen, θ(x), ahead, uniform; history)),
+            ), mode in modes
+        @test_throws EnzymeRuntimeActivityError right(f, mode)
+    end
+end
