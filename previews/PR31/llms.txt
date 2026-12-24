@@ -36,6 +36,7 @@ Public symbols (52): `AR`, `ARIMA`, `ARIMAX`, `AbstractBlock`, `BasicStructuralM
 - [GeneralisedFilters + StaticArrays](extensions/generalised-filters.md): A model with more noise terms than series, such as a sum of blocks, gets its likelihood from a filter.
 - [KernelFunctions](extensions/kernel-functions.md): [`HSGP`](/lib/public#ComposableTimeSeries.HSGP) is a smooth latent path from a kernel of [KernelFunctions.jl](https://github.com/JuliaGaussianProcesses/KernelFunctions.jl).
 - [KernelFunctions + TemporalGPs](extensions/temporal-gps.md): [`StateSpaceGP`](/lib/public#ComposableTimeSeries.StateSpaceGP) is a Matérn Gaussian process in the state-space form of [TemporalGPs.jl](https://github.com/JuliaGaussianProcesses/TemporalGPs.jl).
+- [Mooncake](extensions/mooncake.md): `ComposableTimeSeriesMooncakeExt` is loaded automatically when Mooncake is available alongside ComposableTimeSeries.
 
 ## Benchmarks
 
