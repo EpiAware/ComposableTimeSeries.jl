@@ -53,5 +53,5 @@ nhistory(b::SeasonalVAR) = b.P * b.s
 
 function build(b::SeasonalVAR, θ)
     Φ = _check_coupling(θ.Φ, b.m, b.P, "Φ")
-    return _vector_autoregression(_spread_lags(Φ, b.s))
+    return _vector_autoregression(Φ, b.s)
 end

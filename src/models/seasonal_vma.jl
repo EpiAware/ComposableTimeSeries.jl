@@ -53,5 +53,5 @@ nhistory(b::SeasonalVMA) = b.Q * b.s
 
 function build(b::SeasonalVMA, θ)
     Θ = _check_coupling(θ.Θ, b.m, b.Q, "Θ")
-    return _vector_moving_average(_spread_lags(Θ, b.s))
+    return _vector_moving_average(Θ, b.s)
 end
