@@ -53,7 +53,7 @@ stacked(
 )
 ```
 
-![](szdghxx.png){width=600px height=450px}
+![](aswiwhg.png){width=600px height=450px}
 
 `ARIMA` is a chain of `MA`, `AR` and `Differencing`. `SARIMA` adds seasonal blocks, which act at a lag of one period.
 
@@ -66,7 +66,7 @@ together(
 )
 ```
 
-![](aswiwhg.png){width=600px height=450px}
+![](xhljjcr.png){width=600px height=450px}
 
 ### Noise
 
@@ -80,7 +80,7 @@ together(
 )
 ```
 
-![](xhljjcr.png){width=600px height=450px}
+![](ffdvjdk.png){width=600px height=450px}
 
 ### Starting a series
 
@@ -94,7 +94,7 @@ together(
 )
 ```
 
-![](ffdvjdk.png){width=600px height=450px}
+![](voopmkf.png){width=600px height=450px}
 
 ## `add`
 
@@ -116,7 +116,7 @@ stacked(;
 )
 ```
 
-![](voopmkf.png){width=600px height=450px}
+![](gunyxal.png){width=600px height=450px}
 
 This sum is `BasicStructuralModel(12)`. A sum has no inverse, so the [Kalman filter](/extensions/generalised-filters#extension-generalised-filters) gives its likelihood.
 
@@ -135,7 +135,7 @@ draw(
 )
 ```
 
-![](gunyxal.png){width=600px height=450px}
+![](blluesq.png){width=600px height=450px}
 
 ## `regress`
 
@@ -151,7 +151,7 @@ together(
 )
 ```
 
-![](blluesq.png){width=600px height=450px}
+![](ukqdzug.png){width=600px height=450px}
 
 ## `link`
 
@@ -165,7 +165,7 @@ stacked(
 )
 ```
 
-![](ukqdzug.png){width=600px height=450px}
+![](wklqefb.png){width=600px height=450px}
 
 ## `observe`
 
@@ -180,7 +180,7 @@ together(
 )
 ```
 
-![](wklqefb.png){width=600px height=450px}
+![](xixxyvz.png){width=600px height=450px}
 
 In an INGARCH model the mean follows the past counts, so it needs no latent draws.
 
@@ -190,7 +190,7 @@ ingarch = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))
 together(counts = simulate(ingarch, θ_ingarch, nothing, u))
 ```
 
-![](xixxyvz.png){width=600px height=450px}
+![](rydaqfy.png){width=600px height=450px}
 
 ## `custom`
 
@@ -216,7 +216,7 @@ together(
 )
 ```
 
-![](rydaqfy.png){width=600px height=450px}
+![](jxuasyv.png){width=600px height=450px}
 
 It has no inverse, so it has no likelihood; pass `inverse` to `custom` to add one.
 
@@ -238,7 +238,7 @@ draw(
 )
 ```
 
-![](jxuasyv.png){width=600px height=450px}
+![](paflihf.png){width=600px height=450px}
 
 [Latent series in Turing](/extensions/bijectors#extension-bijectors) fits a model like this one.
 

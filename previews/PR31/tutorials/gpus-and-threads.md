@@ -52,7 +52,7 @@ draw(
 )
 ```
 
-![](jibxrtd.png){width=600px height=450px}
+![](tgfpoah.png){width=600px height=450px}
 
 The model bound to the device operators scores the series on the device.
 
