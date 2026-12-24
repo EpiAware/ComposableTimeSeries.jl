@@ -40,7 +40,7 @@ draw(
 )
 ```
 
-![](tgfpoah.png){width=600px height=450px}
+![](srzkgyr.png){width=600px height=450px}
 
 ## Score the series
 
@@ -55,7 +55,7 @@ draw(
 )
 ```
 
-![](srzkgyr.png){width=600px height=450px}
+![](juvrbld.png){width=600px height=450px}
 
 ## Fit
 
@@ -96,7 +96,7 @@ draw(
 )
 ```
 
-![](juvrbld.png){width=600px height=450px}
+![](szdghxx.png){width=600px height=450px}
 
 ## Next steps
 

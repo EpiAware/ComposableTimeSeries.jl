@@ -28,7 +28,7 @@ lines(y) = data(table(y)) * mapping(:t => "Time", :y; color = :series) *
 draw(lines(y))
 ```
 
-![](tyetrtt.png){width=600px height=450px}
+![](dxtmciv.png){width=600px height=450px}
 
 ## Score the series
 
@@ -46,7 +46,7 @@ draw(
 )
 ```
 
-![](dxtmciv.png){width=600px height=450px}
+![](ymmuvrr.png){width=600px height=450px}
 
 ## Correlated noise
 
@@ -62,7 +62,7 @@ draw(
 )
 ```
 
-![](ymmuvrr.png){width=600px height=450px}
+![](ugvttse.png){width=600px height=450px}
 
 ## Compose with other blocks
 
@@ -73,7 +73,7 @@ integrated = chain(VAR(2, 1), Differencing(1))
 draw(lines(rand(Xoshiro(1), integrated(θ; length = 100))))
 ```
 
-![](ugvttse.png){width=600px height=450px}
+![](kkrqpqp.png){width=600px height=450px}
 
 ## Vector SARIMA
 
@@ -90,7 +90,7 @@ monthly = rand(Xoshiro(3), seasonal(θ_seasonal; length = 240))
 draw(lines(monthly[:, 181:240]))
 ```
 
-![](kkrqpqp.png){width=600px height=450px}
+![](ujlmeas.png){width=600px height=450px}
 
 ## Dynamic factor models
 
@@ -117,7 +117,7 @@ draw(
 )
 ```
 
-![](ujlmeas.png){width=600px height=450px}
+![](dgwtike.png){width=600px height=450px}
 
 The model has more noise terms than series, so its likelihood comes from the [Kalman filter](/extensions/generalised-filters#extension-generalised-filters).
 

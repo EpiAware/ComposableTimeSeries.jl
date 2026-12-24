@@ -57,7 +57,7 @@ draw(
 )
 ```
 
-![](rezwuio.png){width=600px height=450px}
+![](tyetrtt.png){width=600px height=450px}
 
 ```julia
 logpdf(d, paths[1])

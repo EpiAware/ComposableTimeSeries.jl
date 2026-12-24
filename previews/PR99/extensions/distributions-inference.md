@@ -55,6 +55,6 @@ draw(
 )
 ```
 
-![](ooqhlqz.png){width=600px height=450px}
+![](rezwuio.png){width=600px height=450px}
 
 `to_turing` gives a Turing model in the same way, and `to_logdensity` a log density for any other sampler or optimiser.
