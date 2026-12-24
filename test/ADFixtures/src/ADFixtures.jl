@@ -942,7 +942,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     θ_of(model, x) = transform(as(parameter_space(model)), x)
     n = 10
     series, coupled = randn(rng, n), randn(rng, 2, n)
-    arima, varima = ARIMA(1, 1, 1), VARIMA(2, 1, 1, 1)
+    arima = ARIMA(1, 1, 1)
     fitted!(
         "ARIMA(1, 1, 1) log likelihood",
         (x, y, input, h1, h2, h3) -> logpdf(
