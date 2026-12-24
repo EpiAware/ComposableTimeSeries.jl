@@ -203,6 +203,8 @@ A state without one at any values, such as a random walk, needs the covariance
 `cov` of the initial state, and optionally its `mean`.
 Such a model has normal noise, and takes no `noise`, `input`, `history` or
 `operators`.
+The series may hold `missing` where nothing was observed, and the filter carries
+its state over such a step.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an
 example.
 
@@ -1359,7 +1361,9 @@ keys(parameter_space(VSARIMA(2, (1, 0, 1), (1, 1, 0), 12)))
 Independent noise, ``y_t = u_t + \sigma \epsilon_t``, for the irregular
 term of a structural model.
 
-Parameters: `σ` positive.
+Parameters: `σ` positive, one number or a vector with one value per step.
+A model with a value per step is scored by a filter, as [the GeneralisedFilters
+page](@ref extension-generalised-filters) shows.
 It keeps no history.
 
 # Examples
@@ -1549,6 +1553,7 @@ GeneralisedFilters.jl loaded, starts from its filtered state at the end of
 [`statespace`](@ref) form.
 Its draws `ε` are a matrix with one row per noise term of that form, and
 standard normal `ε` and `ε0` give draws from the forecast distribution.
+A noise scale with one value per step covers the steps of `y` and those ahead.
 
 # Arguments
 - `d`: a model bound to its parameter values, `model(θ; ...)`.
@@ -1694,6 +1699,7 @@ It needs GeneralisedFilters.jl to be loaded.
 The model takes GeneralisedFilters.jl's Kalman filter and smoother,
 `KalmanFilter()` and `KalmanSmoother()`, with the observations as a vector
 of length-one vectors.
+With a noise scale per step the model holds one transition for each step.
 Its arrays come from [`statespace`](@ref), with the initial state
 ``\alpha_0 \sim \mathrm{N}(\text{mean}, \text{cov})`` and no observation
 noise.
@@ -2083,7 +2089,8 @@ as a named tuple of arrays:
 
   - `T`, the ``m \times m`` transition;
   - `R`, the ``m \times r`` noise loading;
-  - `Q`, the ``r \times r`` noise covariance;
+  - `Q`, the ``r \times r`` noise covariance, or an ``r \times r \times n``
+    array with one for each of ``n`` steps when the noise changes over time;
   - `Z`, the length-``m`` observation vector, or for ``k`` series the
     ``m \times k`` observation matrix,
 
