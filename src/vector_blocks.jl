@@ -40,7 +40,7 @@ function _vector_autoregression(φ, s...)
     r = Recurrence(_coupled(φ, s...))
     return (forward = r, inverse = _VectorResidual(φ, s...))
 end
-# The whole series is known, so one matrix product covers every step.
+# The whole series is known, so one matrix product per lag covers every step.
 struct _VectorResidual{C <: AbstractArray}
     φ::C
     s::Int
@@ -48,19 +48,16 @@ end
 _VectorResidual(φ) = _VectorResidual(φ, 1)
 function _run(op::_VectorResidual, y, history)
     (; φ, s) = op
-    (m, n), k = size(y), size(φ, 3)
-    at = nondifferentiable(_lagged_steps)(m, k, s, n)
-    past = _join_steps(history, y)[at]
-    return y .- reshape(φ, m, m * k) * past
+    k, n = size(φ, 3), size(y, 2)
+    k == 0 && return copy(y)
+    joined = _join_steps(history, y)
+    lagged = mapreduce(+, 1:k) do l
+        start = s * (k - l)
+        φ[:, :, l] * view(joined, :, (start + 1):(start + n))
+    end
+    return y .- lagged
 end
 Adapt.@adapt_structure _VectorResidual
-
-# Where the values of `m` series at lags `s`, `2s`, …, `ks` sit in the history
-# followed by the series, one column per step.
-function _lagged_steps(m, k, s, n)
-    at = [i + m * (s * (k - l) + t - 1) for i in 1:m, l in 1:k, t in 1:n]
-    return reshape(at, m * k, n)
-end
 
 # A moving average adds the lagged inputs mixed by `θ`; its inverse is the
 # recurrence with couplings `-θ`.
