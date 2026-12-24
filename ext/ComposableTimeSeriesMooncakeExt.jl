@@ -6,18 +6,65 @@ constant for Mooncake.jl, so that a gradient does no work for it.
 """
 module ComposableTimeSeriesMooncakeExt
 
-using ComposableTimeSeries: _Basis, _Grid, _combine, _frequencies, _path,
-    _store, _sum, _summed, _values
-using LinearAlgebra: mul!
+using ComposableTimeSeries: _Basis, _combine, _frequencies, _in_gradient,
+    _path, _sum, _summed, _table, _values
+using LinearAlgebra: dot, mul!
 using Mooncake: Mooncake, @foldable, @is_primitive, @zero_derivative, CoDual,
     Dual, MinimalCtx, NoRData, NoTangent, primal, tangent, zero_fcodual
 
 @foldable Mooncake.tangent_type(::Type{<:_Basis}) = NoTangent
-@zero_derivative MinimalCtx Tuple{typeof(_store), _Grid}
+@is_primitive MinimalCtx Tuple{typeof(_in_gradient), AbstractFloat}
+function Mooncake.frule!!(
+        ::Dual{typeof(_in_gradient)}, ::Dual{<:AbstractFloat}
+    )
+    return Dual(true, NoTangent())
+end
+function Mooncake.rrule!!(
+        ::CoDual{typeof(_in_gradient)}, L::CoDual{<:AbstractFloat}
+    )
+    return zero_fcodual(true), _ -> (NoRData(), zero(primal(L)))
+end
 @zero_derivative MinimalCtx Tuple{typeof(_frequencies), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_values), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_summed), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_sum), _Basis, Any}
+
+# The derivative of a basis in its half width `L`, from
+# `φ_j = sin(j a) / √L` with `a = π (x + L) / 2L`. Following the loop that fills
+# the basis is slow.
+function _table_slope(m, N, L)
+    slope = Matrix{Float64}(undef, m, N)
+    for t in 1:N
+        x = t - (N + 1) / 2
+        s, c = sincos(π * (x + L) / (2L))
+        turn = -π * x / (2L^2)
+        sin_j, cos_j = s, c
+        for j in 1:m
+            slope[j, t] = (j * cos_j * turn - sin_j / (2L)) / sqrt(L)
+            sin_j, cos_j = sin_j * c + cos_j * s, cos_j * c - sin_j * s
+        end
+    end
+    return slope
+end
+@is_primitive MinimalCtx Tuple{typeof(_table), Int, Int, Float64}
+function Mooncake.frule!!(
+        ::Dual{typeof(_table)}, m::Dual{Int}, N::Dual{Int}, L::Dual{Float64}
+    )
+    size = primal(m), primal(N), primal(L)
+    return Dual(_table(size...), tangent(L) .* _table_slope(size...))
+end
+function Mooncake.rrule!!(
+        ::CoDual{typeof(_table)}, m::CoDual{Int}, N::CoDual{Int},
+        L::CoDual{Float64}
+    )
+    size = primal(m), primal(N), primal(L)
+    table = zero_fcodual(_table(size...))
+    function table_pullback(::NoRData)
+        dL = dot(tangent(table), _table_slope(size...))
+        return NoRData(), NoRData(), NoRData(), dL
+    end
+    return table, table_pullback
+end
 
 # The path is linear in the weights.
 const _Table = Union{typeof(_values), typeof(_summed)}

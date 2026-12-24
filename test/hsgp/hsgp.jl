@@ -323,3 +323,42 @@ end
     @test simulate(twice, θ, nothing) ≈ cumsum(path)
     @test simulate(chain(summed, Differencing(1)), θ, nothing) ≈ cumsum(path)
 end
+
+@testitem "The gradient of an HSGP follows its boundary factor" setup = [
+    HSGPs,
+] begin
+    # Against finite differences, as a basis taken as fixed misleads ForwardDiff
+    # too.
+    central(f, x, h) = (f(x + h) - f(x - h)) / 2h
+    gradient(f, x) = ForwardDiff.gradient(f, x)
+    function differences(f, x)
+        along(i) = t -> f([j == i ? t : x[j] for j in eachindex(x)])
+        return [central(along(i), x[i], 1.0e-5) for i in eachindex(x)]
+    end
+    β = randn(StableRNG(5), 6)
+    kernel = Matern32Kernel()
+    models = (
+        c -> HSGP(kernel; m = 6, n = 15, c),
+        c -> HSGP(kernel; m = 6, n = 15, ahead = 5, c),
+        c -> chain(HSGP(kernel; m = 6, n = 15, c), Differencing(1)),
+        c -> link(chain(HSGP(kernel; m = 6, n = 15, c), Differencing(1)), exp),
+        c -> HSGP(ξ -> c * exp(-ξ^2); m = 6, n = 15, c),
+    )
+    # From a length scale below one step to one past the series.
+    for model in models, ℓ in (0.3, 4.0, 200.0)
+        path(c, ℓ, σ, β) = sum(sin, simulate(model(c), (; ℓ, σ, β), nothing))
+        alone(x) = path(x[1], ℓ, 0.5, β)
+        @test gradient(alone, [1.6]) ≈ differences(alone, [1.6]) rtol = 1.0e-5
+        together(x) = path(x[1], x[2], x[3], x[4:end])
+        x = [1.6, ℓ, 0.5, β...]
+        @test gradient(together, x) ≈ differences(together, x) rtol = 1.0e-5
+    end
+    walk(c) = chain(HSGP(kernel; m = 3, n = 15, c), Differencing(1))
+    rows(c) = replicate(walk(c), 2)
+    θ(ℓ) = (; ℓ, σ = 0.5, β = reshape(β, 2, 3))
+    both(x) = sum(
+        sin, simulate(rows(x[1]), θ(x[2]), nothing)
+    )
+    x = [1.6, 4.0]
+    @test gradient(both, x) ≈ differences(both, x) rtol = 1.0e-5
+end
