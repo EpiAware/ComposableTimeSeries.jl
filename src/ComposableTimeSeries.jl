@@ -33,7 +33,7 @@ using ComposableRecurrences: ComposableRecurrences, Convolution, Lags,
     Pairwise, PerStratum, Recurrence, Resume, TimeVarying, pressure
 using DensityInterface: logdensityof
 using Distributions: Distributions, ArrayLikeVariate, Continuous,
-    Distribution, Matrixvariate, Multivariate, MvNormal, Normal, quantile
+    Distribution, Matrixvariate, Multivariate, Normal, quantile
 using Random: AbstractRNG, default_rng
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
