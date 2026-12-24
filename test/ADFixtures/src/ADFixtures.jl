@@ -625,6 +625,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         x -> _simulate_from(x, hsgp_sum, nothing, (nothing, [0.4])), hsgp_x
     )
     scenario!(
+        "chain(HSGP, Differencing(1)) simulate from a fitted history",
+        x -> _simulate_from(
+            x[1:(end - 1)], hsgp_sum, nothing, (nothing, x[end:end])
+        ),
+        vcat(hsgp_x, 0.4)
+    )
+    scenario!(
         "observe(link(HSGP, exp), Poisson) log likelihood",
         (x, y) -> _model_loglik(x, hsgp_counts, y), hsgp_x, hsgp_y
     )
