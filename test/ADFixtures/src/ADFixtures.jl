@@ -622,6 +622,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         x -> _hsgp_density(x, Differencing(1)), hsgp_x .+ 0.5
     )
     scenario!(
+        "chain(HSGP, Differencing(1)) built inside",
+        x -> _simulate(
+            x, chain(HSGP(Matern32Kernel(); m = 12, n = T), Differencing(1)),
+            nothing
+        ),
+        hsgp_x
+    )
+    scenario!(
         "chain(HSGP, Differencing(1)) with a fitted boundary", _hsgp_boundary,
         vcat(-0.5, hsgp_x)
     )

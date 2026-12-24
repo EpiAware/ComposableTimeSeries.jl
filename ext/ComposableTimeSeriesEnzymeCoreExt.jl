@@ -8,11 +8,12 @@ or a Wren.jl model that takes one.
 module ComposableTimeSeriesEnzymeCoreExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, _Basis,
-    _frequencies, _sum, _summed, _values
+    _Grid, _frequencies, _store, _sum, _summed, _values
 using EnzymeCore: Const, EnzymeRules, within_autodiff
 
 EnzymeRules.inactive_type(::Type{<:_Basis}) = true
 ComposableTimeSeries._in_gradient(::AbstractFloat) = within_autodiff()
+EnzymeRules.inactive(::typeof(_store), ::_Grid{true}) = nothing
 EnzymeRules.inactive(::typeof(_frequencies), ::_Basis) = nothing
 EnzymeRules.inactive(::typeof(_values), ::_Basis) = nothing
 EnzymeRules.inactive(::typeof(_summed), ::_Basis) = nothing

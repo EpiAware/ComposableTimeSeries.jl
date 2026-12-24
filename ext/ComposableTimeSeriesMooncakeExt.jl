@@ -6,8 +6,8 @@ constant for Mooncake.jl, so that a gradient does no work for it.
 """
 module ComposableTimeSeriesMooncakeExt
 
-using ComposableTimeSeries: _Basis, _combine, _frequencies, _in_gradient,
-    _path, _sum, _summed, _table, _values
+using ComposableTimeSeries: _Basis, _Grid, _combine, _frequencies,
+    _in_gradient, _path, _store, _sum, _summed, _table, _values
 using LinearAlgebra: dot, mul!
 using Mooncake: Mooncake, @foldable, @is_primitive, @zero_derivative, CoDual,
     Dual, MinimalCtx, NoRData, NoTangent, primal, tangent, zero_fcodual
@@ -20,10 +20,11 @@ function Mooncake.frule!!(
     return Dual(true, NoTangent())
 end
 function Mooncake.rrule!!(
-        ::CoDual{typeof(_in_gradient)}, L::CoDual{<:AbstractFloat}
+        ::CoDual{typeof(_in_gradient)}, c::CoDual{<:AbstractFloat}
     )
-    return zero_fcodual(true), _ -> (NoRData(), zero(primal(L)))
+    return zero_fcodual(true), _ -> (NoRData(), zero(primal(c)))
 end
+@zero_derivative MinimalCtx Tuple{typeof(_store), _Grid{true}}
 @zero_derivative MinimalCtx Tuple{typeof(_frequencies), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_values), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_summed), _Basis}

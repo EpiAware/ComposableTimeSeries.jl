@@ -314,10 +314,22 @@ end
         @test !stores(observe(model, noisy(2.0)))
     end
 
+    # An exact boundary factor is fixed inside a gradient, and a float may not be.
+    inside(c) = ForwardDiff.derivative(1.0) do x
+        block = HSGP(Matern32Kernel(); m = 5, n = 20, c = c(x))
+        @test stores(block) == (c(x) isa Union{Integer, Rational})
+        x
+    end
+    foreach(inside, (x -> 3 // 2, x -> 2, x -> 1.5x))
+
     # The path is the same with either, and for a chain in a chain.
     θ = (ℓ = 6.0, σ = 0.5, β = randn(StableRNG(1), 5))
     path = simulate(summed, θ, nothing)
     @test path ≈ cumsum(simulate(gp, θ, nothing))
+    for c in (3 // 2, 1.5)
+        same = HSGP(Matern32Kernel(); m = 5, n = 20, c)
+        @test simulate(same, θ, nothing) == simulate(gp, θ, nothing)
+    end
     @test simulate(_unstore(summed), θ, nothing) ≈ path
     twice = chain(gp, Differencing(1), Differencing(1))
     @test simulate(twice, θ, nothing) ≈ cumsum(path)

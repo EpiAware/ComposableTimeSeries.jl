@@ -56,10 +56,11 @@ function _table(m, N, L)
     return Φ
 end
 
-# Whether a block with the half width `L` is built inside a gradient, where `L`
-# can depend on a parameter. ForwardDiff and ReverseDiff change its type, and
-# the EnzymeCore and Mooncake extensions answer for theirs.
-_in_gradient(L) = !(L isa AbstractFloat)
+# Whether a block with the boundary factor `c` is built inside a gradient, where
+# `c` can depend on a parameter. ForwardDiff and ReverseDiff change its type,
+# and the EnzymeCore and Mooncake extensions answer for a float. An exact number
+# has no derivative.
+_in_gradient(c) = !(c isa Union{AbstractFloat, Integer, Rational})
 
 # The spectral density at unit length scale, the numbers of basis functions, of
 # steps and of steps ahead, and the basis, stored or as a grid. `S` is `Nothing`
@@ -98,8 +99,8 @@ _unstore(o::Observed) =
     Observed(_unstore(o.block), o.obs, o.parameter_space)
 
 @doc raw"""
-    HSGP(density; m, n, ahead = 0, c = 1.5)
-    HSGP(kernel; m, n, ahead = 0, c = 1.5)
+    HSGP(density; m, n, ahead = 0, c = 3 // 2)
+    HSGP(kernel; m, n, ahead = 0, c = 3 // 2)
 
 A Gaussian process over `n` steps in the Hilbert space approximation of
 Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
@@ -135,6 +136,8 @@ each series.
 Building the block works out its basis, so build it once, outside the model, and
 pass it in: `simulate(block, θ, nothing)` in the model, with
 `block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
+If a model has to build it, give `c` as an integer or a fraction, such as
+`5 // 2`, unless it is fitted: a gradient then takes the basis as fixed.
 
 To run on a device, move the operators there with `adapt`, as for any block, and
 pass ``\beta`` as an array on the device.
@@ -200,7 +203,7 @@ true
 ```
 """
 function HSGP(
-        density; m::Integer, n::Integer, ahead::Integer = 0, c::Real = 1.5
+        density; m::Integer, n::Integer, ahead::Integer = 0, c::Real = 3 // 2
     )
     m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
     n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
@@ -208,7 +211,7 @@ function HSGP(
     c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
     N = Int(n + ahead)
     L = float(c) * (N - 1) / 2
-    _in_gradient(L) &&
+    _in_gradient(c) &&
         return _HSGP(density, m, n, ahead, _Grid{false}(Int(m), N, L))
     grid = _Grid{true}(Int(m), N, L)
     # A density that captures values, such as parameters, is likely built again
@@ -305,7 +308,8 @@ function _scales(b::_HSGP, ω, ℓ, σ)
     return _scales(b.density, permutedims(ω), ℓ, σ)
 end
 function _scales(density, ω, ℓ, σ)
-    return σ .* sqrt.(ℓ) .* _root_density.(Ref(density), ℓ .* ω ./ (2π))
+    scale, width = σ .* sqrt.(ℓ), ℓ ./ (2π)
+    return scale .* _root_density.(Ref(density), width .* ω)
 end
 # A density rounds to zero at high frequencies, where the derivative of `sqrt`
 # is infinite. A recorded ReverseDiff tape would keep a branch for that.
