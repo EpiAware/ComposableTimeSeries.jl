@@ -1,0 +1,55 @@
+# The blocks inside a Wren model under Reactant, against Enzyme on its own.
+#
+# This has its own environment and is not part of `Pkg.test`, as Reactant is
+# large. Run it from the repository root:
+#
+#   julia --project=test/reactant -e 'using Pkg; Pkg.instantiate()'
+#   julia --project=test/reactant test/reactant/runtests.jl
+#
+# Set `REACTANT_BACKEND=gpu` to run on a GPU in place of the CPU.
+
+using ADFixtures: Matern32Kernel
+using ADFixtures.Wren, ADFixtures.Wren.Dists
+using ADTypes: AutoEnzyme, AutoReactant
+using ComposableTimeSeries: Differencing, HSGP, chain, replicate, simulate
+using Enzyme: Enzyme
+using LinearAlgebra: I
+using Reactant: Reactant
+using StableRNGs: StableRNG
+using Test
+
+Reactant.set_default_backend(get(ENV, "REACTANT_BACKEND", "cpu"))
+
+# A Gaussian process on the daily changes of each series, with the mean of each
+# series as a parameter.
+@wren function walk(changes, series, m, days)
+    σ ~ LogNormal(-3.0, 0.5)
+    ℓ ~ LogNormal(3.0, 0.3)
+    @iid β ~ Normal(0.0, 1.0) size = (series, m)
+    steps = simulate(changes, (; ℓ, σ, β), nothing)
+    centre = vec(sum(steps; dims = 2)) ./ days
+    level ~ MvNormalScale(0.7 .+ centre, 0.05 * I)
+    start = level .- centre
+    return hcat(start, start .+ steps)
+end
+@wren function observed(path, y)
+    x = (path ~ path)
+    y ~ MvNormalScale(vec(x), 0.1 * I)
+end
+
+@testset "A Gaussian process walk over $series series" for series in (1, 4)
+    m, days = 45, 120
+    gp = HSGP(Matern32Kernel(); m, n = days - 1, c = 2.589)
+    changes = replicate(chain(gp, Differencing(1)), series)
+    rng = StableRNG(1)
+    y = 0.1 .* randn(rng, series * days)
+    model = observed(walk(changes, series, m, days), y)
+    enzyme = AutoEnzyme(mode = Enzyme.Reverse)
+    plain = VecModel(model, enzyme)
+    traced = VecModel(model, AutoReactant(enzyme))
+    x = 0.1 .* randn(rng, length(vector_parameters(plain)))
+    value, gradient = lp_and_grad(plain, x)
+    traced_value, traced_gradient = lp_and_grad(traced, x)
+    @test Float64(traced_value) ≈ value
+    @test Array(traced_gradient) ≈ gradient
+end
