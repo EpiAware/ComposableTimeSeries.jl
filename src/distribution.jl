@@ -300,8 +300,7 @@ function _logpdf(
             "this block has no noise, so it gives a series no density"
         )
     )
-    dist = noise === nothing ? _normal_noise(model, θ) : noise(θ)
-    ℓ = sum(x -> logdensityof(dist, x), _noise_terms(model, e)) + lj
+    ℓ = _noise_density(model, θ, noise, e) + lj
     # A value outside the range of a link has no density.
     return lj == -Inf ? oftype(ℓ, -Inf) : ℓ
 end
@@ -419,11 +418,19 @@ _vector_noise(block) = false
 _vector_noise(::_VectorBlock{true}) = true
 _vector_noise(c::Chain) = _vector_noise(first(c.blocks))
 _vector_noise(r::Regression) = _vector_noise(r.block)
-function _normal_noise(model, θ)
-    σ = _scale(model, θ)
-    return _vector_noise(model) ? MvNormal(Diagonal(σ .^ 2)) : Normal(0, σ)
+function _noise_density(model, θ, noise, e)
+    dist = noise(θ)
+    terms = _vector_noise(model) ? eachcol(e) : e
+    return sum(x -> logdensityof(dist, x), terms)
 end
-_noise_terms(model, e) = _vector_noise(model) ? eachcol(e) : e
+function _noise_density(model, θ, ::Nothing, e)
+    σ = _scale(model, θ)
+    _vector_noise(model) || return sum(x -> logdensityof(Normal(0, σ), x), e)
+    # In closed form over the whole matrix, as one `MvNormal` per step is slow.
+    q = sum(abs2, e ./ σ)
+    return -(q + length(e) * log(2 * oftype(q, π))) / 2 -
+        size(e, 2) * sum(log, σ)
+end
 function _noise_draws(rng, block, dist, n)
     _vector_noise(block) && return rand(rng, dist, n)
     return rand(rng, dist, _draw_size(block, n)...)
