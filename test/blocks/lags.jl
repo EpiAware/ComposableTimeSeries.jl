@@ -81,7 +81,7 @@
         # The history is zeros by default.
         @test simulate(noisy, θb, ε) ==
             simulate(noisy, θb, ε; history = zero(history))
-        θb.σ isa Real || continue
+        noisy isa Union{AR, MA, RandomWalk} || continue
         # Several series run as rows, from zeros by default.
         E = randn(rng, 2, T)
         Y = simulate(noisy, θb, E)

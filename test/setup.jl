@@ -11,7 +11,7 @@
     steps(x::AbstractMatrix) = [x[:, t] for t in axes(x, 2)]
 
     # `y_t = u_t + Σ_l c(l, t) y_{t-l}` after the outputs `h`.
-    function ar_loop(c, u, h)
+    function ar_loop(@nospecialize(c), u, h)
         y, p = [h; u], length(h)
         for t in eachindex(u), l in 1:p
             y[p + t] += c(l, t) * y[p + t - l]
@@ -19,7 +19,7 @@
         return y[(p + 1):end]
     end
     # `y_t = u_t + Σ_l c(l, t) u_{t-l}` after the inputs `h`.
-    function ma_loop(c, u, h)
+    function ma_loop(@nospecialize(c), u, h)
         x, y, q = [h; u], copy(u), length(h)
         for t in eachindex(u), l in 1:q
             y[t] += c(l, t) * x[q + t - l]

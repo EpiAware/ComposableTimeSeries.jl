@@ -130,9 +130,9 @@ end
             ),
         )
         operators = adapt(JLArray, build(block, θ))
-        p = nhistory(block)
-        history = ε === nothing ?
-            randn(rng, (size(input)[1:(end - 1)]..., p)...) : nothing
+        # With a history for the plain blocks, which are the first four.
+        history = haskey(θ, :σ) && ε === nothing || θ == (;) ?
+            randn(rng, nhistory(block)) : nothing
         x = simulate(block, θ, ε; input, history)
         xd = simulate(
             block, θ, device(ε); input = device(input),
@@ -147,6 +147,6 @@ end
             operators
         )
         @test ed isa JLArray
-        @test Array(ed) ≈ innovations(block, θ, x; input = given, history)
+        @test Array(ed) ≈ (ε === nothing ? input : θ.σ .* ε)
     end
 end
