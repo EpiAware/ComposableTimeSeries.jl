@@ -124,12 +124,15 @@ end
 const _MOST_STATIC = 10
 
 # Whether to score a model on static arrays, so that each step of the filter
-# allocates nothing. Small models do, with two exceptions: numbers that are not
-# plain bits, as ReverseDiff's, gain nothing, and values that are not finite
-# make the static Cholesky factorisation throw where the other gives `NaN`.
+# allocates nothing. Small models do, except with numbers that are not plain
+# bits, as ReverseDiff's, which gain nothing.
 function _fits_static(ssm, ::Type{E}) where {E}
-    return isbitstype(E) && maximum(size(obs(ssm).H)) <= _MOST_STATIC &&
-        all(x -> all(isfinite, x), _arrays(ssm)) && _finite_noise(dyn(ssm))
+    return isbitstype(E) && maximum(size(obs(ssm).H)) <= _MOST_STATIC
+end
+
+# Whether every value of the model is finite.
+function _is_finite(ssm)
+    return all(x -> all(isfinite, x), _arrays(ssm)) && _finite_noise(dyn(ssm))
 end
 _finite_noise(d) = true
 function _finite_noise(d::TimeVaryingDynamics)
@@ -181,6 +184,8 @@ function ComposableTimeSeries._logpdf(
     exists || return convert(float(promote_type(eltype(P), Y)), -Inf)
     ssm = _model(statespace(model, θ), model, θ, y, P, mean)
     E = float(promote_type(map(eltype, _arrays(ssm))..., Y))
+    # The Cholesky factorisation of a matrix that is not finite can throw.
+    _is_finite(ssm) || return convert(E, NaN)
     _fits_static(ssm, E) || return _loglikelihood(ssm, filter, y)
     k, m = size(obs(ssm).H)
     return _static_loglikelihood(E, Val(m), Val(k), ssm, filter, y)::E
