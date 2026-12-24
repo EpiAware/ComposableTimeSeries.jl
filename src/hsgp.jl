@@ -1,14 +1,18 @@
-# The numbers of basis functions and steps and the boundary, from which the
-# basis follows.
-struct _Grid{T}
+# The numbers of basis functions and steps and the half width, from which the
+# basis follows. `Fixed` says that the half width depends on no parameter.
+struct _Grid{Fixed, T}
     m::Int
     N::Int
     L::T
 end
+_Grid{Fixed}(m, N, L) where {Fixed} = _Grid{Fixed, typeof(L)}(m, N, L)
 # The square roots of the Laplacian eigenvalues.
 _frequencies(grid::_Grid) = [π * j / (2grid.L) for j in 1:(grid.m)]
-# The basis has no parameters, so a gradient need not follow its loop.
-_values(grid::_Grid) = nondifferentiable(_table)(grid.m, grid.N, grid.L)
+_values(grid::_Grid) = _table(grid.m, grid.N, grid.L)
+# A gradient need not follow the loop of a fixed basis.
+function _values(grid::_Grid{true})
+    return nondifferentiable(_table)(grid.m, grid.N, grid.L)
+end
 
 # A basis worked out once: the frequencies, the basis functions, one row each,
 # at every step, and the same after the differencing that follows the block in a
@@ -38,12 +42,12 @@ Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
 # `sin((j + 1) a) = 2 cos(a) sin(j a) - sin((j - 1) a)`, so each step takes one
 # sine and cosine.
 function _table(m, N, L)
-    Φ = Matrix{Float64}(undef, m, N)
+    Φ = Matrix{promote_type(Float64, typeof(L))}(undef, m, N)
     scale = 1 / sqrt(L)
     for t in 1:N
         s, c = sincos(π * (t - (N + 1) / 2 + L) / (2L))
         twice = 2c
-        previous, current = 0.0, s * scale
+        previous, current = zero(s), s * scale
         for j in 1:m
             Φ[j, t] = current
             previous, current = current, twice * current - previous
@@ -51,6 +55,11 @@ function _table(m, N, L)
     end
     return Φ
 end
+
+# Whether a block with the half width `L` is built inside a gradient, where `L`
+# can depend on a parameter. ForwardDiff and ReverseDiff change its type, and
+# the EnzymeCore and Mooncake extensions answer for theirs.
+_in_gradient(L) = !(L isa AbstractFloat)
 
 # The spectral density at unit length scale, the numbers of basis functions, of
 # steps and of steps ahead, and the basis, stored or as a grid. `S` is `Nothing`
@@ -123,6 +132,10 @@ In place of draws the block takes a number of steps, as in
 They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
 each series.
 
+Building the block works out its basis, so build it once, outside the model, and
+pass it in: `simulate(block, θ, nothing)` in the model, with
+`block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
+
 To run on a device, move the operators there with `adapt`, as for any block, and
 pass ``\beta`` as an array on the device.
 
@@ -194,13 +207,17 @@ function HSGP(
     ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
     c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
     N = Int(n + ahead)
-    L = c * (N - 1) / 2
-    grid = _Grid(Int(m), N, L)
+    L = float(c) * (N - 1) / 2
+    _in_gradient(L) &&
+        return _HSGP(density, m, n, ahead, _Grid{false}(Int(m), N, L))
+    grid = _Grid{true}(Int(m), N, L)
     # A density that captures values, such as parameters, is likely built again
     # on each call, so its basis would be used once.
     basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
-    return _HSGP(density, Int(m), Int(n), Int(ahead), nothing, basis)
+    return _HSGP(density, m, n, ahead, basis)
 end
+_HSGP(density, m, n, ahead, basis) =
+    _HSGP(density, Int(m), Int(n), Int(ahead), nothing, basis)
 
 function parameter_space(b::_HSGP)
     return (ℓ = asℝ₊, σ = asℝ₊, β = _weight_space(b.series, b.m))
