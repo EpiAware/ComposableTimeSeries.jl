@@ -451,11 +451,15 @@ function _forward_resume(ops::Tuple, x, history::Tuple)
     return z, (h, hs...)
 end
 
-# The history followed by `x`. ReverseDiff cannot join a constant history with
-# `hcat`, and `cat` is slow.
+# The history followed by `x`. Matrices are copied into place, as Enzyme needs
+# runtime activity for `vcat` of two constants, ReverseDiff cannot join a
+# constant history with `hcat`, and `cat` is slow.
 _join_steps(history, x::AbstractVector) = vcat(history, x)
 function _join_steps(history, x::AbstractMatrix)
-    return reshape(vcat(vec(history), vec(x)), size(x, 1), :)
+    T = promote_type(eltype(history), eltype(x))
+    joined = similar(x, T, size(x, 1), size(history, 2) + size(x, 2))
+    copyto!(joined, history)
+    return copyto!(joined, length(history) + 1, x, 1, length(x))
 end
 
 # The last values of the history followed by `x`, as many as the history
