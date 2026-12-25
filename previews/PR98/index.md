@@ -64,7 +64,7 @@ logpdf(d, paths[1])
 ```
 
 ```ansi
--105.50785815346643
+-105.50785815346642
 ```
 
 ## Related packages
