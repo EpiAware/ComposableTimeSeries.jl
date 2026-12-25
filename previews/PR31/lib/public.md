@@ -575,8 +575,8 @@ simulate(GARCH(1, 1), θ, nothing; input = [2.0, 0.0, 1.0])
 
 ## `HSGP`
 
-    HSGP(density; m, n, ahead = 0, c = 1.5)
-    HSGP(kernel; m, n, ahead = 0, c = 1.5)
+    HSGP(density; m, n, ahead = 0, c = 3 // 2)
+    HSGP(kernel; m, n, ahead = 0, c = 3 // 2)
 
 A Gaussian process over `n` steps in the Hilbert space approximation of
 Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
@@ -609,8 +609,17 @@ In place of draws the block takes a number of steps, as in
 They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
 each series.
 
+Building the block works out its basis, so build it once, outside the model, and
+pass it in: `simulate(block, θ, nothing)` in the model, with
+`block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
+
+The path has the number type of ``\beta``, so `Float32` weights give a `Float32`
+path.
 To run on a device, move the operators there with `adapt`, as for any block, and
 pass ``\beta`` as an array on the device.
+`adapt` also moves the basis of a finished model, which is otherwise converted
+and copied on each call: `adapt(CuArray{Float32}, model)` for `Float32` weights
+on a CUDA GPU, or `adapt(Array{Float32}, model)` on the CPU.
 
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
@@ -642,6 +651,8 @@ positive, and the weights `β`, a vector of `m` real values.
 - `ahead`: the most steps to forecast after them.
 - `c`: the boundary factor; the basis covers ``c`` times the half range of
   the steps.
+  A float such as `1.5` is treated as a value that may be fitted, and costs more
+  when the block is built inside a model, so write `3 // 2` for a fixed one.
 
 # Examples
 
@@ -1900,7 +1911,8 @@ latent draws.
 `simulate(observed, θ, nothing, u)` draws each observation in turn,
 feeding it into the next output.
 [The GPU page](@ref extension-gpuarrays-core) scores such a model on a
-device.
+device, where `obs` can read every number in `θ`, and the vectors named in
+`parameter_space`, as tuples.
 
 # Arguments
 - `block`: the block whose output is observed.
