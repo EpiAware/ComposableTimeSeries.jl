@@ -7,7 +7,7 @@ Scores and draws series held on a GPU device, and moves the basis of an
 module ComposableTimeSeriesGPUArraysCoreExt
 
 using ComposableTimeSeries: ComposableTimeSeries, _convert, _precision
-import ComposableTimeSeries: _density_sum, _move,
+import ComposableTimeSeries: _density_sum, _in_place, _move,
     _observation_quantiles, _observation_sum, _sum_squares
 using DensityInterface: logdensityof
 using Distributions: UnivariateDistribution, params, quantile
@@ -32,6 +32,8 @@ _sum_squares(e::AbstractGPUArray, σ::AbstractVector) =
 # An array already on the device stays there, and may need another precision.
 _move(x::AbstractGPUArray, like::AbstractGPUArray) =
     _convert(_precision(like), x)
+_in_place(x, like::AbstractGPUArray) =
+    x isa AbstractGPUArray && eltype(x) === _precision(like)
 function _move(x::AbstractArray, like::AbstractGPUArray)
     host = Array(_convert(_precision(like), x))
     return copyto!(similar(like, eltype(host), size(host)), host)

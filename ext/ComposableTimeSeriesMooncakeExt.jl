@@ -7,7 +7,8 @@ constant for Mooncake.jl, so that a gradient does no work for it.
 module ComposableTimeSeriesMooncakeExt
 
 using ComposableTimeSeries: _Basis, _Grid, _combine, _frequencies,
-    _in_gradient, _path, _steps_of, _store, _sum, _summed, _table, _values
+    _in_gradient, _match, _move_constant, _path, _store, _sum, _summed,
+    _table, _values
 using LinearAlgebra: dot, mul!
 using Mooncake: Mooncake, @foldable, @is_primitive, @zero_derivative, CoDual,
     Dual, IEEEFloat, MinimalCtx, NoRData, NoTangent, primal, tangent,
@@ -30,7 +31,7 @@ end
 @zero_derivative MinimalCtx Tuple{typeof(_values), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_summed), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_sum), _Basis, Any}
-@zero_derivative MinimalCtx Tuple{typeof(_steps_of), Any, _Basis, Any, Any}
+@zero_derivative MinimalCtx Tuple{typeof(_move_constant), Any, Any}
 
 # The derivative of a basis in its half width `L`, from
 # `φ_j = sin(j a) / √L` with `a = π (x + L) / 2L`. Following the loop that fills
@@ -80,7 +81,7 @@ function Mooncake.frule!!(
         ::Dual{typeof(_path)}, weights::Dual{<:_Weights}, table::Dual{<:_Table},
         basis::Dual{<:_Basis}, steps::Dual{UnitRange{Int}}
     )
-    Φ = _steps_of(map(primal, (table, basis, steps, weights))...)
+    Φ = _basis_at(map(primal, (table, basis, steps, weights))...)
     return Dual(_combine(primal(weights), Φ), _combine(tangent(weights), Φ))
 end
 
@@ -89,7 +90,7 @@ function Mooncake.rrule!!(
         table::CoDual{<:_Table}, basis::CoDual{<:_Basis},
         steps::CoDual{UnitRange{Int}}
     )
-    Φ = _steps_of(map(primal, (table, basis, steps, weights))...)
+    Φ = _basis_at(map(primal, (table, basis, steps, weights))...)
     path = zero_fcodual(_combine(primal(weights), Φ))
     function path_pullback(::NoRData)
         _add_pullback!(tangent(weights), tangent(path), Φ)
@@ -98,6 +99,8 @@ function Mooncake.rrule!!(
     return path, path_pullback
 end
 
+_basis_at(table, basis, steps, weights) =
+    _match(view(table(basis), :, steps), basis, weights)
 _add_pullback!(dw::Vector, dp, Φ) = mul!(dw, Φ, dp, true, true)
 _add_pullback!(dw::Matrix, dp, Φ) = mul!(dw, dp, transpose(Φ), true, true)
 

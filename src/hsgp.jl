@@ -263,7 +263,9 @@ end
     return _path(weights, table, b.basis, _steps(b, ε, history))
 end
 # The float type of the values in `x`, inside any dual or tracked number.
-_precision(x) = float(Base.promote_op(primal, eltype(x)))
+_precision(x) = _precision(eltype(x))
+_precision(::Type{T}) where {T <: AbstractFloat} = T
+_precision(::Type{T}) where {T} = float(Base.promote_op(primal, T))
 # A dual or tracked number keeps its type, as it holds a derivative.
 _convert(::Type{T}, x::AbstractArray{T}) where {T <: AbstractFloat} = x
 _convert(::Type{T}, x::AbstractArray{<:AbstractFloat}) where {T} =
@@ -273,11 +275,19 @@ _convert(::Type, x) = x
 # GPUArraysCore extension moves it to a device.
 _move(Φ, weights) = _convert(_precision(weights), Φ)
 # The Mooncake extension has a rule for this, as only the weights vary.
-function _path(weights, table, basis, steps)
-    return _combine(weights, _steps_of(table, basis, steps, weights))
+function _path(weights, table::F, basis, steps) where {F}
+    Φ = view(table(basis), :, steps)
+    return _combine(weights, _match(Φ, basis, weights))
 end
-_steps_of(table, basis, steps, weights) =
-    _move(view(table(basis), :, steps), weights)
+# The basis functions `Φ` as the weights need them.
+_match(Φ, basis, weights) = _move(Φ, weights)
+_match(Φ, ::_Basis, weights) =
+    _in_place(Φ, weights) ? Φ : _move_constant(Φ, weights)
+_in_place(Φ, weights) = eltype(Φ) === _precision(weights)
+# Apart from `_move`, so that the EnzymeCore and Mooncake extensions can mark it
+# as constant, and only when there is something to move, as a rule stops the
+# call from being inlined.
+_move_constant(Φ, weights) = _move(Φ, weights)
 _combine(weights::AbstractVector, Φ) = transpose(Φ) * weights
 _combine(weights::AbstractMatrix, Φ) = weights * Φ
 
@@ -333,7 +343,7 @@ function _scales(b::_HSGP, ω, ℓ, σ)
     return _scales(b.density, permutedims(ω), ℓ, σ)
 end
 function _scales(density, ω, ℓ, σ)
-    scale, width = σ .* sqrt.(ℓ), ℓ ./ 2 ./ π
+    scale, width = σ .* sqrt.(ℓ), ℓ ./ _precision(ℓ)(2π)
     return scale .* _root_density.(Ref(density), width .* ω)
 end
 # A density rounds to zero at high frequencies, where the derivative of `sqrt`
