@@ -1,18 +1,17 @@
-# The values a user attaches to a model, its parameters and its history, in the
-# full form that the rest of the package reads.
+# Checks and tidies the values a user gives with a model.
 
 # == parameters ==
 
-# `θ` with the empty parameters that were left out, such as `θ` of an
-# `ARIMA(1, 0, 0)`. A name that is not a parameter is an error, unless `open`.
+# An error for a name that is not a parameter, unless `open`, and for a missing
+# parameter, unless it has no values, such as `θ` of an `ARIMA(1, 0, 0)`.
 # Names are compared by type, so this costs nothing when they match.
-function _attach(model, θ::NamedTuple, open::Bool = false)
+function _check_parameters(model, θ::NamedTuple, open::Bool = false)
     names, given = _parameter_names(model), Val(keys(θ))
-    unknown, left_out = _without(given, names), _without(names, given)
-    open || _check_known(unknown, names)
-    return _attach_sum(_inner_sum(model), _fill(left_out, names, model, θ))
+    open || _check_known(_without(given, names), names)
+    _check_missing(_without(names, given), names, model)
+    return _check_sum(_inner_sum(model), θ)
 end
-_attach(model, θ, open::Bool = false) = throw(
+_check_parameters(model, θ, open::Bool = false) = throw(
     ArgumentError("the parameter values are a named tuple, got a $(typeof(θ))")
 )
 
@@ -35,20 +34,19 @@ function _check_known(::Val{unknown}, ::Val{names}) where {unknown, names}
 end
 _listed(names) = join(("`$k`" for k in names), ", ", " and ")
 
-_fill(::Val{()}, names, model, θ) = θ
-function _fill(::Val{left_out}, names, model, θ) where {left_out}
+_check_missing(::Val{()}, ::Val{names}, model) where {names} = nothing
+function _check_missing(
+        ::Val{missed}, ::Val{names}, model
+    ) where {missed, names}
     space = parameter_space(model)
-    empty = map(k -> _empty(k, space[k], names), left_out)
-    return merge(θ, NamedTuple{left_out}(empty))
-end
-# Integers, so that the values keep the number type of the other parameters.
-function _empty(name, transformation, ::Val{names}) where {names}
-    dimension(transformation) == 0 || throw(
-        ArgumentError(
-            "there is no value for `$name`: the model takes $(_listed(names))"
+    for k in missed
+        dimension(space[k]) == 0 || throw(
+            ArgumentError(
+                "there is no value for `$k`: the model takes $(_listed(names))"
+            )
         )
-    )
-    return zeros(Int, size(transform(transformation, Float64[])))
+    end
+    return nothing
 end
 
 # The parameters of each block in a sum are a named tuple of their own.
@@ -56,9 +54,9 @@ _inner_sum(model) = nothing
 _inner_sum(s::Sum) = s
 _inner_sum(m::Union{Replicate, Regression, Loaded, Observed}) =
     _inner_sum(m.block)
-_attach_sum(::Nothing, θ) = θ
-_attach_sum(s::Sum, θ) =
-    merge(θ, map(_attach, s.blocks, θ[keys(s.blocks)]))
+_check_sum(::Nothing, θ) = nothing
+_check_sum(s::Sum, θ) =
+    foreach(_check_parameters, values(s.blocks), values(θ[keys(s.blocks)]))
 
 # == history ==
 

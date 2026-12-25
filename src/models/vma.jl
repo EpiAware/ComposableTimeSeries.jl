@@ -49,5 +49,5 @@ parameter_space(b::VMA) = _with_scales(b, (; θ = _couplings(b, b.q)))
 nhistory(b::VMA) = b.q
 
 function build(b::VMA, θ)
-    return _vector_moving_average(_check_coupling(θ.θ, b.m, b.q, "θ"))
+    return _vector_moving_average(_couplings_of(b, θ, Val(:θ), b.q))
 end

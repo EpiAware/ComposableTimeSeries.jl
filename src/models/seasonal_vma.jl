@@ -52,6 +52,6 @@ parameter_space(b::SeasonalVMA) = _with_scales(b, (; Θ = _couplings(b, b.Q)))
 nhistory(b::SeasonalVMA) = b.Q * b.s
 
 function build(b::SeasonalVMA, θ)
-    Θ = _check_coupling(θ.Θ, b.m, b.Q, "Θ")
+    Θ = _couplings_of(b, θ, Val(:Θ), b.Q)
     return _vector_moving_average(Θ, b.s)
 end

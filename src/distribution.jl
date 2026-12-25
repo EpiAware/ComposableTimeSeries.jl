@@ -124,11 +124,11 @@ true
     )
     _check_filter(filter, noise, input, history, operators, cov, mean)
     # A noise model can read parameters of its own.
-    values = _attach(model, θ, noise !== nothing)
-    _check_priors(priors, values)
-    ops = operators === nothing ? build(model, values) : operators
+    _check_parameters(model, θ, noise !== nothing)
+    _check_priors(priors, θ)
+    ops = operators === nothing ? build(model, θ) : operators
     return _bound(
-        _variate(model), model, values, _steps(length, input), noise, input,
+        _variate(model), model, θ, _steps(length, input), noise, input,
         _attach_history(model, history), filter, cov, mean, ops, nothing, priors
     )
 end
@@ -192,11 +192,11 @@ The other keywords are as for a model without observations.
         θ; latent = nothing, length = nothing, input = nothing,
         history = nothing, operators = nothing, priors = nothing
     )
-    values = _attach(o, θ)
-    _check_priors(priors, values)
-    ops = operators === nothing ? build(o.block, values) : operators
+    _check_parameters(o, θ)
+    _check_priors(priors, θ)
+    ops = operators === nothing ? build(o.block, θ) : operators
     return _bound(
-        _variate(o.block), o, values, _steps(length, input), nothing, input,
+        _variate(o.block), o, θ, _steps(length, input), nothing, input,
         _attach_history(o, history), nothing, nothing, nothing, ops, latent,
         priors
     )

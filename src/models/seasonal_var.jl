@@ -52,6 +52,6 @@ parameter_space(b::SeasonalVAR) = _with_scales(b, (; Φ = _couplings(b, b.P)))
 nhistory(b::SeasonalVAR) = b.P * b.s
 
 function build(b::SeasonalVAR, θ)
-    Φ = _check_coupling(θ.Φ, b.m, b.P, "Φ")
+    Φ = _couplings_of(b, θ, Val(:Φ), b.P)
     return _vector_autoregression(Φ, b.s)
 end

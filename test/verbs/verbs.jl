@@ -277,7 +277,6 @@ end
     @test innovations(model, short, y) ≈ 1.2 .* ε
     @test logpdf(model(short), y) == logpdf(model(full), y)
     @test keys(build(model, short)) == (:forward, :inverse)
-    @test keys(model(short).θ) == (:σ, :φ, :θ)
     seen = observe(model, (μ, θ) -> Normal(μ, θ.σ))
     @test logpdf(seen(short; latent = ε), y) ==
         logpdf(seen(full; latent = ε), y)

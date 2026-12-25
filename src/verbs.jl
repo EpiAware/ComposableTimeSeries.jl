@@ -122,8 +122,7 @@ nnoise(c::Chain) = nnoise(first(c.blocks))
 noise_scale(c::Chain, θ) = noise_scale(first(c.blocks), θ)
 
 function build(c::Chain, θ)
-    values = _attach(c, θ, true)
-    ops = map(b -> build(b, values), c.blocks)
+    ops = map(b -> build(b, θ), c.blocks)
     return (
         forward = map(o -> o.forward, ops), inverse = map(o -> o.inverse, ops),
     )
@@ -553,10 +552,10 @@ end
         o::Observed, θ, ε, u; input = nothing, history = nothing,
         operators = nothing
     )
-    values = _attach(o, θ)
-    ops = operators === nothing ? build(o.block, values) : operators
+    _check_parameters(o, θ)
+    ops = operators === nothing ? build(o.block, θ) : operators
     return _simulate_observed(
-        o.block, o, values, ε, u, input, _attach_history(o, history), ops
+        o.block, o, θ, ε, u, input, _attach_history(o, history), ops
     )
 end
 

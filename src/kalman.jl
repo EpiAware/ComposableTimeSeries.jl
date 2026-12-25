@@ -45,8 +45,8 @@ round(marginal_loglikelihood(model, KalmanFilter(), [[0.1], [0.4]]); digits = 4)
 @inline function linear_gaussian(
         block::AbstractBlock, θ; cov = nothing, mean = nothing
     )
-    values = _attach(block, θ)
-    return _from_start(statespace(block, values), block, values, cov, mean)
+    _check_parameters(block, θ)
+    return _from_start(statespace(block, θ), block, θ, cov, mean)
 end
 
 # The model of the state-space arrays `ss` from its initial state.

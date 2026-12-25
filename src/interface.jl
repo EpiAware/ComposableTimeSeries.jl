@@ -221,10 +221,10 @@ simulate(AR(1), θ, [0.0]; history = state)
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
         operators = nothing, record = nothing
     )
-    values = _attach(block, θ)
-    ops = operators === nothing ? build(block, values) : operators
+    _check_parameters(block, θ)
+    ops = operators === nothing ? build(block, θ) : operators
     h = _attach_history(block, history)
-    return _record(block, values, ε, input, h, ops, record)
+    return _record(block, θ, ε, input, h, ops, record)
 end
 
 # The keyword functions forward to positional ones, which take the input,
@@ -290,10 +290,10 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
         operators = nothing
     )
-    values = _attach(block, θ)
-    ops = operators === nothing ? build(block, values) : operators
+    _check_parameters(block, θ)
+    ops = operators === nothing ? build(block, θ) : operators
     h = _attach_history(block, history)
-    e, lj = _innovations(block, values, y, input, h, ops)
+    e, lj = _innovations(block, θ, y, input, h, ops)
     _check_range(lj)
     return e
 end

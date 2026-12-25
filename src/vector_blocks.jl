@@ -20,6 +20,8 @@ _couplings(b::_VectorBlock, k) = as(Array, asℝ, b.m, b.m, k)
 _with_scales(b::_VectorBlock{false}, c) = c
 _with_scales(b::_VectorBlock{true}, c) = merge(c, (; σ = as(Vector, asℝ₊, b.m)))
 
+_couplings_of(b, θ, name::Val{K}, k) where {K} =
+    _check_coupling(_given(θ, name, b.m, b.m, 0), b.m, k, K)
 function _check_coupling(c, m, k, name)
     size(c) == (m, m, k) || throw(
         DimensionMismatch(
