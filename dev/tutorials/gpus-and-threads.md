@@ -61,7 +61,7 @@ logpdf(model(θ; operators), y)
 ```
 
 ```ansi
--53196.70758077176
+-53196.70758077174
 ```
 
 ## Gradients on a device
@@ -83,7 +83,7 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 ```ansi
 3-element Vector{Float64}:
    -175.8976062316679
- -25418.142444874757
+ -25418.14244487476
    -151.92922646269145
 ```
 
