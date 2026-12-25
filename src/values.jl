@@ -21,11 +21,7 @@ function _parameter_names(model)
     T <: NamedTuple && isconcretetype(T) && return Val(fieldnames(T))
     return Val(keys(parameter_space(model)))
 end
-Base.@assume_effects :foldable function _without(
-        ::Val{A}, ::Val{B}
-    ) where {A, B}
-    return Val(filter(!in(B), A))
-end
+@generated _without(::Val{A}, ::Val{B}) where {A, B} = Val(filter(!in(B), A))
 
 _check_known(::Val{()}, ::Val{names}) where {names} = nothing
 function _check_known(::Val{unknown}, ::Val{names}) where {unknown, names}
