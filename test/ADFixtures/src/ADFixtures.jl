@@ -883,6 +883,12 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         0.2 .* randn(rng, 4), y, ones(3), start, none, start,
         [0.1, 0.2, 0.3, 0.4], none, none
     )
+    # The fourth power of this scale rounds to zero.
+    scenario!(
+        "AR(1) log likelihood at a tiny scale",
+        (x, y, h) -> _loglik_from(x, AR(1), y, h), [0.3, -240.0], zeros(5),
+        [0.0]
+    )
     scenario!(
         "ETS(:A, :Ad, :A; period = 4) log likelihood from a history",
         (x, y, h) -> _loglik_from(x, seasonal, y, h), 0.3 .* randn(rng, 5), y,

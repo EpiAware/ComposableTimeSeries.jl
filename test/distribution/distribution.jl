@@ -237,3 +237,25 @@ end
     @test_throws DomainError innovations(model, θ, [1.0, 0.0])
     @test_throws DomainError forecast(model(θ), [1.0, -1.0], zeros(2))
 end
+
+@testitem "The density holds at a tiny noise scale" begin
+    using ComposableTimeSeries: WhiteNoise
+    using Distributions: Normal, logpdf
+    using ForwardDiff: ForwardDiff
+    residuals = ([0.5, -1.2, 0.3], zeros(3))
+    scales = (1.0e-3, 1.0e-12, 1.0e-100, 1.0f-6, 1.0f-12)
+    for σ in scales, e in residuals
+        T = typeof(σ)
+        y = T.(e)
+        loglik(σ) = logpdf(WhiteNoise()((; σ)), y)
+        exact(σ) = sum(v -> logpdf(Normal(0, σ), v), y)
+        @test loglik(σ) ≈ exact(σ)
+        @test ForwardDiff.derivative(loglik, σ) ≈
+            ForwardDiff.derivative(exact, σ)
+    end
+    white(σ, y) = logpdf(WhiteNoise()((; σ)), y)
+    @test white(1.0e-200, zeros(3)) ≈ 3 * logpdf(Normal(0, 1.0e-200), 0)
+    @test white(1.0e-200, ones(3)) == -Inf
+    @test white(0.0, ones(3)) == -Inf
+    @test isfinite(white(0.0, zeros(3)))
+end

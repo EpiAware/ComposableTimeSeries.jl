@@ -6,7 +6,8 @@ Scores and draws series held on a GPU device, and moves the basis of an
 """
 module ComposableTimeSeriesGPUArraysCoreExt
 
-using ComposableTimeSeries: ComposableTimeSeries, _convert, _precision
+using ComposableTimeSeries: ComposableTimeSeries, _convert, _over_squared,
+    _precision
 import ComposableTimeSeries: _density_sum, _in_place, _move,
     _observation_quantiles, _observation_sum, _sum_squares
 using DensityInterface: logdensityof
@@ -25,7 +26,8 @@ function _observation_quantiles(obs, θ, μ::AbstractGPUArray, u, names)
     return _observe(draw, θ, names, μ, u)
 end
 # Enzyme.jl follows a sum over a CUDA array only when it maps no function.
-_sum_squares(e::AbstractGPUArray, σ::Real) = sum(abs2.(e)) / abs2(σ)
+_sum_squares(e::AbstractGPUArray, σ::Real) =
+    _over_squared(sum(abs2.(e)), σ)
 _sum_squares(e::AbstractGPUArray, σ::AbstractVector) =
     sum(abs2.(e ./ _move(σ, e)))
 
