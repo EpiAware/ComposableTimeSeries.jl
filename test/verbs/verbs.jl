@@ -256,7 +256,7 @@ end
     walk = ARIMA(1, 1, 1; mean = true)
     path = simulate(walk, drift, ε)
     @test path ≈ cumsum(0.5 .+ simulate(plain, θ, ε))
-    @test innovations(walk, drift, path) ≈ ε
+    @test innovations(walk, drift, path) ≈ 1.2 .* ε
     seasonal = SARIMA((1, 1, 1), (0, 1, 0), 4; mean = true)
     @test simulate(seasonal, drift, ε) ≈ simulate(
         SARIMA((0, 1, 0), (0, 1, 0), 4), (; σ = 1.0),
@@ -274,7 +274,7 @@ end
     model = ARIMA(1, 0, 0)
     y = simulate(model, full, ε)
     @test simulate(model, short, ε) == y
-    @test innovations(model, short, y) ≈ ε
+    @test innovations(model, short, y) ≈ 1.2 .* ε
     @test logpdf(model(short), y) == logpdf(model(full), y)
     @test keys(build(model, short)) == (:forward, :inverse)
     @test keys(model(short).θ) == (:σ, :φ, :θ)

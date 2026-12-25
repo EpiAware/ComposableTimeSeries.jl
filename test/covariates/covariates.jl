@@ -36,10 +36,11 @@ end
     θ = (θ = [0.3], σ = 0.8, φ = [0.5], β = [1.0 0.5; -0.7 0.2])
     m = ARIMAX(1, 1, 1, 2; max_lag = 1)
     y = simulate(m, θ, ε; input = x)
-    η = simulate(ARIMA(1, 1, 1), θ, ε)
+    errors = (; θ.θ, θ.σ, θ.φ)
+    η = simulate(ARIMA(1, 1, 1), errors, ε)
     @test y ≈ η .+ effect_loop(θ.β, x, zeros(2, 1))
     @test innovations(m, θ, y; input = x) ≈ θ.σ .* ε
-    @test logpdf(m(θ; input = x), y) ≈ logpdf(ARIMA(1, 1, 1)(θ), η)
+    @test logpdf(m(θ; input = x), y) ≈ logpdf(ARIMA(1, 1, 1)(errors), η)
     h = (nothing, randn(rng, 2, 1))
     yh = simulate(m, θ, ε; input = x, history = h)
     @test yh ≈ η .+ effect_loop(θ.β, x, h[2])
@@ -70,7 +71,7 @@ end
     θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0), β = θ.β[:, 1:1])
     εs = (level = ε, cycle = randn(rng, 30))
     @test simulate(s, θs, εs; input = x) ≈
-        simulate(add(level = RandomWalk(), cycle = AR(1)), θs, εs) .+
+        simulate(s.block, (; θs.level, θs.cycle), εs) .+
         effect_loop(θs.β, x, zeros(2, 0))
     @test_throws ArgumentError add(reg = m, level = RandomWalk())
     @test_throws ArgumentError add(reg = link(m, exp), level = RandomWalk())
@@ -100,8 +101,9 @@ end
     @test_throws DimensionMismatch simulate(
         m, θ, [1.0, 2.0]; input = ones(2, 3)
     )
-    @test_throws ArgumentError simulate(
-        m, θ, [1.0]; input = ones(2, 1), history = zeros(1)
+    # The differencing has a history of its own.
+    @test_throws DimensionMismatch simulate(
+        ARIMAX(1, 1, 0, 2), θ, [1.0]; input = ones(2, 1), history = zeros(1)
     )
     @test_throws ArgumentError simulate(
         Covariates(1), (; β = ones(1, 1)), [1.0]; input = ones(1, 1)

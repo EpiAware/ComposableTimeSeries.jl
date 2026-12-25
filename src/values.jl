@@ -67,11 +67,10 @@ _attach_sum(s::Sum, θ) =
 # == history ==
 
 # The history with an entry for every block, `nothing` for one left out.
-_attach_history(model, ::Nothing) = nothing
+_attach_history(model, ::Union{Nothing, Tuple{}}) = nothing
 _attach_history(model, history) = _full_history(model, history)
 
 _full_history(block, history) = history
-_full_history(block, ::Tuple{}) = nothing
 _full_history(m::Union{Replicate, Loaded, Observed}, history) =
     _full_history(m.block, history)
 _full_history(c::Chain, history) = _spread(c.blocks, history)

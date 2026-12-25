@@ -48,6 +48,7 @@ end
                 identity, residual, ε,
             ),
         )
+        own = (; θ.ω, θ.α, θ.β)
         extra = haskey(θ, :r) ? (; r = asℝ₊) : (;)
         @test keys(parameter_space(block)) == (:ω, :α, :β)
         o = observe(block, obs; parameter_space = extra)
@@ -58,7 +59,7 @@ end
         for h in (nothing, start)
             hy, hm = something(h, zero_start)
             _, ms = feedback_loop(θ, f, (t, m) -> y[t], T, hy, hm)
-            @test simulate(block, θ, nothing; input = y, history = h) ≈ g.(ms)
+            @test simulate(block, own, nothing; input = y, history = h) ≈ g.(ms)
             @test logpdf(o(θ; history = h), y) ≈
                 sum(logpdf.(obs.(g.(ms), Ref(θ)), y))
         end
@@ -67,7 +68,7 @@ end
         next(t, m) = quantile(obs(g(m), θ), u[t])
         drawn, ms = feedback_loop(θ, f, next, T, zero_start...)
         @test simulate(o, θ, nothing, u) ≈ drawn
-        @test simulate(block, θ, nothing; input = drawn) ≈ g.(ms)
+        @test simulate(block, own, nothing; input = drawn) ≈ g.(ms)
         @test rand(StableRNG(44), o(θ; length = T)) ≈ drawn
     end
 end
