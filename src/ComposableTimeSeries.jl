@@ -28,7 +28,7 @@ simulate(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.0])
 """
 module ComposableTimeSeries
 
-using Adapt: Adapt
+using Adapt: Adapt, adapt
 using ComposableRecurrences: ComposableRecurrences, Convolution, Lags,
     Pairwise, PerStratum, Recurrence, Resume, TimeVarying, pressure
 using DensityInterface: logdensityof
@@ -39,7 +39,7 @@ using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
 using LogExpFunctions: log1pexp, logit
-using EpiAwareADTools: nondifferentiable, psd_sqrt
+using EpiAwareADTools: nondifferentiable, primal, psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
     as, asℝ, asℝ₊, as𝕀

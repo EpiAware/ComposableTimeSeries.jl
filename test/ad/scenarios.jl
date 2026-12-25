@@ -255,3 +255,36 @@ end
         @test_throws EnzymeRuntimeActivityError right(f, mode)
     end
 end
+
+# The scenarios all use `Float64` parameters.
+@testitem "An HSGP keeps Float32 in a gradient" tags =
+    [
+    :ad, :forwarddiff, :reversediff, :reversediff_compiled, :enzyme,
+    :enzyme_forward, :enzyme_reverse, :mooncake, :mooncake_forward,
+    :mooncake_reverse,
+] begin
+    using ComposableTimeSeries: Differencing, HSGP, chain, replicate, simulate
+    using ADFixtures: AutoEnzyme, AutoForwardDiff, AutoMooncake,
+        AutoMooncakeForward, AutoReverseDiff, Matern32Kernel
+    using DifferentiationInterface: gradient
+    using Enzyme, Mooncake, ReverseDiff
+
+    const gp = HSGP(Matern32Kernel(); m = 3, n = 6)
+    const several = replicate(chain(gp, Differencing(1)), 2)
+    one(x) = sum(abs2, simulate(gp, (ℓ = x[1], σ = x[2], β = x[3:5]), nothing))
+    function many(x)
+        θ = (ℓ = x[1], σ = x[2], β = reshape(x[3:8], 2, 3))
+        return sum(abs2, simulate(several, θ, nothing))
+    end
+    x = [4.0, 0.5, 0.3, -0.2, 0.6, 0.1, -0.4, 0.2]
+    for f in (one, many), backend in (
+                AutoForwardDiff(), AutoReverseDiff(),
+                AutoReverseDiff(; compile = true), AutoMooncake(),
+                AutoMooncakeForward(), AutoEnzyme(; mode = Enzyme.Forward),
+                AutoEnzyme(; mode = Enzyme.Reverse),
+            )
+        slope = collect(gradient(f, backend, Float32.(x)))
+        @test eltype(slope) == Float32
+        @test slope ≈ gradient(f, AutoForwardDiff(), x)
+    end
+end

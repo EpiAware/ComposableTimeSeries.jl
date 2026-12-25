@@ -53,6 +53,7 @@ end
     c = Float64.(simulate(counts, θc, nothing, rand(rng, 40)))
     dc = counts(θc; operators = adapt(JLArray, build(INGARCH(1, 1), θc)))
     @test logpdf(dc, JLArray(c)) ≈ logpdf(counts(θc), c)
+    @test logpdf(dc, JLArray(Int.(c))) ≈ logpdf(counts(θc), c)
     θs = (φ = [0.9], σ = 0.3, τ = 0.5)
     sv = StochasticVolatility()
     η = randn(rng, 40)
@@ -62,6 +63,65 @@ end
         operators = adapt(JLArray, build(sv.block, θs))
     )
     @test logpdf(dsv, JLArray(ys)) ≈ logpdf(sv(θs; latent = η), ys)
+    u = rand(rng, 40)
+    @test Array(
+        simulate(sv, θs, JLArray(η), JLArray(u); operators = dsv.operators)
+    ) ≈ simulate(sv, θs, η, u)
+end
+
+@testitem "Observations read their own vectors on a device" setup =
+    [Devices] begin
+    using ComposableTimeSeries: AR
+    using TransformVariables: asℝ
+
+    obs(μ, θ) = Normal(μ + θ.shift[2], θ.σ + θ.shift[1])
+    θ = (φ = [0.5], σ = 0.3, shift = [0.4, -0.2])
+    η, y = randn(StableRNG(5), 40), randn(StableRNG(6), 40)
+    function bound(model, device)
+        operators = adapt(device, build(model.block, θ))
+        return model(θ; latent = device(η), operators)
+    end
+    own = observe(AR(1), obs; parameter_space = (; shift = as(Vector, asℝ, 2)))
+    @test logpdf(bound(own, JLArray), JLArray(y)) ≈ logpdf(bound(own, Array), y)
+    # `φ` belongs to the block.
+    other = observe(AR(1), (μ, θ) -> Normal(μ, θ.φ[1]))
+    @test_throws "vectors named in the `parameter_space`" logpdf(
+        bound(other, JLArray), JLArray(y)
+    )
+end
+
+# JLArrays runs a kernel that a GPU refuses, or that Mooncake cannot follow, so
+# these look at what the kernel is given.
+@testitem "A kernel takes parameters as numbers" setup = [Devices] begin
+    using ComposableTimeSeries: ComposableTimeSeries
+    using Distributions: Gamma, TDist, truncated
+    ext = Base.get_extension(
+        ComposableTimeSeries, :ComposableTimeSeriesGPUArraysCoreExt
+    )
+    inner = (σ = 0.5, n = 2, β = [0.1])
+    θ = (; ω = 0.2, α = [0.3], inner, τ = [1.0, 2.0])
+    readable = ext._readable(θ, Val((:τ,)))
+    @test readable.ω == 0.2
+    @test (readable.inner.σ, readable.inner.n) == (0.5, 2)
+    @test readable.τ == (1.0, 2.0)
+    @test readable.α isa ext._NotNamed
+    @test_throws "numbers and vectors" ext._readable(
+        (; τ = ones(2, 2)), Val((:τ,))
+    )
+    for x in (readable, Normal(0.1, 0.5), 0.5 * TDist(4.0), Gamma(2.0, 3.0))
+        numbers, shape = ext._split(x)
+        @test all(n -> n isa Real, numbers)
+        # Nothing is left for a kernel to hold.
+        @test Base.issingletontype(typeof(shape))
+        @test (@inferred ext._join(shape, (numbers..., :rest))) == (x, (:rest,))
+    end
+    # `params` does not give back a truncated distribution.
+    whole = truncated(Normal(0.0, 1.0); lower = 0.0)
+    @test ext._split(whole) == ((), ext._Constant(whole))
+    x = JLArray(abs.(randn(StableRNG(7), 20)))
+    for d in (0.5 * TDist(4.0), Gamma(2.0, 3.0), whole)
+        @test ext._density_sum(d, x) ≈ sum(v -> logpdf(d, v), Array(x))
+    end
 end
 
 @testitem "Many series run across threads" setup = [Devices] begin
@@ -89,6 +149,14 @@ end
         fd = simulate(gp, moved, nothing; operators)
         @test fd isa JLArray
         @test Array(fd) ≈ f
+        # Weights in `Float32`, with the basis copied on the call or before it.
+        single = (; ℓ = Float32.(ℓ), σ = 0.5f0, β = JLArray(Float32.(β)))
+        for block in (gp, adapt(JLArray{Float32}, gp))
+            operators = adapt(JLArray, build(block, single))
+            fs = simulate(block, single, nothing; operators)
+            @test fs isa JLArray{Float32}
+            @test Array(fs) ≈ f
+        end
         counts = observe(gp, (f, θ) -> Poisson(exp(f)))
         y = Float64.(rand(rng, 0:3, size(f)...))
         @test logpdf(counts(moved; operators), JLArray(y)) ≈
@@ -149,4 +217,13 @@ end
         @test ed isa JLArray
         @test Array(ed) ≈ (ε === nothing ? input : θ.σ .* ε)
     end
+end
+
+@testitem "Vector models score on device arrays" setup = [Devices] begin
+    using ComposableTimeSeries: VAR
+    y = randn(StableRNG(9), 2, 30)
+    θ = (φ = fill(0.2, 2, 2, 1), σ = [0.5, 0.8])
+    operators = adapt(JLArray, build(VAR(2, 1), θ))
+    @test logpdf(VAR(2, 1)(θ; operators), JLArray(y)) ≈
+        logpdf(VAR(2, 1)(θ), y)
 end

@@ -6,7 +6,7 @@ ComposableTimeSeries.HSGP) blocks.
 """
 module ComposableTimeSeriesKernelFunctionsExt
 
-using ComposableTimeSeries: ComposableTimeSeries, HSGP
+using ComposableTimeSeries: ComposableTimeSeries, HSGP, _precision
 using KernelFunctions: KernelFunctions, SqExponentialKernel,
     ExponentialKernel, Matern32Kernel, Matern52Kernel
 
@@ -14,11 +14,18 @@ using KernelFunctions: KernelFunctions, SqExponentialKernel,
 # kernel with unit length scale and variance, `k(τ) = ∫ S(ξ) exp(2πiξτ) dξ`.
 # The Matérn densities are
 # `2√π Γ(ν + 1/2) (2ν)^ν / Γ(ν) (2ν + 4π²ξ²)^-(ν + 1/2)`.
-_root(::Type{SqExponentialKernel}, ξ) = (2π)^(1 / 4) * exp(-π^2 * ξ^2)
-_root(::Type{ExponentialKernel}, ξ) = sqrt(2 / (1 + 4π^2 * ξ^2))
-_root(::Type{Matern32Kernel}, ξ) = 2 * 3^(3 / 4) / (3 + 4π^2 * ξ^2)
-_root(::Type{Matern52Kernel}, ξ) =
-    4 / sqrt(3) * 5^(5 / 4) / (sqrt(5 + 4π^2 * ξ^2) * (5 + 4π^2 * ξ^2))
+# The constants are in the precision of `ξ`, so `Float32` stays so.
+_root(::Type{SqExponentialKernel}, ξ) =
+    _constant(ξ, (2π)^(1 / 4)) * exp(-_constant(ξ, π^2) * ξ^2)
+_root(::Type{ExponentialKernel}, ξ) =
+    sqrt(2 / (1 + _constant(ξ, 4π^2) * ξ^2))
+_root(::Type{Matern32Kernel}, ξ) =
+    _constant(ξ, 2 * 3^(3 / 4)) / (3 + _constant(ξ, 4π^2) * ξ^2)
+function _root(::Type{Matern52Kernel}, ξ)
+    power = 5 + _constant(ξ, 4π^2) * ξ^2
+    return _constant(ξ, 4 / sqrt(3) * 5^(5 / 4)) / (sqrt(power) * power)
+end
+_constant(ξ, c) = _precision(ξ)(c)
 
 # A kernel as a spectral density. It keeps the type alone, as a kernel holds a
 # number in its metric, and an HSGP that holds one cannot store its basis.
