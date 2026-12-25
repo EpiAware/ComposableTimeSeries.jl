@@ -162,7 +162,7 @@ _pad(x, n) = vcat(fill!(similar(x, n - length(x)), 0), x)
 # mean of the next, as one recurrence over the mean and the fed
 # observation.
 function _simulate_observed(
-        b::_FeedbackBlock, obs, θ, ε, u, input, history, operators
+        b::_FeedbackBlock, o, θ, ε, u, input, history, operators
     )
     _check_series(u, "the uniform draws")
     ε === nothing || throw(
@@ -171,6 +171,7 @@ function _simulate_observed(
     input === nothing || throw(
         ArgumentError("an observed feedback block takes no input")
     )
+    obs = o.obs
     α, β, ω = θ.α, θ.β, θ.ω
     L = max(b.p, b.q)
     K = [_feedback_weight(α, β, i, j, l) for i in 1:2, j in 1:2, l in 1:L]

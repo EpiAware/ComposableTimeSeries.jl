@@ -311,13 +311,16 @@ function _logpdf(
     )
     μ = _observed_mean(o.block, θ, y, latent, input, history, operators)
     _check_steps(μ, y, "observations")
-    return _observation_sum(o.obs, θ, μ, y)
+    return _observation_sum(o.obs, θ, μ, y, _own_names(o))
 end
+# The names of the parameters of the observation model.
+_own_names(::Observed{B, O, P}) where {B, O, P} = Val(fieldnames(P))
 
 # The log density of the observations, summed over the steps in a loop,
 # which Enzyme differentiates without runtime activity. The GPUArraysCore
-# extension sums device arrays in one reduction instead.
-function _observation_sum(obs, θ, μ, y)
+# extension has methods for device arrays, for which `names` picks the arrays
+# in `θ` that `obs` can read.
+function _observation_sum(obs, θ, μ, y, names)
     ℓ = zero(logdensityof(obs(first(μ), θ), first(y)))
     for t in eachindex(y, μ)
         ℓ += logdensityof(obs(μ[t], θ), y[t])
@@ -350,7 +353,7 @@ function Base.rand(
     ε = d.latent === nothing ? _draws(rng, o.block, d.θ, nothing, n) :
         d.latent
     return _rand_observed(
-        rng, o.block, o.obs, d.θ, ε, n, d.input, d.history, d.operators
+        rng, o.block, o, d.θ, ε, n, d.input, d.history, d.operators
     )
 end
 
@@ -379,15 +382,15 @@ end
 
 # Observations through the observation quantile at uniform draws; a
 # feedback block draws them in turn, each feeding the next mean.
-function _rand_observed(rng, block, obs, θ, ε, n, input, history, operators)
+function _rand_observed(rng, block, o, θ, ε, n, input, history, operators)
     μ = _simulate(block, θ, ε, input, history, operators)
-    return map(m -> quantile(obs(m, θ), rand(rng)), μ)
+    return map(m -> quantile(o.obs(m, θ), rand(rng)), μ)
 end
 function _rand_observed(
-        rng, b::_FeedbackBlock, obs, θ, ε, n, input, history, operators
+        rng, b::_FeedbackBlock, o, θ, ε, n, input, history, operators
     )
     return _simulate_observed(
-        b, obs, θ, ε, rand(rng, n), input, history, operators
+        b, o, θ, ε, rand(rng, n), input, history, operators
     )
 end
 
@@ -420,17 +423,23 @@ _vector_noise(c::Chain) = _vector_noise(first(c.blocks))
 _vector_noise(r::Regression) = _vector_noise(r.block)
 function _noise_density(model, θ, noise, e)
     dist = noise(θ)
-    terms = _vector_noise(model) ? eachcol(e) : e
-    return sum(x -> logdensityof(dist, x), terms)
+    return _density_sum(dist, _vector_noise(model) ? eachcol(e) : e)
 end
 function _noise_density(model, θ, ::Nothing, e)
     σ = _scale(model, θ)
-    _vector_noise(model) || return sum(x -> logdensityof(Normal(0, σ), x), e)
-    # In closed form over the whole matrix, as one `MvNormal` per step is slow.
-    q = sum(abs2, e ./ σ)
-    return -(q + length(e) * log(2 * oftype(q, π))) / 2 -
-        size(e, 2) * sum(log, σ)
+    # In closed form over the whole series, as one distribution per step is
+    # slow. The squares overflow at a scale of zero.
+    q = _sum_squares(e, σ)
+    isinf(q) && return -q
+    return -(q + length(e) * log(2 * oftype(q, π))) / 2 - _sum_log(σ, e)
 end
+_sum_log(σ::Real, e) = length(e) * log(σ)
+_sum_log(σ, e) = size(e, 2) * sum(log, σ)
+# The GPUArraysCore extension has methods of these for device arrays.
+_sum_squares(e, σ::Real) = sum(abs2, e) / abs2(σ)
+_sum_squares(e, σ) = sum(abs2, e ./ σ)
+_density_sum(dist, x) = sum(v -> logdensityof(dist, v), x)
+
 function _noise_draws(rng, block, dist, n)
     _vector_noise(block) && return rand(rng, dist, n)
     return rand(rng, dist, _draw_size(block, n)...)

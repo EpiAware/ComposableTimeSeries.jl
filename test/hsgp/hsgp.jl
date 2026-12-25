@@ -1,6 +1,6 @@
 @testsnippet HSGPs begin
     using ComposableTimeSeries
-    using ComposableTimeSeries: _Basis, _unstore, add, AR, chain, Covariates,
+    using ComposableTimeSeries: _Basis, _map_basis, add, AR, chain, Covariates,
         Differencing, forecast, HSGP, link, loadings, observe, parameter_space,
         regress, replicate, simulate, StateSpaceGP, WhiteNoise
     using Distributions: Exponential, InverseGamma, logpdf, MvNormal, Normal,
@@ -330,7 +330,7 @@ end
         same = HSGP(Matern32Kernel(); m = 5, n = 20, c)
         @test simulate(same, θ, nothing) == simulate(gp, θ, nothing)
     end
-    @test simulate(_unstore(summed), θ, nothing) ≈ path
+    @test simulate(_map_basis(b -> b.grid, summed), θ, nothing) ≈ path
     twice = chain(gp, Differencing(1), Differencing(1))
     @test simulate(twice, θ, nothing) ≈ cumsum(path)
     @test simulate(chain(summed, Differencing(1)), θ, nothing) ≈ cumsum(path)
@@ -373,4 +373,51 @@ end
     )
     x = [1.6, 4.0]
     @test gradient(both, x) ≈ differences(both, x) rtol = 1.0e-5
+end
+
+@testitem "An HSGP keeps the number type of its weights" setup = [HSGPs] begin
+    using Adapt: adapt
+
+    own(ξ) = sqrt(2π) * exp(-2π^2 * ξ^2)
+    kernels = (
+        SqExponentialKernel(), ExponentialKernel(), Matern32Kernel(),
+        Matern52Kernel(), own,
+    )
+    β = randn(StableRNG(1), 2, 5)
+    for kernel in kernels, wrap in (identity, b -> chain(b, Differencing(1)))
+        gp = wrap(HSGP(kernel; m = 5, n = 20))
+        for (model, β) in ((gp, β[1, :]), (replicate(gp, 2), β))
+            θ = (; ℓ = 6.0, σ = 0.5, β)
+            single = (; ℓ = 6.0f0, σ = 0.5f0, β = Float32.(β))
+            path = @inferred simulate(model, single, nothing)
+            @test eltype(path) == Float32
+            @test path ≈ simulate(model, θ, nothing)
+            @test simulate(adapt(Array{Float32}, model), single, nothing) ==
+                path
+        end
+        # The numbers inside a dual number are `Float32` too.
+        kernel === own && continue
+        slope = ForwardDiff.derivative(6.0f0) do ℓ
+            sum(simulate(gp, (; ℓ, σ = 0.5f0, β = Float32.(β[1, :])), nothing))
+        end
+        @test slope isa Float32
+    end
+
+    # `adapt` moves the basis inside any model.
+    gp = HSGP(Matern32Kernel(); m = 5, n = 20)
+    wraps = (
+        b -> link(b, exp), b -> add(gp = b, ar = AR(1)),
+        b -> regress(add(gp = b, ar = AR(1)), Covariates(2)),
+        b -> loadings(replicate(b, 2), 2, 3),
+        b -> observe(b, (μ, θ) -> Normal(μ, 1)),
+    )
+    bases(x) = x isa _Basis ? [x] :
+        isstructtype(typeof(x)) && !(x isa AbstractArray) ?
+        reduce(vcat, map(i -> bases(getfield(x, i)), 1:nfields(x)); init = []) :
+        []
+    for wrap in wraps
+        @test eltype(only(bases(wrap(gp))).values) == Float64
+        moved = adapt(Array{Float32}, wrap(gp))
+        @test eltype(only(bases(moved)).values) == Float32
+    end
 end

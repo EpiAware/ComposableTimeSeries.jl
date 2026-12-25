@@ -78,7 +78,8 @@ end
 # Wren copies a model that holds an array, and Enzyme cannot differentiate the
 # copy when the model also holds a real number, such as one that a function in
 # it captures. A model that does works out its basis on each call instead.
-_settle(model) = _holds_real(typeof(model)) ? _unstore(model) : model
+_settle(model) =
+    _holds_real(typeof(model)) ? _map_basis(b -> b.grid, model) : model
 Base.@assume_effects :foldable function _holds_real(::Type{T}) where {T}
     T <: Real && return !(T <: Integer)
     # A mutable value, such as an array, is stored as a reference.
@@ -87,16 +88,24 @@ Base.@assume_effects :foldable function _holds_real(::Type{T}) where {T}
 end
 const _SummedBasis = _Basis{<:Any, <:Any, <:Any, <:AbstractMatrix}
 const _Summed = _HSGP{<:Any, <:Any, <:_SummedBasis}
-_unstore(block) = block
-_unstore(b::_HSGP{D, S, <:_Basis}) where {D, S} =
-    _HSGP(b.density, b.m, b.n, b.ahead, b.series, b.basis.grid)
-_unstore(c::Chain) = Chain(map(_unstore, c.blocks))
-_unstore(s::Sum) = Sum(map(_unstore, s.blocks))
-_unstore(r::Replicate) = Replicate(_unstore(r.block), r.n)
-_unstore(r::Regression) = Regression(_unstore(r.block), r.covariates)
-_unstore(l::Loaded) = Loaded(_unstore(l.block), l.k, l.m)
-_unstore(o::Observed) =
-    Observed(_unstore(o.block), o.obs, o.parameter_space)
+# The model with `f` of each stored basis in its place.
+_map_basis(f, block) = block
+_map_basis(f, b::_HSGP{D, S, <:_Basis}) where {D, S} =
+    _HSGP(b.density, b.m, b.n, b.ahead, b.series, f(b.basis))
+_map_basis(f, c::Chain) = Chain(map(b -> _map_basis(f, b), c.blocks))
+_map_basis(f, s::Sum) = Sum(map(b -> _map_basis(f, b), s.blocks))
+_map_basis(f, r::Replicate) = Replicate(_map_basis(f, r.block), r.n)
+_map_basis(f, r::Regression) = Regression(_map_basis(f, r.block), r.covariates)
+_map_basis(f, l::Loaded) = Loaded(_map_basis(f, l.block), l.k, l.m)
+_map_basis(f, o::Observed) =
+    Observed(_map_basis(f, o.block), o.obs, o.parameter_space)
+Adapt.adapt_structure(to, model::Union{AbstractBlock, Observed}) =
+    _map_basis(b -> _adapt(to, b), model)
+# The frequencies stay on the host, where `build` works out the scale.
+function _adapt(to, basis::_Basis)
+    (; grid, frequencies, values, summed) = basis
+    return _Basis(grid, frequencies, adapt(to, values), adapt(to, summed))
+end
 
 @doc raw"""
     HSGP(density; m, n, ahead = 0, c = 3 // 2)
@@ -137,8 +146,13 @@ Building the block works out its basis, so build it once, outside the model, and
 pass it in: `simulate(block, θ, nothing)` in the model, with
 `block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
 
+The path has the number type of ``\beta``, so `Float32` weights give a `Float32`
+path.
 To run on a device, move the operators there with `adapt`, as for any block, and
 pass ``\beta`` as an array on the device.
+`adapt` also moves the basis of a finished model, which is otherwise converted
+and copied on each call: `adapt(CuArray{Float32}, model)` for `Float32` weights
+on a CUDA GPU, or `adapt(Array{Float32}, model)` on the CPU.
 
 `density(ξ)` is the spectral density of the kernel at unit length scale and
 variance, over ordinary frequency ``\xi``, in cycles per unit of distance:
@@ -232,7 +246,9 @@ nhistory(::_HSGP) = 0
 _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
-    scale = _scales(b, _frequencies(b.basis), θ.ℓ, θ.σ)
+    T = _precision(θ.β)
+    ω = _convert(T, _frequencies(b.basis))
+    scale = _convert(T, _scales(b, ω, θ.ℓ, θ.σ))
     return (forward = scale, inverse = nothing)
 end
 
@@ -246,13 +262,22 @@ end
     weights = scale .* _check_weights(b, θ.β)
     return _path(weights, table, b.basis, _steps(b, ε, history))
 end
-# The basis `Φ` where the weights are. The GPUArraysCore extension moves it
-# to a device.
-_move(Φ, weights) = Φ
+# The float type of the values in `x`, inside any dual or tracked number.
+_precision(x) = float(Base.promote_op(primal, eltype(x)))
+# A dual or tracked number keeps its type, as it holds a derivative.
+_convert(::Type{T}, x::AbstractArray{T}) where {T <: AbstractFloat} = x
+_convert(::Type{T}, x::AbstractArray{<:AbstractFloat}) where {T} =
+    convert(AbstractArray{T}, x)
+_convert(::Type, x) = x
+# The basis `Φ` in the precision of the weights, and where they are. The
+# GPUArraysCore extension moves it to a device.
+_move(Φ, weights) = _convert(_precision(weights), Φ)
 # The Mooncake extension has a rule for this, as only the weights vary.
 function _path(weights, table, basis, steps)
-    return _combine(weights, _move(view(table(basis), :, steps), weights))
+    return _combine(weights, _steps_of(table, basis, steps, weights))
 end
+_steps_of(table, basis, steps, weights) =
+    _move(view(table(basis), :, steps), weights)
 _combine(weights::AbstractVector, Φ) = transpose(Φ) * weights
 _combine(weights::AbstractMatrix, Φ) = weights * Φ
 
@@ -308,7 +333,7 @@ function _scales(b::_HSGP, ω, ℓ, σ)
     return _scales(b.density, permutedims(ω), ℓ, σ)
 end
 function _scales(density, ω, ℓ, σ)
-    scale, width = σ .* sqrt.(ℓ), ℓ ./ (2π)
+    scale, width = σ .* sqrt.(ℓ), ℓ ./ 2 ./ π
     return scale .* _root_density.(Ref(density), width .* ω)
 end
 # A density rounds to zero at high frequencies, where the derivative of `sqrt`
@@ -316,7 +341,7 @@ end
 function _root_density(density, ξ)
     s = density(ξ)
     s < 0 && throw(DomainError(ξ, "the spectral density is negative there"))
-    return sqrt(max(s, floatmin(Float64)))
+    return sqrt(max(s, floatmin(_precision(s))))
 end
 
 _check_shared(b, x) = nothing

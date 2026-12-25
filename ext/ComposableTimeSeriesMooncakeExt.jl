@@ -7,10 +7,11 @@ constant for Mooncake.jl, so that a gradient does no work for it.
 module ComposableTimeSeriesMooncakeExt
 
 using ComposableTimeSeries: _Basis, _Grid, _combine, _frequencies,
-    _in_gradient, _path, _store, _sum, _summed, _table, _values
+    _in_gradient, _path, _steps_of, _store, _sum, _summed, _table, _values
 using LinearAlgebra: dot, mul!
 using Mooncake: Mooncake, @foldable, @is_primitive, @zero_derivative, CoDual,
-    Dual, MinimalCtx, NoRData, NoTangent, primal, tangent, zero_fcodual
+    Dual, IEEEFloat, MinimalCtx, NoRData, NoTangent, primal, tangent,
+    zero_fcodual
 
 @foldable Mooncake.tangent_type(::Type{<:_Basis}) = NoTangent
 @is_primitive MinimalCtx Tuple{typeof(_in_gradient), AbstractFloat}
@@ -29,6 +30,7 @@ end
 @zero_derivative MinimalCtx Tuple{typeof(_values), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_summed), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_sum), _Basis, Any}
+@zero_derivative MinimalCtx Tuple{typeof(_steps_of), Any, _Basis, Any, Any}
 
 # The derivative of a basis in its half width `L`, from
 # `φ_j = sin(j a) / √L` with `a = π (x + L) / 2L`. Following the loop that fills
@@ -69,7 +71,7 @@ end
 
 # The path is linear in the weights.
 const _Table = Union{typeof(_values), typeof(_summed)}
-const _Weights = Union{Vector{Float64}, Matrix{Float64}}
+const _Weights{T <: IEEEFloat} = Union{Vector{T}, Matrix{T}}
 @is_primitive MinimalCtx Tuple{
     typeof(_path), _Weights, _Table, _Basis, UnitRange{Int},
 }
@@ -78,7 +80,7 @@ function Mooncake.frule!!(
         ::Dual{typeof(_path)}, weights::Dual{<:_Weights}, table::Dual{<:_Table},
         basis::Dual{<:_Basis}, steps::Dual{UnitRange{Int}}
     )
-    Φ = _steps_of(table, basis, steps)
+    Φ = _steps_of(map(primal, (table, basis, steps, weights))...)
     return Dual(_combine(primal(weights), Φ), _combine(tangent(weights), Φ))
 end
 
@@ -87,7 +89,7 @@ function Mooncake.rrule!!(
         table::CoDual{<:_Table}, basis::CoDual{<:_Basis},
         steps::CoDual{UnitRange{Int}}
     )
-    Φ = _steps_of(table, basis, steps)
+    Φ = _steps_of(map(primal, (table, basis, steps, weights))...)
     path = zero_fcodual(_combine(primal(weights), Φ))
     function path_pullback(::NoRData)
         _add_pullback!(tangent(weights), tangent(path), Φ)
@@ -96,9 +98,6 @@ function Mooncake.rrule!!(
     return path, path_pullback
 end
 
-function _steps_of(table, basis, steps)
-    return view(primal(table)(primal(basis)), :, primal(steps))
-end
 _add_pullback!(dw::Vector, dp, Φ) = mul!(dw, Φ, dp, true, true)
 _add_pullback!(dw::Matrix, dp, Φ) = mul!(dw, dp, transpose(Φ), true, true)
 

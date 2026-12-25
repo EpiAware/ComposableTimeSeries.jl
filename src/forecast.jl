@@ -130,7 +130,7 @@ forecast(d, [1, 0, 2], zeros(2), [0.5, 0.9])
         o.block, d.θ, y, d.latent, d.input, d.history, d.operators
     )
     return _simulate_observed(
-        o.block, o.obs, d.θ, ε, u, input, state, d.operators
+        o.block, o, d.θ, ε, u, input, state, d.operators
     )
 end
 

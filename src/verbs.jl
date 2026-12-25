@@ -503,7 +503,8 @@ latent draws.
 `simulate(observed, θ, nothing, u)` draws each observation in turn,
 feeding it into the next output.
 [The GPU page](@ref extension-gpuarrays-core) scores such a model on a
-device.
+device, where `obs` can read every number in `θ`, and the vectors named in
+`parameter_space`, as tuples.
 
 # Arguments
 - `block`: the block whose output is observed.
@@ -550,15 +551,17 @@ end
         operators = build(o.block, θ)
     )
     return _simulate_observed(
-        o.block, o.obs, θ, ε, u, input, history, operators
+        o.block, o, θ, ε, u, input, history, operators
     )
 end
 
-function _simulate_observed(block, obs, θ, ε, u, input, history, operators)
+function _simulate_observed(block, o, θ, ε, u, input, history, operators)
     μ = _simulate(block, θ, ε, input, history, operators)
     _check_steps(μ, u, "uniform draws")
-    return map((m, v) -> quantile(obs(m, θ), v), μ, u)
+    return _observation_quantiles(o.obs, θ, μ, u, _own_names(o))
 end
+_observation_quantiles(obs, θ, μ, u, names) =
+    map((m, v) -> quantile(obs(m, θ), v), μ, u)
 
 # The output that the observations are scored at: from the latent draws,
 # or, for a feedback block, from the observations themselves. A block

@@ -29,3 +29,27 @@ draw(
         mapping(:α, :loglik => "Log likelihood")
 )
 ```
+
+On a device the observation model `obs(μ, θ)` can read every number in `θ`.
+It can also read the vectors named in the `parameter_space` given to `observe`, which arrive as tuples.
+Other arrays in `θ` stay on the host, so reading one raises an error.
+
+Hold counts on the device as integers, such as `CuArray{Int}`.
+Mooncake takes a derivative in floats, and a count model has none in its counts.
+
+## Gaussian processes
+
+An [`HSGP`](@ref ComposableTimeSeries.HSGP) stores its basis, which `adapt` moves to the device.
+Move a model that holds one before using it, or each call copies the basis again.
+The number type of the weights sets that of the path, and `Float32` is faster on most GPUs.
+
+```@example gpu
+using ComposableTimeSeries: HSGP, replicate, simulate
+using KernelFunctions: Matern32Kernel
+
+gp = adapt(JLArray{Float32}, replicate(HSGP(Matern32Kernel(); m = 20, n = 100), 50))
+weights = JLArray(randn(Xoshiro(2), Float32, 50, 20))
+θ = (ℓ = 15.0f0, σ = 1.0f0, β = weights)
+paths = simulate(gp, θ, nothing; operators = adapt(JLArray, build(gp, θ)))
+typeof(paths)
+```
