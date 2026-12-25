@@ -156,7 +156,7 @@ function build end
 
 @doc raw"""
     simulate(block, θ, ε; input = nothing, history = nothing,
-        operators = build(block, θ), record = nothing)
+        operators = nothing, record = nothing)
 
 The output of `block` with parameter values `θ`.
 
@@ -171,6 +171,7 @@ ranges would.
 - `block`: the block.
 - `θ`: the parameter values, a named tuple with the keys of
   [`parameter_space`](@ref).
+  One with no values, such as `θ` of an `ARIMA(1, 0, 0)`, can be left out.
 - `ε`: the standard draws, a vector with one per step, or `nothing`.
   A block without noise takes `nothing` and needs `input`.
 
@@ -179,6 +180,8 @@ ranges would.
   `nothing`.
 - `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
+  A model of several blocks takes a tuple with one for each, without those that
+  start from no past values, or the history alone when only one does.
 - `operators`: the operators to run, by default [`build`](@ref) of
   `block` and `θ`.
   To run on a device, pass them moved there with
@@ -216,9 +219,12 @@ simulate(AR(1), θ, [0.0]; history = state)
 """
 @inline function simulate(
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
-        operators = build(block, θ), record = nothing
+        operators = nothing, record = nothing
     )
-    return _record(block, θ, ε, input, history, operators, record)
+    values = _attach(block, θ)
+    ops = operators === nothing ? build(block, values) : operators
+    h = _attach_history(block, history)
+    return _record(block, values, ε, input, h, ops, record)
 end
 
 # The keyword functions forward to positional ones, which take the input,
@@ -246,7 +252,7 @@ end
 
 @doc raw"""
     innovations(block, θ, y; input = nothing, history = nothing,
-        operators = build(block, θ))
+        operators = nothing)
 
 The noise of `block` that gives output `y`, conditional on `history` and
 `input`.
@@ -282,9 +288,12 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
 """
 @inline function innovations(
         block::AbstractBlock, θ, y; input = nothing, history = nothing,
-        operators = build(block, θ)
+        operators = nothing
     )
-    e, lj = _innovations(block, θ, y, input, history, operators)
+    values = _attach(block, θ)
+    ops = operators === nothing ? build(block, values) : operators
+    h = _attach_history(block, history)
+    e, lj = _innovations(block, values, y, input, h, ops)
     _check_range(lj)
     return e
 end

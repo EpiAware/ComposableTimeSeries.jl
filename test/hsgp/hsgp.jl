@@ -185,8 +185,7 @@ end
     ) == all[(n + 1):end]
     @test length(forecast(StableRNG(5), d, all[1:n], h)) == h
 
-    @test sprint(show, gp) == "HSGP($(repr(gp.density)); m = 12, n = 30, " *
-        "ahead = 10)"
+    @test sprint(show, gp) == "HSGP(…; m = 12, n = 30, ahead = 10)"
 
     # The error says how far to extend the model.
     @test_throws "`ahead = 11`" forecast(gp(θ), path[1:n], 11)

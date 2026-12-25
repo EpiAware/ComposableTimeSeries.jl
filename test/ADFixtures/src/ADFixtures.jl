@@ -968,6 +968,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         draw(arima, 1.0), series, randn(rng, n), [1.0], [2.0], [-1.0]
     )
+    with_mean = ARIMA(1, 1, 0; mean = true)
+    fitted!(
+        "ARIMA(1, 1, 0) with a mean, log likelihood",
+        function (x, y, h1, h2)
+            θ = (σ = exp(x[1]), φ = x[2:2], μ = x[3])
+            return logpdf(with_mean(θ; history = (h1, h2)), y)
+        end,
+        [0.1, 0.4, 0.3], series, [2.0], [-1.0]
+    )
     fitted!(
         "ARIMA(1, 1, 1) forecast",
         (x, y, ε, h1, h2, h3) ->

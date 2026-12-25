@@ -14,6 +14,8 @@ noise enters at the start.
 Its parameters are those of its blocks, merged into one named tuple; two
 blocks with a parameter of the same name raise an error.
 Its history is a tuple with one history per block, each as for that block.
+A block that starts from no past values, such as a link, can be left out, and
+the history of a single block that does can be given alone.
 
 # Arguments
 - `blocks`: the blocks, first to last.
@@ -120,7 +122,8 @@ nnoise(c::Chain) = nnoise(first(c.blocks))
 noise_scale(c::Chain, θ) = noise_scale(first(c.blocks), θ)
 
 function build(c::Chain, θ)
-    ops = map(b -> build(b, θ), c.blocks)
+    values = _attach(c, θ, true)
+    ops = map(b -> build(b, values), c.blocks)
     return (
         forward = map(o -> o.forward, ops), inverse = map(o -> o.inverse, ops),
     )
@@ -548,10 +551,12 @@ end
 
 @inline function simulate(
         o::Observed, θ, ε, u; input = nothing, history = nothing,
-        operators = build(o.block, θ)
+        operators = nothing
     )
+    values = _attach(o, θ)
+    ops = operators === nothing ? build(o.block, values) : operators
     return _simulate_observed(
-        o.block, o, θ, ε, u, input, history, operators
+        o.block, o, values, ε, u, input, _attach_history(o, history), ops
     )
 end
 

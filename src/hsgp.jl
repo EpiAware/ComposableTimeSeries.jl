@@ -418,9 +418,3 @@ function _resume(b::_HSGP, θ, ε, input, history, operators)
     return y, last(_steps(b, ε, history))
 end
 _no_draws(::_HSGP, n) = n
-
-function Base.show(io::IO, b::_HSGP)
-    print(io, "HSGP(", b.density, "; m = ", b.m, ", n = ", b.n)
-    b.ahead == 0 || print(io, ", ahead = ", b.ahead)
-    return print(io, ")")
-end

@@ -83,6 +83,9 @@ Bijectors page](@ref extension-bijectors) shows.
 # Arguments
 - `θ`: the parameter values, a named tuple with the keys of
   [`parameter_space`](@ref).
+  One with no values, such as `θ` of an `ARIMA(1, 0, 0)`, can be left out.
+  Other names raise an error, except with `noise`, which can read parameters of
+  its own.
 
 # Keyword Arguments
 - `length`: the number of steps, needed for `rand` without an input.
@@ -106,7 +109,7 @@ Bijectors page](@ref extension-bijectors) shows.
 ```jldoctest
 using ComposableTimeSeries: ARIMA
 using Distributions: logpdf
-d = ARIMA(1, 0, 0)((θ = Float64[], σ = 1.0, φ = [0.5]))
+d = ARIMA(1, 0, 0)((σ = 1.0, φ = [0.5]))
 logpdf(d, [1.0, 0.5, 0.25]) ≈ -3 * log(2π) / 2 - 1 / 2
 
 # output
@@ -120,11 +123,13 @@ true
         operators = nothing, priors = nothing
     )
     _check_filter(filter, noise, input, history, operators, cov, mean)
-    _check_priors(priors, θ)
-    ops = operators === nothing ? build(model, θ) : operators
+    # A noise model can read parameters of its own.
+    values = _attach(model, θ, noise !== nothing)
+    _check_priors(priors, values)
+    ops = operators === nothing ? build(model, values) : operators
     return _bound(
-        _variate(model), model, θ, _steps(length, input), noise, input,
-        history, filter, cov, mean, ops, nothing, priors
+        _variate(model), model, values, _steps(length, input), noise, input,
+        _attach_history(model, history), filter, cov, mean, ops, nothing, priors
     )
 end
 
@@ -173,7 +178,7 @@ end
 @doc raw"""
     (observed::Observed)(θ; latent = nothing, length = nothing,
         input = nothing, history = nothing,
-        operators = build(observed.block, θ), priors = nothing)
+        operators = nothing, priors = nothing)
 
 The distribution of the observations under an [`observe`](@ref) model,
 conditional on the latent draws `latent`.
@@ -185,12 +190,15 @@ The other keywords are as for a model without observations.
 """
 @inline function (o::Observed)(
         θ; latent = nothing, length = nothing, input = nothing,
-        history = nothing, operators = build(o.block, θ), priors = nothing
+        history = nothing, operators = nothing, priors = nothing
     )
-    _check_priors(priors, θ)
+    values = _attach(o, θ)
+    _check_priors(priors, values)
+    ops = operators === nothing ? build(o.block, values) : operators
     return _bound(
-        _variate(o.block), o, θ, _steps(length, input), nothing, input,
-        history, nothing, nothing, nothing, operators, latent, priors
+        _variate(o.block), o, values, _steps(length, input), nothing, input,
+        _attach_history(o, history), nothing, nothing, nothing, ops, latent,
+        priors
     )
 end
 
@@ -226,10 +234,6 @@ _nseries(r::Regression) = _nseries(r.block)
 _nseries(o::Observed) = _nseries(o.block)
 _nseries(l::Loaded) = l.m
 _nseries(s::Sum) = _nseries(first(s.blocks))
-
-function Base.show(io::IO, d::BoundModel)
-    return print(io, "distribution of ", nameof(typeof(d.model)), " series")
-end
 
 # == log density ==
 

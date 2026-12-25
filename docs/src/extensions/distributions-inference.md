@@ -22,11 +22,11 @@ using ForwardDiff: ForwardDiff
 using Random: Xoshiro
 
 model = ARIMA(2, 0, 0; stationary = true)
-truth = (θ = Float64[], σ = 1.0, φ = [0.6, 0.3])
+truth = (σ = 1.0, φ = [0.6, 0.3])
 y = rand(Xoshiro(4), model(truth; length = 400))
 
 priors = (σ = Exponential(1), φ = Uniform(-1, 1))
-prior_model = model((θ = Float64[], σ = 1.0, φ = zeros(2)); priors)
+prior_model = model((σ = 1.0, φ = zeros(2)); priors)
 chain = Wren.nuts(
     Xoshiro(2), to_wren(prior_model, [y]), 500, 1;
     init = Wren.FindFiniteDensity(Wren.FromPrior()),
