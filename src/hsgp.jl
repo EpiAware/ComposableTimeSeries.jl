@@ -9,10 +9,6 @@ _Grid{Fixed}(m, N, L) where {Fixed} = _Grid{Fixed, typeof(L)}(m, N, L)
 # The square roots of the Laplacian eigenvalues.
 _frequencies(grid::_Grid) = [π * j / (2grid.L) for j in 1:(grid.m)]
 _values(grid::_Grid) = _table(grid.m, grid.N, grid.L)
-# A gradient need not follow the loop of a fixed basis.
-function _values(grid::_Grid{true})
-    return nondifferentiable(_table)(grid.m, grid.N, grid.L)
-end
 
 # A basis worked out once: the frequencies, the basis functions, one row each,
 # at every step, and the same after the differencing that follows the block in a
@@ -33,6 +29,14 @@ _frequencies(basis::_Basis) = basis.frequencies
 _values(basis::_Basis) = basis.values
 _summed(basis::_Basis) = basis.summed
 _store(grid::_Grid) = _Basis(grid, _frequencies(grid), _values(grid), nothing)
+# A model that builds its block on each call asks for the same few grids.
+const _FixedGrid = _Grid{true, Float64}
+const _FixedBasis{S} = _Basis{_FixedGrid, Vector{Float64}, Matrix{Float64}, S}
+const _BASES = _Kept{_FixedGrid, _FixedBasis{Nothing}}()
+const _SUMMED_BASES =
+    _Kept{Tuple{_FixedGrid, Int, Int}, _FixedBasis{Matrix{Float64}}}()
+_store(grid::_FixedGrid) =
+    _keep(() -> invoke(_store, Tuple{_Grid}, grid), _BASES, grid)
 # Nothing changes a basis, so a copy can share it. Wren copies the arguments of
 # a model on each Enzyme gradient.
 Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
@@ -247,7 +251,7 @@ _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
     T = _precision(θ.β)
-    ω = _convert(T, _frequencies(b.basis))
+    ω = _convert(T, _frequencies(_ready(b.basis)))
     scale = _convert(T, _scales(b, ω, θ.ℓ, θ.σ))
     return (forward = scale, inverse = nothing)
 end
@@ -260,8 +264,11 @@ end
 @inline function _weigh(b::_HSGP, θ, ε, input, history, scale, table)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     weights = scale .* _check_weights(b, θ.β)
-    return _path(weights, table, b.basis, _steps(b, ε, history))
+    return _path(weights, table, _ready(b.basis), _steps(b, ε, history))
 end
+# A block that holds a real number has the grid of a fixed basis alone.
+_ready(basis) = basis
+_ready(grid::_Grid{true}) = _store(grid)
 # The float type of the values in `x`, inside any dual or tracked number.
 _precision(x) = _precision(eltype(x))
 _precision(::Type{T}) where {T <: AbstractFloat} = T
@@ -377,7 +384,11 @@ function _join_blocks(
     gp = _HSGP(b.density, b.m, b.n, b.ahead, b.series, _sum(b.basis, d))
     return (gp, d, rest...)
 end
-function _sum(basis::_Basis, d)
+_sum(basis::_FixedBasis, d) = _keep(
+    () -> _sum_values(basis, d), _SUMMED_BASES, (basis.grid, d.d, d.period)
+)
+_sum(basis::_Basis, d) = _sum_values(basis, d)
+function _sum_values(basis, d)
     (; grid, frequencies, values) = basis
     start = zeros(size(values, 1), nhistory(d))
     summed = _forward(build(d, (;)).forward, values, start)

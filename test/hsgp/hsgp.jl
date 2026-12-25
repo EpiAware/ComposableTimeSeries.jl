@@ -421,3 +421,31 @@ end
         @test eltype(only(bases(moved)).values) == Float32
     end
 end
+
+@testitem "A basis asked for again is kept" setup = [HSGPs] begin
+    using ComposableTimeSeries: _BASES, _SUMMED_BASES
+    gp(n; c = 3 // 2) = HSGP(Matern32Kernel(); m = 4, n, c)
+    @test gp(21).basis === gp(21).basis
+    @test gp(21).basis === HSGP(SqExponentialKernel(); m = 4, n = 21).basis
+    @test gp(21).basis !== gp(22).basis
+    @test gp(21; c = 2).basis !== gp(21).basis
+    walk(n, d) = chain(gp(n), d)
+    summed(model) = first(model.blocks).basis
+    again = summed(walk(21, Differencing(1)))
+    @test summed(walk(21, Differencing(1))) === again
+    @test summed(walk(21, Differencing(1))) !==
+        summed(walk(21, Differencing(1; period = 2)))
+
+    # However many are asked for, a few are kept.
+    for n in 10:60
+        walk(n, Differencing(1))
+        @test length(_BASES.entries) <= _BASES.limit
+        @test length(_SUMMED_BASES.entries) <= _SUMMED_BASES.limit
+    end
+    θ = (ℓ = 6.0, σ = 0.5, β = randn(StableRNG(1), 4))
+    paths = map(10:60) do n
+        Threads.@spawn simulate(walk(n, Differencing(1)), θ, nothing)
+    end
+    @test fetch.(paths) ==
+        [simulate(walk(n, Differencing(1)), θ, nothing) for n in 10:60]
+end
