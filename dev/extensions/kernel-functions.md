@@ -22,7 +22,7 @@ draw(
 )
 ```
 
-![](dgwtike.png){width=600px height=450px}
+![](wncpvhn.png){width=600px height=450px}
 
 Its weights `β` are parameters with standard normal priors, so a sampler draws the path. [`replicate`](/lib/public#ComposableTimeSeries.replicate) runs several series, each with a row of weights. Here Wren fits Poisson counts, and the band is a 90% interval for their mean.
 
@@ -41,11 +41,11 @@ k = rand(Xoshiro(4), counts(truth; length = 100))
 
 priors = (ℓ = InverseGamma(5, 100), σ = Exponential(1), β = Normal())
 prior_model = counts(truth; priors)
-chain = Wren.nuts(
+samples = Wren.nuts(
     Xoshiro(5), to_wren(prior_model, [k]), 300, 1;
     adtype = AutoForwardDiff(), progress = false
 )
-fits = from_inference(prior_model, chain; each = true)
+fits = from_inference(prior_model, samples; each = true)
 means = 10 .* reduce(hcat, [simulate(rate, f.θ, nothing) for f in fits])
 band = (
     t = 1:100, lower = quantile.(eachrow(means), 0.05),
@@ -59,7 +59,82 @@ draw(
 )
 ```
 
-![](wncpvhn.png){width=600px height=450px}
+![](lqjrilc.png){width=600px height=450px}
+
+## A reproduction number that changes smoothly
+
+With [`Differencing`](/lib/public#ComposableTimeSeries.Differencing) after it, an HSGP gives the daily change of a path rather than the path. Here the log reproduction number of two regions follows such a path. The sum over days is part of the basis, so it takes no more time than the HSGP alone.
+
+```julia
+using ComposableTimeSeries: Differencing, chain, replicate
+
+daily_change = HSGP(Matern32Kernel(); m = 15, n = 60)
+walks = replicate(chain(daily_change, Differencing(1)), 2)
+```
+
+A sampler works better with the mean of each path than with its first day, but it is the first day that has a prior. Each path is its mean plus `z`, which has mean zero, so the prior on the first day moves by `z[1]` to become the prior on the mean. This submodel works for any path, one series per row.
+
+```julia
+using LinearAlgebra: I
+using Statistics: mean
+using Wren: Dists, @observe, @track, @wren
+
+@wren function from_mean(walk, μ, σ)
+    z = walk .- mean(walk; dims = 2)
+    average ~ Dists.MvNormalScale(μ .- z[:, 1], σ * I)
+    return average .+ z
+end
+```
+
+Infections follow from the reproduction number through a `Recurrence` over the generation interval, and the cases are Poisson counts.
+
+```julia
+using ComposableRecurrences: Recurrence
+
+@wren function epidemic(cases, walks, generation)
+    ℓ ~ InverseGamma(5, 60)
+    σ ~ Exponential(0.05)
+    η ~ Dists.MvNormalScale(zeros(30), I)
+    walk = simulate(walks, (; ℓ, σ, β = reshape(η, 2, 15)), nothing)
+    log_R = level ~ from_mean(walk, zeros(2), 0.5)
+    @track R = exp.(log_R)
+    history = fill(50.0, 2, length(generation))
+    infections = Recurrence(generation)(R; history)
+    # A long step of the sampler can overflow. The Poisson of Wren rejects it,
+    # where that of Distributions raises an error.
+    for i in eachindex(cases)
+        @observe cases[i] ~ Dists.Poisson(infections[i])
+    end
+end
+
+generation = [0.2, 0.4, 0.3, 0.1]
+t = 1:60
+true_R = exp.(0.25 .* [sin.(t ./ 10)'; cos.(t ./ 10)'])
+infections = Recurrence(generation)(true_R; history = fill(50.0, 2, 4))
+cases = rand.(Xoshiro(7), Poisson.(infections))
+
+samples = Wren.nuts(
+    Xoshiro(8), epidemic(cases, walks, generation), 300, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+paths_R = stack(vec(samples[:R]))
+days = (t = repeat(t; inner = 2), region = repeat(["A", "B"], 60))
+band = (;
+    days..., lower = vec(mapslices(x -> quantile(x, 0.05), paths_R; dims = 3)),
+    upper = vec(mapslices(x -> quantile(x, 0.95), paths_R; dims = 3)),
+)
+draw(
+    data(band) * mapping(:t => "Day", :lower, :upper; color = :region => "Region") *
+        visual(Band; alpha = 0.3) +
+        data((; days..., R = vec(true_R))) *
+        mapping(:t => "Day", :R; color = :region => "Region") * visual(Lines);
+    axis = (ylabel = "Reproduction number",)
+)
+```
+
+![](quuywnc.png){width=600px height=450px}
+
+The lines are the values that gave the cases, and the bands hold 90% of the samples.
 
 ## Forecast
 
@@ -86,11 +161,11 @@ approximate = observe(
 prior_model = approximate(
     (; kernel..., β = zeros(40)); priors = (; β = Normal())
 )
-chain = Wren.nuts(
+samples = Wren.nuts(
     Xoshiro(6), to_wren(prior_model, [y]), 1000, 1;
     adtype = AutoForwardDiff(), progress = false
 )
-fits = from_inference(prior_model, chain; each = true)
+fits = from_inference(prior_model, samples; each = true)
 
 function interval(models, name)
     paths = stack(
@@ -113,4 +188,4 @@ draw(
 )
 ```
 
-![](lqjrilc.png){width=600px height=450px}
+![](hcuwngf.png){width=600px height=450px}
