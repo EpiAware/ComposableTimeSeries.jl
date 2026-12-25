@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   test:
-    uses: EpiAware/.github/.github/workflows/tests.yml@51fe4831af6b9259b6e05789af1d012d29d0c0d5
+    uses: EpiAware/.github/.github/workflows/tests.yml@64c65ea48626b1b47364f1ac10f202c806b2b55e
     with:
       # The matrix this package tests on. Seeded, not managed: name your own
       # value here and a resync keeps it. The lts leg runs

@@ -27,4 +27,4 @@ concurrency:
 
 jobs:
   registrability:
-    uses: EpiAware/.github/.github/workflows/registrability.yml@51fe4831af6b9259b6e05789af1d012d29d0c0d5
+    uses: EpiAware/.github/.github/workflows/registrability.yml@64c65ea48626b1b47364f1ac10f202c806b2b55e

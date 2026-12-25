@@ -33,6 +33,6 @@ permissions:
 
 jobs:
   release-nudge:
-    uses: EpiAware/.github/.github/workflows/release-nudge.yml@51fe4831af6b9259b6e05789af1d012d29d0c0d5
+    uses: EpiAware/.github/.github/workflows/release-nudge.yml@64c65ea48626b1b47364f1ac10f202c806b2b55e
     secrets:
       DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
