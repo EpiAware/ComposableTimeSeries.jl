@@ -651,6 +651,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         vcat(8.0, 1.0, 0.3 .* sin.(1:12))
     )
     hsgp_two = replicate(HSGP(Matern32Kernel(); m = 12, n = T), 2)
+    hsgp_added = add(trend = _GLOBAL_HSGP, walk = hsgp_sum)
+    scenario!(
+        "add(HSGP, chain(HSGP, Differencing(1))) simulate",
+        x -> _simulate(x, hsgp_added, nothing), vcat(hsgp_x, 0.9 .* hsgp_x)
+    )
     scenario!(
         "replicate(HSGP, 2), untransformed values",
         x -> sum(
