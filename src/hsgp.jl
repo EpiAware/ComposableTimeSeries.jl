@@ -9,10 +9,6 @@ _Grid{Fixed}(m, N, L) where {Fixed} = _Grid{Fixed, typeof(L)}(m, N, L)
 # The square roots of the Laplacian eigenvalues.
 _frequencies(grid::_Grid) = [π * j / (2grid.L) for j in 1:(grid.m)]
 _values(grid::_Grid) = _table(grid.m, grid.N, grid.L)
-# A gradient need not follow the loop of a fixed basis.
-function _values(grid::_Grid{true})
-    return nondifferentiable(_table)(grid.m, grid.N, grid.L)
-end
 
 # A basis worked out once: the frequencies, the basis functions, one row each,
 # at every step, and the same after the differencing that follows the block in a
@@ -33,6 +29,14 @@ _frequencies(basis::_Basis) = basis.frequencies
 _values(basis::_Basis) = basis.values
 _summed(basis::_Basis) = basis.summed
 _store(grid::_Grid) = _Basis(grid, _frequencies(grid), _values(grid), nothing)
+# A model that builds its block on each call asks for the same few grids.
+const _FixedGrid = _Grid{true, Float64}
+const _FixedBasis{S} = _Basis{_FixedGrid, Vector{Float64}, Matrix{Float64}, S}
+const _BASES = _Kept{_FixedGrid, _FixedBasis{Nothing}}()
+const _SUMMED_BASES =
+    _Kept{Tuple{_FixedGrid, Int, Int}, _FixedBasis{Matrix{Float64}}}()
+_store(grid::_FixedGrid) =
+    _keep(() -> invoke(_store, Tuple{_Grid}, grid), _BASES, grid)
 # Nothing changes a basis, so a copy can share it. Wren copies the arguments of
 # a model on each Enzyme gradient.
 Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
@@ -77,7 +81,7 @@ end
 
 # Wren copies a model that holds an array, and Enzyme cannot differentiate the
 # copy when the model also holds a real number, such as one that a function in
-# it captures. A model that does works out its basis on each call instead.
+# it captures. A model that does looks up its basis on each call instead.
 _settle(model) =
     _holds_real(typeof(model)) ? _map_basis(b -> b.grid, model) : model
 Base.@assume_effects :foldable function _holds_real(::Type{T}) where {T}
@@ -142,9 +146,9 @@ In place of draws the block takes a number of steps, as in
 They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
 each series.
 
-Building the block works out its basis, so build it once, outside the model, and
-pass it in: `simulate(block, θ, nothing)` in the model, with
-`block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
+Building the block works out its basis.
+The last 16 bases are kept and shared, so a model can build its block on each
+call at little cost, unless `c` is fitted.
 
 The path has the number type of ``\beta``, so `Float32` weights give a `Float32`
 path.
@@ -228,8 +232,8 @@ function HSGP(
     _in_gradient(c) &&
         return _HSGP(density, m, n, ahead, _Grid{false}(Int(m), N, L))
     grid = _Grid{true}(Int(m), N, L)
-    # A density that captures values, such as parameters, is likely built again
-    # on each call, so its basis would be used once.
+    # A density that captures values can hold a real number, and `_settle` says
+    # why such a block keeps the grid alone. It looks up its basis on each call.
     basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
     return _HSGP(density, m, n, ahead, basis)
 end
@@ -247,7 +251,7 @@ _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
     T = _precision(θ.β)
-    ω = _convert(T, _frequencies(b.basis))
+    ω = _frequencies(T, _ready(b.basis), b.series)
     scale = _convert(T, _scales(b, ω, θ.ℓ, θ.σ))
     return (forward = scale, inverse = nothing)
 end
@@ -260,16 +264,33 @@ end
 @inline function _weigh(b::_HSGP, θ, ε, input, history, scale, table)
     input === nothing || throw(ArgumentError("an HSGP takes no input"))
     weights = scale .* _check_weights(b, θ.β)
-    return _path(weights, table, b.basis, _steps(b, ε, history))
+    return _path(weights, table, _ready(b.basis), _steps(b, ε, history))
 end
-# The float type of the values in `x`, inside any dual or tracked number.
+# The frequencies in the float type `T`, as a row for replicated series. The
+# extensions mark all of this as constant for a stored basis, as Enzyme needs
+# runtime activity for a step outside that hands a constant array on.
+_frequencies(::Type{T}, basis, ::Nothing) where {T} =
+    _convert(T, _frequencies(basis))
+_frequencies(::Type{T}, basis, series) where {T} =
+    permutedims(_frequencies(T, basis, nothing))
+# A block that holds a real number has the grid of a fixed basis alone.
+_ready(basis) = basis
+_ready(grid::_Grid{true}) = _store(grid)
+# The float type of the values in `x`, inside any dual or tracked number. A
+# number that `primal` does not take, such as one Reactant traces, is its own.
 _precision(x) = _precision(eltype(x))
 _precision(::Type{T}) where {T <: AbstractFloat} = T
-_precision(::Type{T}) where {T} = float(Base.promote_op(primal, T))
+function _precision(::Type{T}) where {T}
+    P = Base.promote_op(primal, T)
+    return P === Union{} ? T : float(P)
+end
 # A dual or tracked number keeps its type, as it holds a derivative.
 _convert(::Type{T}, x::AbstractArray{T}) where {T <: AbstractFloat} = x
-_convert(::Type{T}, x::AbstractArray{<:AbstractFloat}) where {T} =
-    convert(AbstractArray{T}, x)
+function _convert(
+        ::Type{T}, x::AbstractArray{<:AbstractFloat}
+    ) where {T <: AbstractFloat}
+    return convert(AbstractArray{T}, x)
+end
 _convert(::Type, x) = x
 # The basis `Φ` in the precision of the weights, and where they are. The
 # GPUArraysCore extension moves it to a device.
@@ -333,14 +354,14 @@ function _steps(::_HSGP, ε, history)
     )
 end
 
-# The weight of each basis function, as a row for replicated series, which can
-# each have their own `ℓ` and `σ`. At angular frequency `ω` and length scale `ℓ`
-# the density is `ℓ S(ℓ ω / 2π)`.
+# The weight of each basis function, a row like `ω` for replicated series, which
+# can each have their own `ℓ` and `σ`. At angular frequency `ω` and length scale
+# `ℓ` the density is `ℓ S(ℓ ω / 2π)`.
 _scales(b::_HSGP{D, Nothing}, ω, ℓ, σ) where {D} =
     _scales(b.density, ω, ℓ, σ)
 function _scales(b::_HSGP, ω, ℓ, σ)
     foreach(x -> _check_shared(b, x), (ℓ, σ))
-    return _scales(b.density, permutedims(ω), ℓ, σ)
+    return _scales(b.density, ω, ℓ, σ)
 end
 function _scales(density, ω, ℓ, σ)
     scale, width = σ .* sqrt.(ℓ), ℓ ./ _precision(ℓ)(2π)
@@ -377,7 +398,11 @@ function _join_blocks(
     gp = _HSGP(b.density, b.m, b.n, b.ahead, b.series, _sum(b.basis, d))
     return (gp, d, rest...)
 end
-function _sum(basis::_Basis, d)
+_sum(basis::_FixedBasis, d) = _keep(
+    () -> _sum_values(basis, d), _SUMMED_BASES, (basis.grid, d.d, d.period)
+)
+_sum(basis::_Basis, d) = _sum_values(basis, d)
+function _sum_values(basis, d)
     (; grid, frequencies, values) = basis
     start = zeros(size(values, 1), nhistory(d))
     summed = _forward(build(d, (;)).forward, values, start)

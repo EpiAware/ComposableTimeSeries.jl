@@ -77,6 +77,7 @@ function _check_parts(blocks, θs, εs)
     return _check_parts(Base.tail(blocks), Base.tail(θs), Base.tail(εs))
 end
 _draws_of(ε, k) = ()
+_draws_of(::Nothing, k) = nothing
 _draws_of(ε::NamedTuple, k) = get(ε, k, ())
 
 # == history ==

@@ -65,6 +65,7 @@ public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
     StochasticVolatility, IntegratedRandomWalk, HSGP, StateSpaceGP
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
+include("kept.jl")
 include("interface.jl")
 include("lags.jl")
 include("partial_autocorrelations.jl")

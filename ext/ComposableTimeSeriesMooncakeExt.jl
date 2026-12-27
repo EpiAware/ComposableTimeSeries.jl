@@ -27,7 +27,7 @@ function Mooncake.rrule!!(
     return zero_fcodual(true), _ -> (NoRData(), zero(primal(c)))
 end
 @zero_derivative MinimalCtx Tuple{typeof(_store), _Grid{true}}
-@zero_derivative MinimalCtx Tuple{typeof(_frequencies), _Basis}
+@zero_derivative MinimalCtx Tuple{typeof(_frequencies), Type, _Basis, Any}
 @zero_derivative MinimalCtx Tuple{typeof(_values), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_summed), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_sum), _Basis, Any}

@@ -421,3 +421,58 @@ end
         @test eltype(only(bases(moved)).values) == Float32
     end
 end
+
+@testitem "A basis asked for again is kept" setup = [HSGPs] begin
+    using ComposableTimeSeries: _BASES, _SUMMED_BASES
+    gp(n; c = 3 // 2) = HSGP(Matern32Kernel(); m = 4, n, c)
+    @test gp(21).basis === gp(21).basis
+    @test gp(21).basis === HSGP(SqExponentialKernel(); m = 4, n = 21).basis
+    @test gp(21).basis !== gp(22).basis
+    @test gp(21; c = 2).basis !== gp(21).basis
+    walk(n, d) = chain(gp(n), d)
+    summed(model) = first(model.blocks).basis
+    again = summed(walk(21, Differencing(1)))
+    @test summed(walk(21, Differencing(1))) === again
+    @test summed(walk(21, Differencing(1))) !==
+        summed(walk(21, Differencing(1; period = 2)))
+
+    # However many are asked for, a few are kept.
+    for n in 10:60
+        walk(n, Differencing(1))
+        @test length(_BASES.entries) <= _BASES.limit
+        @test length(_SUMMED_BASES.entries) <= _SUMMED_BASES.limit
+    end
+    θ = (ℓ = 6.0, σ = 0.5, β = randn(StableRNG(1), 4))
+    paths = map(10:60) do n
+        Threads.@spawn simulate(walk(n, Differencing(1)), θ, nothing)
+    end
+    @test fetch.(paths) ==
+        [simulate(walk(n, Differencing(1)), θ, nothing) for n in 10:60]
+end
+
+@testitem "HSGPs can be added" setup = [HSGPs] begin
+    using Distributions: quantile
+    slow = HSGP(SqExponentialKernel(); m = 4, n = 9, ahead = 3)
+    fast = chain(
+        HSGP(Matern32Kernel(); m = 3, n = 9, ahead = 3), Differencing(1)
+    )
+    both = add(; slow, fast)
+    θ = (
+        slow = (ℓ = 6.0, σ = 1.0, β = [1.0, 0.2, -0.3, 0.4]),
+        fast = (ℓ = 2.0, σ = 0.5, β = [0.3, -0.2, 0.1]),
+    )
+    path = simulate(both, θ, nothing)
+    @test path == simulate(slow, θ.slow, nothing) .+
+        simulate(fast, θ.fast, nothing)
+    @test rand(both(θ; length = 9)) == path
+
+    counts = observe(both, (μ, θ) -> Poisson(exp(μ)))(θ; length = 9)
+    y = rand(StableRNG(1), counts)
+    @test logpdf(counts, y) ≈ sum(logpdf.(Poisson.(exp.(path)), y))
+    u = [0.2, 0.5, 0.9]
+    longer = HSGP(SqExponentialKernel(); m = 4, n = 12)
+    walk = chain(HSGP(Matern32Kernel(); m = 3, n = 12), Differencing(1))
+    ahead = simulate(add(slow = longer, fast = walk), θ, nothing)[10:12]
+    @test forecast(counts, y, 3, u) == quantile.(Poisson.(exp.(ahead)), u)
+    @test_throws "no entry `fast`" simulate(both, θ, (; slow = nothing))
+end

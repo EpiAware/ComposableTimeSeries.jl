@@ -38,11 +38,15 @@ end
 parameter_space(::TrigSeasonal) = (; σ = asℝ₊)
 noise_scale(b::TrigSeasonal, θ) = fill(θ.σ, b.s - 1)
 function _transition(b::TrigSeasonal, θ)
-    blocks = map(1:(b.s ÷ 2)) do j
-        λ = 2π * j / b.s
-        2j == b.s ? fill(cos(λ), 1, 1) : [cos(λ) sin(λ); -sin(λ) cos(λ)]
+    return nondifferentiable(_rotations)(b.s) .* one(θ.σ)
+end
+const _ROTATIONS = _Kept{Int, Matrix{Float64}}()
+_rotations(s) = _keep(_ROTATIONS, s) do
+    blocks = map(1:(s ÷ 2)) do j
+        λ = 2π * j / s
+        2j == s ? fill(cos(λ), 1, 1) : [cos(λ) sin(λ); -sin(λ) cos(λ)]
     end
-    return _blockdiag(blocks...) .* one(θ.σ)
+    return _blockdiag(blocks...)
 end
 function _observation(b::TrigSeasonal)
     return reduce(vcat, (2j == b.s ? [1] : [1, 0] for j in 1:(b.s ÷ 2)))

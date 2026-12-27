@@ -640,6 +640,42 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "HSGP in a constant global simulate",
         x -> _simulate(x, _GLOBAL_HSGP, nothing), hsgp_x
     )
+    # A transform before the block can hide a fault from Enzyme.
+    scenario!(
+        "HSGP in a constant global, untransformed values",
+        x -> sum(
+            abs2, simulate(
+                _GLOBAL_HSGP, (ℓ = x[1], σ = x[2], β = x[3:14]), nothing
+            )
+        ),
+        vcat(8.0, 1.0, 0.3 .* sin.(1:12))
+    )
+    hsgp_two = replicate(HSGP(Matern32Kernel(); m = 12, n = T), 2)
+    hsgp_added = add(trend = _GLOBAL_HSGP, walk = hsgp_sum)
+    scenario!(
+        "add(HSGP, chain(HSGP, Differencing(1))) simulate",
+        x -> _simulate(x, hsgp_added, nothing), vcat(hsgp_x, 0.9 .* hsgp_x)
+    )
+    scenario!(
+        "replicate(HSGP, 2), untransformed values",
+        x -> sum(
+            abs2, simulate(
+                hsgp_two,
+                (ℓ = x[1], σ = x[2], β = reshape(x[3:26], 2, 12)), nothing
+            )
+        ),
+        vcat(8.0, 1.0, 0.3 .* sin.(1:24))
+    )
+    scenario!(
+        "replicate(HSGP, 2) with a length scale each",
+        x -> sum(
+            abs2, simulate(
+                hsgp_two,
+                (ℓ = x[1:2], σ = x[3:4], β = reshape(x[5:28], 2, 12)), nothing
+            )
+        ),
+        vcat(8.0, 5.0, 1.0, 0.7, 0.3 .* sin.(1:24))
+    )
     scenario!(
         "replicate(chain(HSGP, Differencing(1)), 2) simulate",
         x -> _simulate(x, hsgp_rows, nothing),

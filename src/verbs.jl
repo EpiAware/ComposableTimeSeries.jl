@@ -197,6 +197,7 @@ The sum of named blocks, each run on the same input with its own noise.
 
 Its parameters, draws and history are named tuples with one entry per
 block, keyed by the block names.
+The draws are `nothing` when no block takes any, as for two [`HSGP`](@ref)s.
 A sum has no inverse, so [`innovations`](@ref) raises an error for it and its
 likelihood needs a filter.
 
@@ -245,13 +246,21 @@ function _check_keys(nt, K, what)
     return nothing
 end
 
+# The draws of each block. Blocks that take none share `nothing`, or the number
+# of steps ahead.
+_split_draws(s::Sum, ε::Union{Nothing, Integer}) = map(_ -> ε, s.blocks)
+function _split_draws(s::Sum, ε)
+    _check_keys(ε, keys(s.blocks), "the draws")
+    return ε[keys(s.blocks)]
+end
+
 function _simulate(s::Sum, θ, ε, input, history, operators)
     K = keys(s.blocks)
-    _check_keys(ε, K, "the draws")
+    es = _split_draws(s, ε)
     hs = history === nothing ? map(_ -> nothing, s.blocks) : history[K]
     ys = map(
         (b, t, e, h, o) -> _simulate(b, t, e, input, h, o),
-        s.blocks, θ[K], ε[K], hs, operators
+        s.blocks, θ[K], es, hs, operators
     )
     return +(values(ys)...)
 end
@@ -259,11 +268,11 @@ end
 # The state of a sum has one history per block, under the block's key.
 function _resume(s::Sum, θ, ε, input, history, operators)
     K = keys(s.blocks)
-    _check_keys(ε, K, "the draws")
+    es = _split_draws(s, ε)
     hs = history === nothing ? map(_ -> nothing, s.blocks) : history[K]
     rs = map(
         (b, t, e, h, o) -> _resume(b, t, e, input, h, o),
-        s.blocks, θ[K], ε[K], hs, operators
+        s.blocks, θ[K], es, hs, operators
     )
     return +(map(first, values(rs))...), map(last, rs)
 end
