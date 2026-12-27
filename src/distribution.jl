@@ -408,7 +408,8 @@ end
 
 # What a block without noise takes in place of draws for `n` steps.
 _no_draws(block, n) = nothing
-_no_draws(c::Chain, n) = _no_draws(first(c.blocks), n)
+_no_draws(c::Chain, n) =
+    _no_draws(first(c.blocks), _input_steps(Base.tail(c.blocks), n))
 _no_draws(r::Regression, n) = _no_draws(r.block, n)
 _no_draws(r::Replicate, n) = _no_draws(r.block, n)
 _no_draws(l::Loaded, n) = _no_draws(l.block, n)
@@ -458,8 +459,9 @@ end
 
 _draw_size(block, n) = (n,)
 _draw_size(b::_StateBlock, n) = (nnoise(b), n)
-_draw_size(r::Replicate, n) = (r.n, n)
+_draw_size(r::Replicate, n) = (r.n, last(_draw_size(r.block, n)))
 _draw_size(b::_VectorBlock, n) = (b.m, n)
-_draw_size(c::Chain, n) = _draw_size(first(c.blocks), n)
+_draw_size(c::Chain, n) =
+    _draw_size(first(c.blocks), _input_steps(Base.tail(c.blocks), n))
 _draw_size(r::Regression, n) = _draw_size(r.block, n)
 _draw_size(l::Loaded, n) = _draw_size(l.block, n)

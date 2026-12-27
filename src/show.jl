@@ -42,6 +42,12 @@ _text(c::Covariates) =
 _text(b::_HSGP) = _call(
     "HSGP", _function_text(b.density); b.m, b.n, ahead = _changed(b.ahead, 0)
 )
+function _text(b::Spline)
+    k = _knots(b)
+    return _call(
+        "Spline", k.n; knots = _inner(k), degree = _changed(k.degree, 3)
+    )
+end
 _text(c::Custom) = string(
     "custom(", nnoise(c) > 0 ? "" : "no noise, ", "parameters ",
     join(keys(c.parameter_space), ", "), ", nhistory ", c.nhistory, ")"
