@@ -1,0 +1,135 @@
+@testsnippet Parts begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, Differencing, HSGP, LocalTrend, RandomWalk,
+        add, simulate
+    using Distributions: Exponential, LogNormal, MvNormal, Normal, Uniform,
+        logpdf, product_distribution
+    using DistributionsInference: parameter_rows, reconstruct_rows, to_turing,
+        to_wren
+    using KernelFunctions: Matern32Kernel
+    using StableRNGs: StableRNG
+    using DynamicPPL: DynamicPPL
+    using Wren: Wren
+
+    z = [0.5, -1.0, 0.3, 0.2]
+    # What Wren and Turing are given to draw and rebuild.
+    part(model; options...) = to_wren(model; options...).obj
+    names(p) = [row.name for row in parameter_rows(p)]
+end
+
+@testitem "A path starts from its history" setup = [Parts] begin
+    walk = part(RandomWalk(); length = 5, priors = (; σ = Exponential(1)))
+    @test names(walk) == [:σ, :z]
+    @test (@inferred reconstruct_rows(walk, [0.7; z])) ≈ 0.7 .* [0; cumsum(z)]
+    # A number holds a parameter fixed.
+    fixed = part(
+        RandomWalk(); length = 5, priors = (; σ = 1), history = [2.0]
+    )
+    @test names(fixed) == [:z]
+    @test reconstruct_rows(fixed, z) ≈ 2 .+ [0; cumsum(z)]
+
+    scales = (σ_level = 0.1, σ_slope = 1.0)
+    trend = part(LocalTrend(); length = 5, priors = scales)
+    draws = vec([z'; z'])
+    @test reconstruct_rows(trend, draws) ≈
+        simulate(LocalTrend(), scales, [zeros(2) [z'; z']])
+    @test reconstruct_rows(trend, draws)[1] == 0
+end
+
+@testitem "Coefficients have priors on their partial autocorrelations" setup =
+    [Parts] begin
+    model = ARIMA(2, 1, 0; stationary = true)
+    given = part(
+        model; length = 5, priors = (φ = Uniform(-1, 1), σ = Exponential(1))
+    )
+    # There is no `θ`, which would have no values.
+    @test Set(names(given)) == Set([:φ, :σ, :z])
+    rows = Dict(row.name => row for row in parameter_rows(given))
+    @test rows[:φ].support == (-1, 1)
+    @test logpdf(rows[:φ].prior, [0.2, 0.3]) ≈ 2log(1 / 2)
+    # Partial autocorrelations r give φ₁ = r₁(1 - r₂) and φ₂ = r₂.
+    path = simulate(ARIMA(2, 1, 0), (φ = [0.78, -0.3], σ = 0.7), [0; z])
+    held = part(model; length = 5, priors = (φ = [0.6, -0.3], σ = 0.7))
+    @test reconstruct_rows(held, z) ≈ path
+    each = (φ = [Uniform(0, 1), Uniform(-1, 0)], σ = 0.7)
+    one_each = part(model; length = 5, priors = each)
+    @test reconstruct_rows(one_each, [0.6; -0.3; z]) ≈ path
+    @test_throws "truncate it" part(
+        model; length = 5, priors = (φ = Normal(), σ = 1)
+    )
+end
+
+@testitem "A sum and an HSGP are parts of a larger model" setup = [Parts] begin
+    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    curve = part(gp; length = 5, priors = (ℓ = LogNormal(1, 1), σ = 0.4))
+    @test names(curve) == [:ℓ, :β]
+    @test reconstruct_rows(curve, [2.0; z[1:3]]) ≈
+        simulate(gp, (ℓ = 2.0, σ = 0.4, β = z[1:3]), nothing)
+
+    both = add(walk = RandomWalk(), curve = gp)
+    summed = part(
+        both; length = 5,
+        priors = (walk = (; σ = Exponential(1)), curve = (ℓ = 2.0, σ = 0.4))
+    )
+    @test names(summed) == Symbol.(["walk.σ", "walk.z", "curve.β"])
+    @test (@inferred reconstruct_rows(summed, [0.7; z; z[1:3]])) ≈
+        0.7 .* [0; cumsum(z)] .+
+        simulate(gp, (ℓ = 2.0, σ = 0.4, β = z[1:3]), nothing)
+end
+
+@testitem "The density is that of the model by hand" setup = [Parts] begin
+    using ForwardDiff: ForwardDiff
+    using Wren: @observe, @wren
+    y = [0.2, 0.9, 0.4, 0.1, 0.8]
+    σ, level = 0.7, 0.3
+    byhand = logpdf(Exponential(1), σ) + sum(logpdf.(Normal(), z)) +
+        logpdf(Normal(0, 5), level) +
+        logpdf(MvNormal(level .+ σ .* [0; cumsum(z)], 0.5), y)
+    options = (length = 5, priors = (; σ = Exponential(1)))
+
+    @wren function observed(part, y)
+        walk = steps ~ part
+        level ~ Normal(0.0, 5.0)
+        @observe y ~ MvNormal(level .+ walk, 0.5)
+    end
+    model = Wren.VecModel(
+        observed(to_wren(RandomWalk(); options...), y), Wren.AutoForwardDiff()
+    )
+    # Wren samples log(σ).
+    density, _ = Wren.lp_and_grad(model, [log(σ); z; level])
+    @test density ≈ byhand + log(σ)
+
+    DynamicPPL.@model function seen(part, y)
+        walk ~ DynamicPPL.to_submodel(part)
+        level ~ Normal(0, 5)
+        return y ~ MvNormal(level .+ walk, 0.5)
+    end
+    turing = seen(to_turing(RandomWalk(); options...), y)
+    values = Dict(
+        DynamicPPL.@varname(walk.σ) => σ, DynamicPPL.@varname(walk.z) => z,
+        DynamicPPL.@varname(level) => level
+    )
+    @test DynamicPPL.logjoint(turing, values) ≈ byhand
+end
+
+@testitem "A part says what it is missing" setup = [Parts] begin
+    @test_throws "`σ` needs a prior" to_wren(RandomWalk(); length = 5)
+    @test_throws "a prior for `s`, and the model has `σ` and `z`" to_wren(
+        RandomWalk(); length = 5, priors = (σ = 1, s = 1)
+    )
+    @test_throws "`walk.σ` needs a prior" to_wren(
+        add(; walk = RandomWalk()); length = 5
+    )
+    @test_throws "has no noise of its own" to_wren(Differencing(1); length = 5)
+    @test_throws "at least two steps" to_wren(
+        RandomWalk(); length = 1, priors = (; σ = 1)
+    )
+    @test_throws "has size (1,), and the model needs (2,)" to_wren(
+        AR(2); length = 5, priors = (σ = 1, φ = [0.3])
+    )
+    @test_throws "a named tuple" to_turing(
+        RandomWalk(); length = 5, priors = Exponential(1)
+    )
+    @test sprint(show, to_wren(RandomWalk(); length = 5, priors = (; σ = 1))) ==
+        "to_wren(RandomWalk(); length = 5)"
+end

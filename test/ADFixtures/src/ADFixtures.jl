@@ -31,12 +31,12 @@ using TemporalGPs: TemporalGPs
 using PrecompileTools: @compile_workload
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
-using Distributions: Normal, Poisson, Exponential, InverseGamma, Uniform,
-    logpdf
-using DistributionsInference: DistributionsInference, reconstruct_rows
+using Distributions: MvNormal, Normal, Poisson, Exponential, InverseGamma,
+    Uniform, logpdf
+using DistributionsInference: DistributionsInference, reconstruct_rows, to_wren
 using ComposableFormulas: effects
 using StatsModels: @formula
-using Wren: Wren
+using Wren: Wren, @observe, @wren
 using StableRNGs: StableRNG
 using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
@@ -263,6 +263,11 @@ end
 
 # The log density of a Wren model at unconstrained values `x`.
 _wren_lp(x, model) = Wren.lp(model, x)
+@wren function _larger(part, y)
+    path = steps ~ part
+    level ~ Normal(0.0, 5.0)
+    @observe y ~ MvNormal(level .+ path, 0.5)
+end
 
 function _arima_fit()
     θ = (θ = [0.3], σ = 1.0, φ = [0.5])
@@ -991,6 +996,33 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "$name Kalman log likelihood from its stationary state",
             (x, y) -> _kalman(x, model, y, nothing),
             draw(model, 0.2), data
+        )
+    end
+    # A model as a part of a larger Wren model.
+    positive = Exponential(1)
+    for (name, model, priors) in (
+            ("RandomWalk()", RandomWalk(), (; σ = positive)),
+            (
+                "ARIMA(2, 1, 0; stationary = true)",
+                ARIMA(2, 1, 0; stationary = true),
+                (σ = 0.5, φ = Uniform(-1, 1)),
+            ), (
+                "add(RandomWalk(), HSGP)",
+                add(
+                    walk = RandomWalk(),
+                    curve = HSGP(Matern32Kernel(); m = 4, n = 10)
+                ),
+                (walk = (; σ = positive), curve = (ℓ = positive, σ = 0.4)),
+            ),
+        )
+        larger = Wren.VecModel(
+            _larger(to_wren(model; length = 10, priors), sin.(1:10)),
+            AutoForwardDiff()
+        )
+        scenario!(
+            "$name as a part of a Wren model", _wren_lp,
+            0.3 .* cos.(1:length(Wren.vector_parameters(larger))), larger;
+            prepare = true
         )
     end
     # The rows of a formula, from the vector that a fit gives it.

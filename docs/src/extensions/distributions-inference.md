@@ -61,3 +61,62 @@ draw(
 ```
 
 `to_turing` gives a Turing model in the same way, and `to_logdensity` a log density for any other sampler or optimiser.
+
+## A series inside a larger model
+
+With a length in place of the data, `to_wren` gives a part of a larger model.
+It draws the parameters from their priors, and the steps, and returns the path.
+Here daily counts vary from day to day, and their expected value follows a random walk.
+
+```@example di
+using ComposableTimeSeries: RandomWalk
+using Distributions: LogNormal, Normal
+using Wren: @observe, @track, @wren, Dists
+
+@wren function outbreak(cases, growth)
+    walk = trend ~ growth
+    start ~ Normal(3.0, 1.0)
+    @track expected = exp.(start .+ walk)
+    for t in eachindex(cases)
+        @observe cases[t] ~ Dists.Poisson(expected[t])
+    end
+end
+
+days = 60
+growth = to_wren(RandomWalk(); length = days, priors = (; σ = Exponential(0.2)))
+truth = 20 .* exp.(0.1 .* cumsum([0; randn(Xoshiro(5), days - 1)]))
+cases = rand.(Xoshiro(2), Dists.Poisson.(truth))
+larger = Wren.nuts(
+    Xoshiro(3), outbreak(cases, growth), 500, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+nothing # hide
+```
+
+- Build the part once, outside the model, and pass it in.
+- The parameters are named after the part, here `trend.σ`, and the standard draws are `trend.z`.
+- The path starts from its `history`, zero unless given, so the walk does not compete with `start` for the level.
+  `history = [2.0]` starts it from 2.
+- A number in `priors` holds a parameter fixed, as in `priors = (; σ = 0.1)`.
+- Any model of one series works, and so does a sum, whose priors are named tuples under the names of its blocks.
+
+```@example di
+using Statistics: quantile
+
+expected = reduce(hcat, vec(larger[:expected]))
+band = (
+    day = 1:days, cases, truth,
+    lower = [quantile(row, 0.05) for row in eachrow(expected)],
+    upper = [quantile(row, 0.95) for row in eachrow(expected)],
+)
+draw(
+    data(band) * (
+        mapping(:day, :lower, :upper) * visual(Band; alpha = 0.3) +
+            mapping(:day, :truth) * visual(Lines) +
+            mapping(:day, :cases) * visual(Scatter; markersize = 6)
+    );
+    axis = (xlabel = "Day", ylabel = "Cases")
+)
+```
+
+In Turing, `walk ~ to_submodel(growth)` does the same, with `growth = to_turing(RandomWalk(); length, priors)`.
