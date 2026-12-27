@@ -81,7 +81,7 @@ end
 
 # Wren copies a model that holds an array, and Enzyme cannot differentiate the
 # copy when the model also holds a real number, such as one that a function in
-# it captures. A model that does works out its basis on each call instead.
+# it captures. A model that does looks up its basis on each call instead.
 _settle(model) =
     _holds_real(typeof(model)) ? _map_basis(b -> b.grid, model) : model
 Base.@assume_effects :foldable function _holds_real(::Type{T}) where {T}
@@ -146,9 +146,9 @@ In place of draws the block takes a number of steps, as in
 They share ``\ell`` and ``\sigma``, unless these are vectors with a value for
 each series.
 
-Building the block works out its basis, so build it once, outside the model, and
-pass it in: `simulate(block, θ, nothing)` in the model, with
-`block = HSGP(Matern32Kernel(); m = 20, n = 84)` before it.
+Building the block works out its basis.
+The last 16 bases are kept and shared, so a model can build its block on each
+call at little cost, unless `c` is fitted.
 
 The path has the number type of ``\beta``, so `Float32` weights give a `Float32`
 path.
@@ -232,8 +232,8 @@ function HSGP(
     _in_gradient(c) &&
         return _HSGP(density, m, n, ahead, _Grid{false}(Int(m), N, L))
     grid = _Grid{true}(Int(m), N, L)
-    # A density that captures values, such as parameters, is likely built again
-    # on each call, so its basis would be used once.
+    # A density that captures values can hold a real number, and `_settle` says
+    # why such a block keeps the grid alone. It looks up its basis on each call.
     basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
     return _HSGP(density, m, n, ahead, basis)
 end
