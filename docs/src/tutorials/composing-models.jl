@@ -82,6 +82,24 @@ together(
     weekly = simulate(weekly, (; σ = 1.0), ε[1:15])
 )
 
+# ### Sudden changes
+#
+# `Changepoints` holds a value until it changes, once in each window of 14 steps.
+# Each column of `delay` weighs the steps at which the change of one window can happen, so a `Dirichlet` prior suits it.
+# A small `α` gives sudden changes, and a large one gradual changes.
+# `WhiteNoise` with a scale for each value makes some changes large and others close to nothing.
+
+using ComposableTimeSeries: Changepoints
+using Distributions: Dirichlet
+
+jumps = chain(WhiteNoise(), Differencing(1), Changepoints(100))
+σ_jumps = [0.5, 0.05, 2.0, 0.05, 0.05, 1.5, 0.05, 1.0]
+delays(α) = rand(Xoshiro(9), Dirichlet(fill(α, 14)), 7)
+together(
+    sudden = simulate(jumps, (σ = σ_jumps, delay = delays(0.02)), ε[1:8]),
+    gradual = simulate(jumps, (σ = σ_jumps, delay = delays(2.0)), ε[1:8])
+)
+
 # ### Noise
 #
 # The noise is normal unless the model is given another distribution, here a t distribution with 2 degrees of freedom.

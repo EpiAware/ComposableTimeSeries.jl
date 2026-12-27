@@ -38,7 +38,7 @@ using Random: AbstractRNG, default_rng
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
-using LogExpFunctions: log1pexp, logit
+using LogExpFunctions: log1pexp, logistic, logit
 using EpiAwareADTools: nondifferentiable, primal, psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
@@ -62,7 +62,8 @@ public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
     Covariates, regress, statespace, WhiteNoise, DummySeasonal, LocalTrend,
     Cycle, TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
     VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
-    StochasticVolatility, IntegratedRandomWalk, HSGP, Spline, StateSpaceGP
+    StochasticVolatility, IntegratedRandomWalk, HSGP, Spline, StateSpaceGP,
+    Changepoints
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("kept.jl")
@@ -113,6 +114,7 @@ include("models/stochastic_volatility.jl")
 include("kalman.jl")
 include("hsgp.jl")
 include("spline.jl")
+include("changepoints.jl")
 include("state_space_gp.jl")
 include("distribution.jl")
 include("forecast.jl")

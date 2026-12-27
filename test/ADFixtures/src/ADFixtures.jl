@@ -25,7 +25,7 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
-    StateSpaceGP
+    StateSpaceGP, Changepoints
 using KernelFunctions: Matern32Kernel, Matern52Kernel, SqExponentialKernel
 using TemporalGPs: TemporalGPs
 using PrecompileTools: @compile_workload
@@ -1028,6 +1028,31 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         0.4 .* sin.(1:10)
     )
+    # Four steps to a window, with values close together and far apart.
+    for (name, min_distance, series) in (
+            ("chain(RandomWalk(), Changepoints)", 3, 1),
+            ("chain(RandomWalk(), Changepoints) without a distance", 1, 1),
+            ("replicate(chain(RandomWalk(), Changepoints), 2)", 3, 2),
+        )
+        held = chain(
+            RandomWalk(), Changepoints(13; every = 4, min_distance)
+        )
+        model, K = series == 1 ? (held, 4) : (replicate(held, 2), (2, 4))
+        scenario!(
+            "$name simulate",
+            x -> sum(
+                abs2, simulate(
+                    model,
+                    (;
+                        σ = exp(x[1]),
+                        delay = reshape(exp.(x[2:13]), 4, 3),
+                    ),
+                    reshape(x[14:end], K)
+                )
+            ),
+            [0.3; sin.(1:12); repeat([0.4, 0.02, 1.5, -0.6]; inner = series)]
+        )
+    end
     # The rows of a formula, from the vector that a fit gives it.
     weeks = [(; week, place) for week in 1:8 for place in (:n, :s)]
     for (name, trend) in (
