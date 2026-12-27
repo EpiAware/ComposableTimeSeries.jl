@@ -8,17 +8,15 @@ or a Wren.jl model that takes one.
 module ComposableTimeSeriesEnzymeCoreExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, _Basis,
-    _Grid, _frequencies, _move_constant, _store, _sum, _summed, _values
+    _Grid, _basis_for, _frequencies, _store, _sum
 using EnzymeCore: Const, EnzymeRules, within_autodiff
 
 EnzymeRules.inactive_type(::Type{<:_Basis}) = true
 ComposableTimeSeries._in_gradient(::AbstractFloat) = within_autodiff()
 EnzymeRules.inactive(::typeof(_store), ::_Grid{true}) = nothing
 EnzymeRules.inactive(::typeof(_frequencies), ::Type, ::_Basis, series) = nothing
-EnzymeRules.inactive(::typeof(_values), ::_Basis) = nothing
-EnzymeRules.inactive(::typeof(_summed), ::_Basis) = nothing
 EnzymeRules.inactive(::typeof(_sum), ::_Basis, args...) = nothing
-EnzymeRules.inactive(::typeof(_move_constant), args...) = nothing
+EnzymeRules.inactive(::typeof(_basis_for), w, table, ::_Basis) = nothing
 
 # Wren copies the arguments of a model for Enzyme, which has no rule in forward
 # mode for a constant copy of a constant.

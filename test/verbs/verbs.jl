@@ -357,6 +357,14 @@ end
     @test simulate(both, θs, εs; history = (; walk = [2.0])) ≈
         cumsum(ε) .+ 2 .+ ε
 
+    # The history of a regression is a tuple, which can look like one for each
+    # block.
+    lagged = link(regress(AR(1), Covariates(1; max_lag = 1)), exp)
+    θl, h = (; φ..., β = [2.0 1.0]), ([0.2], [3.0;;])
+    @test_throws "`(h,)`" simulate(lagged, θl, ε; input = x, history = h)
+    @test simulate(lagged, θl, ε; input = x, history = (h,)) ≈ exp.(
+        simulate(first(lagged.blocks), θl, ε; input = x, history = h)
+    )
     @test_throws "2 of the 3 blocks start from past values" simulate(
         arima, φ, ε; history = [3.0]
     )

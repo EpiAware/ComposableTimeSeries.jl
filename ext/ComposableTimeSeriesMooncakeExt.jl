@@ -6,9 +6,8 @@ constant for Mooncake.jl, so that a gradient does no work for it.
 """
 module ComposableTimeSeriesMooncakeExt
 
-using ComposableTimeSeries: _Basis, _Grid, _combine, _frequencies,
-    _in_gradient, _match, _move_constant, _path, _store, _sum, _summed,
-    _table, _values
+using ComposableTimeSeries: _Basis, _Grid, _basis_for, _combine,
+    _frequencies, _in_gradient, _path, _store, _sum, _summed, _table, _values
 using LinearAlgebra: dot, mul!
 using Mooncake: Mooncake, @foldable, @is_primitive, @zero_derivative, CoDual,
     Dual, IEEEFloat, MinimalCtx, NoRData, NoTangent, primal, tangent,
@@ -28,10 +27,8 @@ function Mooncake.rrule!!(
 end
 @zero_derivative MinimalCtx Tuple{typeof(_store), _Grid{true}}
 @zero_derivative MinimalCtx Tuple{typeof(_frequencies), Type, _Basis, Any}
-@zero_derivative MinimalCtx Tuple{typeof(_values), _Basis}
-@zero_derivative MinimalCtx Tuple{typeof(_summed), _Basis}
 @zero_derivative MinimalCtx Tuple{typeof(_sum), _Basis, Any}
-@zero_derivative MinimalCtx Tuple{typeof(_move_constant), Any, Any}
+@zero_derivative MinimalCtx Tuple{typeof(_basis_for), Any, Any, _Basis}
 
 # The derivative of a basis in its half width `L`, from
 # `φ_j = sin(j a) / √L` with `a = π (x + L) / 2L`. Following the loop that fills
@@ -100,7 +97,7 @@ function Mooncake.rrule!!(
 end
 
 _basis_at(table, basis, steps, weights) =
-    _match(view(table(basis), :, steps), basis, weights)
+    view(_basis_for(weights, table, basis), :, steps)
 _add_pullback!(dw::Vector, dp, Φ) = mul!(dw, Φ, dp, true, true)
 _add_pullback!(dw::Matrix, dp, Φ) = mul!(dw, dp, transpose(Φ), true, true)
 

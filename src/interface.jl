@@ -182,7 +182,9 @@ ranges would.
 - `history`: the [`nhistory`](@ref) values before the first step, oldest
   first; zeros of the series' type when `nothing`.
   A model of several blocks takes a tuple with one for each, without those that
-  start from no past values, or the history alone when only one does.
+  start from no past values.
+  When only one does, its history can be given alone, unless that is a tuple
+  itself, as for a regression.
 - `operators`: the operators to run, by default [`build`](@ref) of
   `block` and `θ`.
   To run on a device, pass them moved there with

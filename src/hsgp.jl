@@ -297,18 +297,11 @@ _convert(::Type, x) = x
 _move(Φ, weights) = _convert(_precision(weights), Φ)
 # The Mooncake extension has a rule for this, as only the weights vary.
 function _path(weights, table::F, basis, steps) where {F}
-    Φ = view(table(basis), :, steps)
-    return _combine(weights, _match(Φ, basis, weights))
+    Φ = _basis_for(weights, table, basis)
+    return _combine(weights, view(Φ, :, steps))
 end
-# The basis functions `Φ` as the weights need them.
-_match(Φ, basis, weights) = _move(Φ, weights)
-_match(Φ, ::_Basis, weights) =
-    _in_place(Φ, weights) ? Φ : _move_constant(Φ, weights)
-_in_place(Φ, weights) = eltype(Φ) === _precision(weights)
-# Apart from `_move`, so that the EnzymeCore and Mooncake extensions can mark it
-# as constant, and only when there is something to move, as a rule stops the
-# call from being inlined.
-_move_constant(Φ, weights) = _move(Φ, weights)
+# The extensions mark this as constant for a stored basis.
+_basis_for(weights, table::F, basis) where {F} = _move(table(basis), weights)
 _combine(weights::AbstractVector, Φ) = transpose(Φ) * weights
 _combine(weights::AbstractMatrix, Φ) = weights * Φ
 
