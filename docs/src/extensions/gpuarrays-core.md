@@ -34,6 +34,7 @@ On a device the observation model `obs(μ, θ)` can read every number in `θ`.
 It can also read the vectors named in the `parameter_space` given to `observe`, which arrive as tuples.
 Other arrays in `θ` stay on the host, so reading one raises an error.
 
+ForwardDiff and Mooncake can differentiate the score on a CUDA GPU.
 Hold counts on the device as integers, such as `CuArray{Int}`.
 Mooncake takes a derivative in floats, and a count model has none in its counts.
 

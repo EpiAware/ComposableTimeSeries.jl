@@ -50,7 +50,8 @@ logpdf(model(θ; operators), y)
 
 # ## Gradients on a device
 #
-# Forward-mode gradients run with dual numbers on the device.
+# On a CUDA GPU, use ForwardDiff or Mooncake to differentiate a likelihood or a simulation.
+# ForwardDiff runs with dual numbers on the device, and suits a few parameters.
 # Here the operators are rebuilt and moved for each parameter value.
 
 using TransformVariables: as, transform
