@@ -26,7 +26,7 @@ using ForwardDiff: ForwardDiff
 using Random: Xoshiro
 
 model = ARIMA(1, 0, 0; stationary = true)
-truth = (θ = Float64[], σ = 0.5, φ = [0.8])
+truth = (σ = 0.5, φ = [0.8])
 y = rand(Xoshiro(1), model(truth; length = 200))
 
 t = as(parameter_space(model))

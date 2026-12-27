@@ -131,8 +131,7 @@ function ComposableTimeSeries._stationary_start(b::_StateSpaceGP, θ)
     return _stationary(b, θ), true
 end
 
-function Base.show(io::IO, b::_StateSpaceGP)
-    return print(io, "StateSpaceGP(", b.kernel, ")")
-end
+ComposableTimeSeries._text(b::_StateSpaceGP) =
+    "StateSpaceGP($(nameof(typeof(b.kernel)))())"
 
 end

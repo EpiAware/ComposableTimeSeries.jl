@@ -58,7 +58,7 @@ export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
 
 public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
     simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing,
-    RandomWalk, chain, blocks, add, replicate, link, observe, custom,
+    Mean, RandomWalk, chain, blocks, add, replicate, link, observe, custom,
     Covariates, regress, statespace, WhiteNoise, DummySeasonal, LocalTrend,
     Cycle, TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
     VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
@@ -77,6 +77,7 @@ include("feedback.jl")
 
 # One file per model or block.
 include("models/ar.jl")
+include("models/mean.jl")
 include("models/var.jl")
 include("models/vma.jl")
 include("models/seasonal_var.jl")
@@ -114,6 +115,8 @@ include("hsgp.jl")
 include("state_space_gp.jl")
 include("distribution.jl")
 include("forecast.jl")
+include("values.jl")
+include("show.jl")
 include("precompile.jl")
 
 end # module ComposableTimeSeries

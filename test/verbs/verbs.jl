@@ -234,3 +234,163 @@ end
     εs = (level = y, cycle = y)
     @test (@inferred simulate(s, θs, εs)) isa Vector{Float64}
 end
+
+@testitem "An ARIMA takes a mean" setup = [VerbLoops] begin
+    using ComposableTimeSeries: Covariates, forecast, regress
+    rng = StableRNG(11)
+    y = 100 .+ randn(rng, 30)
+    θ, μ = (θ = [0.3], σ = 1.2, φ = [0.6]), 98.0
+    with_mean, plain = ARIMA(1, 0, 1; mean = true), ARIMA(1, 0, 1)
+    d = with_mean((; θ..., μ))
+    @test logpdf(d, y) ≈ logpdf(plain(θ), y .- μ)
+    ones_as_covariate = regress(plain, Covariates(1))(
+        (; θ..., β = [μ;;]);
+        input = ones(1, 30)
+    )
+    @test logpdf(d, y) ≈ logpdf(ones_as_covariate, y)
+    @test forecast(d, y, zeros(4)) ≈ μ .+ forecast(plain(θ), y .- μ, zeros(4))
+
+    # With differencing it is the mean change, so a drift.
+    ε = randn(rng, 30)
+    drift = (; θ..., μ = 0.5)
+    walk = ARIMA(1, 1, 1; mean = true)
+    path = simulate(walk, drift, ε)
+    @test path ≈ cumsum(0.5 .+ simulate(plain, θ, ε))
+    @test innovations(walk, drift, path) ≈ 1.2 .* ε
+    seasonal = SARIMA((1, 1, 1), (0, 1, 0), 4; mean = true)
+    @test simulate(seasonal, drift, ε) ≈ simulate(
+        SARIMA((0, 1, 0), (0, 1, 0), 4), (; σ = 1.0),
+        0.5 .+ simulate(plain, θ, ε)
+    )
+    @test keys(parameter_space(ARIMAX(1, 0, 0, 1; mean = true))) ==
+        (:θ, :σ, :φ, :μ, :β)
+end
+
+@testitem "Parameter values are checked against the model" setup =
+    [VerbLoops] begin
+    using ComposableTimeSeries: WhiteNoise, build, VAR
+    ε = randn(StableRNG(12), 20)
+    short, full = (σ = 1.2, φ = [0.6]), (θ = Float64[], σ = 1.2, φ = [0.6])
+    model = ARIMA(1, 0, 0)
+    y = simulate(model, full, ε)
+    @test simulate(model, short, ε) == y
+    @test innovations(model, short, y) ≈ 1.2 .* ε
+    @test logpdf(model(short), y) == logpdf(model(full), y)
+    @test keys(build(model, short)) == (:forward, :inverse)
+    seen = observe(model, (μ, θ) -> Normal(μ, θ.σ))
+    @test logpdf(seen(short; latent = ε), y) ==
+        logpdf(seen(full; latent = ε), y)
+    @test simulate(VAR(2, 0), (; σ = [1.0, 2.0]), ones(2, 3)) ==
+        repeat([1.0, 2.0], 1, 3)
+    @test eltype(simulate(model, (σ = 1.0f0, φ = [0.6f0]), Float32.(ε))) ==
+        Float32
+    # The check is on the types alone when nothing is left out.
+    @test (@inferred model(full)) isa Any
+
+    @test_throws "`φ` is not in this model, which takes `σ`" RandomWalk()(short)
+    @test_throws "`φ` is not in this model" simulate(RandomWalk(), short, ε)
+    @test_throws "`a` and `b` are not in" WhiteNoise()((σ = 1.0, a = 1, b = 2))
+    @test_throws "there is no value for `θ`" ARIMA(1, 0, 1)(short)
+    @test_throws "named tuple" AR(1)([0.5, 1.0])
+    # The blocks of a sum have their own.
+    both = add(ar = AR(1), noise = WhiteNoise())
+    @test_throws "no value for `σ`" both(
+        (ar = (; φ = [0.6]), noise = (; σ = 1.0))
+    )
+    @test_throws "no value for `noise`" both((; ar = short))
+    # A noise model can read more.
+    wide = AR(1)((; short..., ν = 2.0); noise = θ -> Normal(0, θ.σ * θ.ν))
+    @test logpdf(wide, y) ≈ logpdf(AR(1)((σ = 2.4, φ = [0.6])), y)
+end
+
+@testitem "A history leaves out the blocks without one" setup =
+    [VerbLoops] begin
+    using ComposableTimeSeries: Covariates, WhiteNoise, forecast, regress
+    ε = [0.5, -0.2, 0.1]
+    walk, θ = link(RandomWalk(), exp), (; σ = 1.0)
+    y = exp.(cumsum(ε) .+ 2)
+    for history in (
+            [2.0], ([2.0],), ([2.0], ()), ([2.0], nothing), ([2.0], Float64[]),
+        )
+        @test simulate(walk, θ, ε; history) ≈ y
+        @test innovations(walk, θ, y; history) ≈ ε
+        @test forecast(walk(θ; history), y, zeros(2)) ≈ [y[end], y[end]]
+        counts = observe(walk, (μ, θ) -> Poisson(μ))
+        @test simulate(counts, θ, ε, fill(0.5, 3); history) ==
+            quantile.(Poisson.(y), 0.5)
+    end
+    arima, φ = ARIMA(1, 1, 0), (σ = 1.0, φ = [0.5])
+    full = simulate(arima, φ, ε; history = (Float64[], [0.2], [3.0]))
+    @test simulate(arima, φ, ε; history = ([0.2], [3.0])) == full
+    many = replicate(arima, 2)
+    @test simulate(many, φ, [ε ε]'; history = ([0.2; 0.2;;], [3.0; 3.0;;])) ≈
+        [full full]'
+    regression = regress(arima, Covariates(1))
+    x, β = ones(1, 3), [2.0;;]
+    @test simulate(
+        regression, (; φ..., β), ε; input = x,
+        history = ((([0.2], [3.0])),)
+    ) ≈ full .+ 2
+    both = add(walk = RandomWalk(), noise = WhiteNoise())
+    θs, εs = (walk = θ, noise = θ), (walk = ε, noise = ε)
+    @test simulate(both, θs, εs; history = (; walk = [2.0])) ≈
+        cumsum(ε) .+ 2 .+ ε
+
+    @test_throws "2 of the 3 blocks start from past values" simulate(
+        arima, φ, ε; history = [3.0]
+    )
+    @test_throws "no entry `walk`" simulate(both, θs, εs; history = (;))
+end
+
+@testitem "A model prints on one line" setup = [VerbLoops] begin
+    using ComposableTimeSeries: Covariates, Cycle, GARCH, INGARCH, LocalTrend,
+        StochasticVolatility, VAR, WhiteNoise, loadings, regress
+    for (model, text) in (
+            (
+                AR(2; noise = false, stationary = true),
+                "AR(2; noise = false, stationary = true)",
+            ),
+            (SeasonalMA(1, 4), "SeasonalMA(1, 4)"),
+            (LocalTrend(; damped = true), "LocalTrend(damped = true)"),
+            (VAR(2, 1; noise = false), "VAR(2, 1; noise = false)"),
+            (ETS(:A, :Ad, :A; period = 4), "ETS(:A, :Ad, :A; period = 4)"),
+            (
+                ARIMA(1, 1, 0; mean = true),
+                "chain(MA(0), AR(1; noise = false), Mean(), Differencing(1))",
+            ),
+            (
+                chain(link(AR(1), exp), Differencing(1; period = 7)),
+                "chain(link(AR(1), exp), Differencing(1; period = 7))",
+            ),
+            (
+                add(a = Cycle(), b = WhiteNoise()),
+                "add(a = Cycle(), b = WhiteNoise())",
+            ),
+            (
+                regress(replicate(AR(1), 3), Covariates(2)),
+                "regress(replicate(AR(1), 3), Covariates(2))",
+            ),
+            (
+                loadings(replicate(AR(1), 2), 2, 5),
+                "loadings(replicate(AR(1), 2), 2, 5)",
+            ),
+            (
+                INGARCH(1, 1; loglinear = true),
+                "INGARCH(1, 1; loglinear = true)",
+            ),
+            (
+                observe(GARCH(1, 1), (v, θ) -> Normal(0, sqrt(v))),
+                "observe(GARCH(1, 1), …)",
+            ),
+            (StochasticVolatility(2), "StochasticVolatility(2)"),
+        )
+        @test repr(model) == text
+        @test repr(MIME"text/plain"(), model) == text
+    end
+    d = AR(1)((φ = [0.5], σ = 2.0); length = 30)
+    @test repr(d) == "AR(1) with φ = [0.5], σ = 2.0, 30 steps"
+    @test repr(MIME"text/plain"(), d) == repr(d)
+    wide = VAR(3, 1)((φ = zeros(3, 3, 1), σ = ones(3)))
+    @test repr(wide) ==
+        "VAR(3, 1) with φ = 3×3×1 Array{Float64, 3}, σ = [1.0, 1.0, 1.0]"
+end

@@ -77,7 +77,7 @@ end
     obs(μ, θ) = Normal(μ + θ.shift[2], θ.σ + θ.shift[1])
     θ = (φ = [0.5], σ = 0.3, shift = [0.4, -0.2])
     η, y = randn(StableRNG(5), 40), randn(StableRNG(6), 40)
-    function bound(model, device)
+    function bound(model, device, θ = θ)
         operators = adapt(device, build(model.block, θ))
         return model(θ; latent = device(η), operators)
     end
@@ -86,7 +86,7 @@ end
     # `φ` belongs to the block.
     other = observe(AR(1), (μ, θ) -> Normal(μ, θ.φ[1]))
     @test_throws "vectors named in the `parameter_space`" logpdf(
-        bound(other, JLArray), JLArray(y)
+        bound(other, JLArray, (; θ.φ, θ.σ)), JLArray(y)
     )
 end
 

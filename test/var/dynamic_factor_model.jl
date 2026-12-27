@@ -54,7 +54,8 @@ end
     )
     ε = (factors = randn(rng, k, T), irregular = randn(rng, m, T))
     y = simulate(model, θ, ε)
-    factors = simulate(VAR(k, 1), θ.factors, ε.factors)
+    (; φ, σ) = θ.factors
+    factors = simulate(VAR(k, 1), (; φ, σ), ε.factors)
     @test y ≈ θ.factors.Λ * factors .+ θ.irregular.σ .* ε.irregular
     Σ = implied_cov(model, θ, k, m, T)
     d = model(θ; filter = KalmanFilter(), cov = zeros(k + m, k + m))

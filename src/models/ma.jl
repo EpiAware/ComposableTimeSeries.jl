@@ -52,4 +52,5 @@ nhistory(b::MA) = b.q
 nnoise(::MA{true}) = 1
 noise_scale(::MA{true}, θ) = θ.σ
 
-build(b::MA, θ) = _moving_average(_check_coefficients(θ.θ, b.q, "θ"))
+build(b::MA, θ) =
+    _moving_average(_check_coefficients(_given(θ, Val(:θ), 0), b.q, "θ"))

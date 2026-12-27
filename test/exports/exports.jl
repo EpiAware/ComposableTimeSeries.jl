@@ -15,8 +15,8 @@
     for name in (
             :AR, :AbstractBlock, :Covariates, :Cycle, :Differencing,
             :DummySeasonal, :DynamicFactorModel, :GARCH, :HSGP, :INGARCH,
-            :IntegratedRandomWalk, :LocalTrend, :MA, :RandomWalk, :SeasonalAR,
-            :SeasonalMA, :SeasonalVAR, :SeasonalVMA, :StateSpaceGP,
+            :IntegratedRandomWalk, :LocalTrend, :MA, :Mean, :RandomWalk,
+            :SeasonalAR, :SeasonalMA, :SeasonalVAR, :SeasonalVMA, :StateSpaceGP,
             :StochasticVolatility, :TrigSeasonal, :VAR, :VARIMA, :VMA,
             :VSARIMA, :WhiteNoise, :add, :blocks, :build, :chain, :custom,
             :forecast, :innovations, :linear_gaussian, :link, :loadings,

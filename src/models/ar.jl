@@ -51,7 +51,8 @@ nnoise(::AR{true}) = 1
 _can_be_stationary(::AR{true}) = true
 noise_scale(::AR{true}, θ) = θ.σ
 
-build(b::AR, θ) = _autoregression(_check_coefficients(θ.φ, b.p, "φ"))
+build(b::AR, θ) =
+    _autoregression(_check_coefficients(_given(θ, Val(:φ), 0), b.p, "φ"))
 
 function statespace(b::AR{true}, θ)
     p = b.p

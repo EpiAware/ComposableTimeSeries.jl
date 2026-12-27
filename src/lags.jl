@@ -15,6 +15,11 @@ function _check_length(x, n, name)
     return x
 end
 
+# The coefficients `name`, which can be left out of `θ` when there are none.
+# They are then integers, to keep the number type of the other parameters.
+@inline _given(θ, ::Val{name}, size...) where {name} =
+    haskey(θ, name) ? θ[name] : zeros(Int, size)
+
 # Coefficients of `n` lags: a vector, or a matrix with one column per step.
 _check_coefficients(c, n, name) = _check_length(c, n, name)
 function _check_coefficients(c::AbstractMatrix, n, name)

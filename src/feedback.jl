@@ -16,7 +16,7 @@ nhistory(b::_FeedbackBlock) = (input = b.p, output = b.q)
 
 function build(b::_FeedbackBlock, θ)
     α = _check_length(θ.α, b.p, "α")
-    β = _check_length(θ.β, b.q, "β")
+    β = _check_length(_given(θ, Val(:β), 0), b.q, "β")
     # The convolution weights lag 0 by zero, so it reads past values only.
     return (
         forward = (
@@ -172,7 +172,7 @@ function _simulate_observed(
         ArgumentError("an observed feedback block takes no input")
     )
     obs = o.obs
-    α, β, ω = θ.α, θ.β, θ.ω
+    α, β, ω = θ.α, _given(θ, Val(:β), 0), θ.ω
     L = max(b.p, b.q)
     K = [_feedback_weight(α, β, i, j, l) for i in 1:2, j in 1:2, l in 1:L]
     T = promote_type(eltype(K), typeof(ω))

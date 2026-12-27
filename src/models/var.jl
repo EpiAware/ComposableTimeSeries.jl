@@ -52,7 +52,7 @@ parameter_space(b::VAR) = _with_scales(b, (; φ = _couplings(b, b.p)))
 nhistory(b::VAR) = b.p
 
 function build(b::VAR, θ)
-    return _vector_autoregression(_check_coupling(θ.φ, b.m, b.p, "φ"))
+    return _vector_autoregression(_couplings_of(b, θ, Val(:φ), b.p))
 end
 
 # The companion form: the state is the last `p` outputs, newest first, and
@@ -61,7 +61,7 @@ end
 _can_be_stationary(::VAR{true}) = true
 function statespace(b::VAR{true}, θ)
     m, k = b.m, max(b.p, 1)
-    φ = _check_coupling(θ.φ, b.m, b.p, "φ")
+    φ = _couplings_of(b, θ, Val(:φ), b.p)
     σ = _scale(b, θ)
     z = zero(eltype(φ))
     T = [_var_transition(φ, m, i, j, z) for i in 1:(m * k), j in 1:(m * k)]

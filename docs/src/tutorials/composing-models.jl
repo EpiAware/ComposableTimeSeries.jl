@@ -61,7 +61,7 @@ stacked(
 # `SARIMA` adds seasonal blocks, which act at a lag of one period.
 
 season = SARIMA((1, 0, 0), (1, 0, 0), 12)
-θ_season = (θ = Float64[], σ = 1.0, Θ = Float64[], φ = [0.3], Φ = [0.9])
+θ_season = (σ = 1.0, φ = [0.3], Φ = [0.9])
 together(
     AR = simulate(AR(1), (φ = [0.3], σ = 1.0), ε),
     SARIMA = simulate(season, θ_season, ε)
@@ -80,12 +80,28 @@ together(
 # ### Starting a series
 #
 # `history` holds the values from before the first step, oldest first, and is zero by default.
-# A chain takes a tuple with one history for each block.
+# A chain takes a tuple with one history for each block that starts from past values, or the history alone when only one does.
 
 slow = (φ = [0.95], σ = 0.3)
 together(
     from_zero = simulate(AR(1), slow, ε),
     from_ten = simulate(AR(1), slow, ε; history = [10.0])
+)
+
+# ### A series around another level
+#
+# The models above are centred on zero.
+# [`Mean`](@ref ComposableTimeSeries.Mean) adds a level `μ`, and `mean = true` puts one in an `ARIMA`, `SARIMA` or `ARIMAX`.
+# Before differencing it is the mean change at each step, so the series drifts.
+
+using ComposableTimeSeries: Mean
+
+with_level = (; slow..., μ = 5.0)
+together(
+    level = simulate(chain(AR(1), Mean()), with_level, ε),
+    drift = simulate(
+        ARIMA(1, 1, 0; mean = true), (φ = [0.5], σ = 0.3, μ = 0.2), ε
+    )
 )
 
 # ## `add`
@@ -131,7 +147,7 @@ draw(
 
 event = [40 <= t <= 60 ? 1.0 : 0.0 for t in 1:100]
 arimax = ARIMAX(1, 0, 0, 1)
-θ_event = (θ = Float64[], σ = 0.5, φ = [0.6], β = [4.0;;])
+θ_event = (σ = 0.5, φ = [0.6], β = [4.0;;])
 together(
     without = simulate(arimax, θ_event, ε; input = zeros(1, 100)),
     with_event = simulate(arimax, θ_event, ε; input = permutedims(event))
@@ -196,7 +212,7 @@ together(
 # A model also serves as one part of a larger model, such as the growth of an epidemic behind reported cases.
 # Here the log of the expected cases follows an ARIMA(1, 1, 0) model, and fewer cases are reported at weekends.
 
-trend = simulate(ARIMA(1, 1, 0), (θ = Float64[], σ = 0.05, φ = [0.5]), ε)
+trend = simulate(ARIMA(1, 1, 0), (σ = 0.05, φ = [0.5]), ε)
 weekday = [1.1, 1.1, 1.1, 1.1, 1.1, 0.8, 0.7]
 expected = 50 .* exp.(trend) .* weekday[mod1.(1:100, 7)]
 cases = rand.(Xoshiro(8), Poisson.(expected))

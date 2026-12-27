@@ -14,6 +14,8 @@ noise enters at the start.
 Its parameters are those of its blocks, merged into one named tuple; two
 blocks with a parameter of the same name raise an error.
 Its history is a tuple with one history per block, each as for that block.
+A block that starts from no past values, such as a link, can be left out, and
+the history of a single block that does can be given alone.
 
 # Arguments
 - `blocks`: the blocks, first to last.
@@ -548,10 +550,12 @@ end
 
 @inline function simulate(
         o::Observed, θ, ε, u; input = nothing, history = nothing,
-        operators = build(o.block, θ)
+        operators = nothing
     )
+    _check_parameters(o, θ)
+    ops = operators === nothing ? build(o.block, θ) : operators
     return _simulate_observed(
-        o.block, o, θ, ε, u, input, history, operators
+        o.block, o, θ, ε, u, input, _attach_history(o, history), ops
     )
 end
 
