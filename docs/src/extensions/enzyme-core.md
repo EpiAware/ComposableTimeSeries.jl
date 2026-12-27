@@ -6,6 +6,8 @@
 
 Marks the stored basis of an [`HSGP`](@ref ComposableTimeSeries.HSGP) as constant for Enzyme.jl, so that it can differentiate a function that holds one or a Wren.jl model that takes one.
 
+In forward mode, take care with ordinary globals inside the function that is differentiated: [the EpiAwareADTools FAQ](https://epiawareadtools.epiaware.org/dev/how-to/faq#enzyme-globals) explains.
+
 ## Public API
 
 The extension's docstrings render here.
