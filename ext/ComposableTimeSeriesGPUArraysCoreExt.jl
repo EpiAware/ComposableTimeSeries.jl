@@ -8,10 +8,10 @@ module ComposableTimeSeriesGPUArraysCoreExt
 
 using ComposableTimeSeries: ComposableTimeSeries, _convert, _over_squared,
     _precision
-import ComposableTimeSeries: _density_sum, _in_place, _move,
-    _observation_quantiles, _observation_sum, _sum_squares
+import ComposableTimeSeries: _density_sum, _move, _observation_quantiles,
+    _observation_sum, _sum_squares
 using DensityInterface: logdensityof
-using Distributions: UnivariateDistribution, params, quantile
+using Distributions: Truncated, UnivariateDistribution, params, quantile
 using GPUArraysCore: AbstractGPUArray
 
 function _density_sum(dist, x::AbstractGPUArray)
@@ -34,8 +34,6 @@ _sum_squares(e::AbstractGPUArray, σ::AbstractVector) =
 # An array already on the device stays there, and may need another precision.
 _move(x::AbstractGPUArray, like::AbstractGPUArray) =
     _convert(_precision(like), x)
-_in_place(x, like::AbstractGPUArray) =
-    x isa AbstractGPUArray && eltype(x) === _precision(like)
 function _move(x::AbstractArray, like::AbstractGPUArray)
     host = Array(_convert(_precision(like), x))
     return copyto!(similar(like, eltype(host), size(host)), host)
@@ -105,10 +103,13 @@ _split(x::Tuple) = _split(tuple, x)
 _split(x::NamedTuple{K}) where {K} = _split(NamedTuple{K}, values(x))
 function _split(d::UnivariateDistribution)
     p = params(d)
-    # Otherwise, as for a truncated distribution, `params` does not rebuild it.
+    # Otherwise `params` does not rebuild it.
     length(p) == fieldcount(typeof(d)) || return (), _Constant(d)
     return _split(Base.typename(typeof(d)).wrapper, p)
 end
+# It is built again from every field, as its parameters are not enough.
+_split(d::Truncated) =
+    _split(Truncated, ntuple(i -> getfield(d, i), Val(fieldcount(typeof(d)))))
 function _split(F, parts::Tuple)
     halves = map(_split, parts)
     shapes = map(last, halves)

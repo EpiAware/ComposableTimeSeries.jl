@@ -17,34 +17,26 @@ end
 # The value of an option when it differs from its default.
 _changed(x, default) = x == default ? nothing : x
 
-_text(b::AbstractBlock) =
-    _call(nameof(typeof(b)), ntuple(i -> getfield(b, i), nfields(b))...)
-_text(b::AR{N, S}) where {N, S} = _call(
-    "AR", b.p; noise = _changed(N, true), stationary = _changed(S, false)
+_text(b::AbstractBlock) = _fields_text(b)
+_fields_text(b; options...) = _call(
+    nameof(typeof(b)), ntuple(i -> getfield(b, i), nfields(b))...; options...
 )
-_text(b::MA{N, I}) where {N, I} = _call(
-    "MA", b.q; noise = _changed(N, true), invertible = _changed(I, false)
+_text(b::Union{AR{N, S}, SeasonalAR{N, S}}) where {N, S} = _fields_text(
+    b; noise = _changed(N, true), stationary = _changed(S, false)
 )
-_text(b::SeasonalAR{N, S}) where {N, S} = _call(
-    "SeasonalAR", b.P, b.s;
-    noise = _changed(N, true), stationary = _changed(S, false)
+_text(b::Union{MA{N, I}, SeasonalMA{N, I}}) where {N, I} = _fields_text(
+    b; noise = _changed(N, true), invertible = _changed(I, false)
 )
-_text(b::SeasonalMA{N, I}) where {N, I} = _call(
-    "SeasonalMA", b.Q, b.s;
-    noise = _changed(N, true), invertible = _changed(I, false)
-)
-_text(b::_VectorBlock{N}) where {N} = _call(
-    nameof(typeof(b)), ntuple(i -> getfield(b, i), nfields(b))...;
-    noise = _changed(N, true)
-)
+_text(b::_VectorBlock{N}) where {N} =
+    _fields_text(b; noise = _changed(N, true))
 _text(b::Differencing) =
     _call("Differencing", b.d; period = _changed(b.period, 1))
-_text(::LocalTrend{D}) where {D} =
-    _call("LocalTrend"; damped = _changed(D, false))
+_text(b::LocalTrend{D}) where {D} =
+    _fields_text(b; damped = _changed(D, false))
 _text(b::ETS{T, S}) where {T, S} =
     _call("ETS", ":A", ":$T", ":$S"; period = _changed(b.period, 0))
 _text(b::INGARCH{L}) where {L} =
-    _call("INGARCH", b.p, b.q; loglinear = _changed(L, false))
+    _fields_text(b; loglinear = _changed(L, false))
 _text(c::Covariates) =
     _call("Covariates", c.k; max_lag = _changed(c.max_lag, 0))
 _text(b::_HSGP) = _call(
