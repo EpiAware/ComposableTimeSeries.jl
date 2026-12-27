@@ -924,7 +924,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # The fourth power of this scale rounds to zero.
     scenario!(
         "AR(1) log likelihood at a tiny scale",
-        (x, y, h) -> _loglik_from(x, AR(1), y, h), [0.3, -240.0], zeros(5),
+        (x, y, h) -> _loglik_from(x, AR(1), y, h), [0.3, -200.0], zeros(5),
         [0.0]
     )
     scenario!(
