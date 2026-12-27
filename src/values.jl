@@ -65,8 +65,16 @@ _inner_sum(m::Union{Replicate, Regression, Loaded, Observed}) =
 _check_sum(::Nothing, θ, ε) = nothing
 function _check_sum(s::Sum, θ, ε)
     K = keys(s.blocks)
-    es = map(k -> _draws_of(ε, k), K)
-    return foreach(_check_parameters, values(s.blocks), values(θ[K]), es)
+    return _check_parts(
+        values(s.blocks), values(θ[K]), map(k -> _draws_of(ε, k), K)
+    )
+end
+# Enzyme forward refuses a `foreach` over three tuples, which it cannot tell
+# keeps none of the values.
+_check_parts(::Tuple{}, ::Tuple{}, ::Tuple{}) = nothing
+function _check_parts(blocks, θs, εs)
+    _check_parameters(first(blocks), first(θs), first(εs))
+    return _check_parts(Base.tail(blocks), Base.tail(θs), Base.tail(εs))
 end
 _draws_of(ε, k) = ()
 _draws_of(ε::NamedTuple, k) = get(ε, k, ())
