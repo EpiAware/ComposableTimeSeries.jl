@@ -120,7 +120,8 @@ function _spread(blocks, history::Tuple)
     )
     return _place(blocks, history)
 end
-_check_unused(b, ::Union{Nothing, Tuple{}}) = nothing
+# The state of an `HSGP` is the number of steps it has run.
+_check_unused(b, ::Union{Nothing, Integer}) = nothing
 function _check_unused(b, history)
     _has_history(nhistory(b)) || isempty(history) || throw(
         ArgumentError(
