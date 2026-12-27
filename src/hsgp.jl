@@ -276,14 +276,21 @@ _frequencies(::Type{T}, basis, series) where {T} =
 # A block that holds a real number has the grid of a fixed basis alone.
 _ready(basis) = basis
 _ready(grid::_Grid{true}) = _store(grid)
-# The float type of the values in `x`, inside any dual or tracked number.
+# The float type of the values in `x`, inside any dual or tracked number. A
+# number that `primal` does not take, such as one Reactant traces, is its own.
 _precision(x) = _precision(eltype(x))
 _precision(::Type{T}) where {T <: AbstractFloat} = T
-_precision(::Type{T}) where {T} = float(Base.promote_op(primal, T))
+function _precision(::Type{T}) where {T}
+    P = Base.promote_op(primal, T)
+    return P === Union{} ? T : float(P)
+end
 # A dual or tracked number keeps its type, as it holds a derivative.
 _convert(::Type{T}, x::AbstractArray{T}) where {T <: AbstractFloat} = x
-_convert(::Type{T}, x::AbstractArray{<:AbstractFloat}) where {T} =
-    convert(AbstractArray{T}, x)
+function _convert(
+        ::Type{T}, x::AbstractArray{<:AbstractFloat}
+    ) where {T <: AbstractFloat}
+    return convert(AbstractArray{T}, x)
+end
 _convert(::Type, x) = x
 # The basis `Φ` in the precision of the weights, and where they are. The
 # GPUArraysCore extension moves it to a device.
