@@ -1,0 +1,146 @@
+@testsnippet Formulas begin
+    using ComposableFormulas: effects, priors
+    using ComposableTimeSeries
+    using ComposableTimeSeries: AR, DummySeasonal, HSGP, IntegratedRandomWalk,
+        LocalTrend, MA, RandomWalk, WhiteNoise, add, chain, simulate
+    using Distributions: Normal, Uniform, logpdf, median
+    using KernelFunctions: Matern32Kernel
+    using StatsModels: @formula, coefnames
+
+    centred(x) = x .- sum(x) / length(x)
+    weeks = [(; week) for week in 1:6]
+    ages = [(; week, age) for week in 1:6 for age in (:child, :adult)]
+    z = [0.5, -1.2, 0.3, 0.9, -0.4, 1.1]
+    many = [z'; reverse(z)']
+end
+
+@testitem "A model is a term of a formula" setup = [Formulas] begin
+    trend = RandomWalk()
+    R = effects(@formula(log(R) ~ 1 + trend(week)), weeks)
+    θ = (fixed = [0.2], trend = (; σ = 0.7, z))
+    @test (@inferred R(θ)) ≈ exp.(0.2 .+ centred(cumsum(0.7 .* z)))
+    @test coefnames(R).trend == (; week = 1:6)
+
+    # The parameters are those of the model, without the ones with no values.
+    trend = ARIMA(1, 1, 0)
+    y = zeros(7)
+    for t in 1:6
+        y[t + 1] = 0.5 * y[t] + 0.7 * z[t]
+    end
+    f = @formula(mu ~ 0 + trend(week))
+    @test effects(f, weeks)((; trend = (; σ = 0.7, φ = [0.5], z))) ≈
+        centred(cumsum(y[2:7]))
+
+    # Partial autocorrelations r give φ₁ = r₁(1 - r₂) and φ₂ = r₂.
+    trend = AR(2; stationary = true)
+    R = effects(@formula(mu ~ 0 + trend(week)), weeks)
+    @test R((; trend = (; φ = [0.6, -0.3], σ = 0.7, z))) ≈
+        centred(simulate(AR(2), (φ = [0.78, -0.3], σ = 0.7), z))
+    @test priors(R).trend.φ == fill(Uniform(-1, 1), 2)
+
+    trend = HSGP(Matern32Kernel(); m = 4, n = 6)
+    θ = (ℓ = 2.0, σ = 1.3, β = z[1:4])
+    @test effects(@formula(mu ~ 0 + trend(week)), weeks)((; trend = θ)) ≈
+        centred(simulate(trend, θ, nothing))
+
+    f = @formula(mu ~ 0 + trend(week))
+    @test median(priors(effects(f, weeks)).trend.ℓ) ≈ 5
+
+    trend = LocalTrend()
+    θ = (σ_level = 0.4, σ_slope = 0.2)
+    @test effects(@formula(mu ~ 0 + trend(week)), weeks)(
+        (; trend = (; θ..., z = many))
+    ) ≈ centred(simulate(trend, θ, many))
+end
+
+@testitem "Each group has a series of its own" setup = [Formulas] begin
+    models = (
+        (RandomWalk(), (; σ = 0.4)), (ARIMA(1, 1, 0), (φ = [0.7], σ = 0.4)),
+        (ETS(:A, :A, :N), (α = 0.5, β = 0.1, σ = 0.4)),
+        (IntegratedRandomWalk(2), (; σ = 0.4)),
+    )
+    for (trend, θ) in models
+        all = effects(
+            @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week)
+        )
+        one(z) = simulate(
+            trend, θ, trend isa IntegratedRandomWalk ? z' : z
+        )
+        paths = all((; trend_age = (; θ..., z = many)))
+        @test paths[1, :] ≈ centred(one(z))
+        @test paths[2, :] ≈ centred(one(reverse(z)))
+    end
+    # One group still has a row of its own.
+    trend = RandomWalk()
+    f = @formula(mu ~ 0 + (trend(week) | age))
+    children = effects(f, ages[1:2:end])
+    @test children((; trend_age = (σ = 1.0, z = many[1:1, :]))) ≈
+        centred(cumsum(z))
+    trend = HSGP(Matern32Kernel(); m = 4, n = 6)
+    β = [cos(i * j) for i in 1:2, j in 1:4]
+    paths = effects(
+        @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week)
+    )((; trend_age = (; ℓ = 2.0, σ = 1.0, β)))
+    @test paths[2, :] ≈
+        centred(simulate(trend, (; ℓ = 2.0, σ = 1.0, β = β[2, :]), nothing))
+end
+
+@testitem "Rows can be in any order and skip a step" setup = [Formulas] begin
+    using Dates: Date, Week
+    trend = RandomWalk()
+    f = @formula(mu ~ 0 + trend(week))
+    θ = (; trend = (; σ = 1.0, z))
+    whole = effects(f, weeks)(θ)
+    order = [6, 1, 2, 6, 4]
+    @test effects(f, weeks[order])(θ) == whole[order]
+    @test effects(effects(f, weeks), weeks[order])(θ) == whole[order]
+    # The average is over every step, with a row or not.
+    @test effects(f, weeks[2:3]; levels = weeks)(θ) == whole[2:3]
+    dates = [(; week = Date(2026, 1, 30) + Week(i - 1)) for i in order]
+    @test effects(f, dates)(θ) == whole[order]
+    @test effects(f, [(; week = 0.1 * i) for i in 1:6])(θ) == whole
+end
+
+@testitem "A formula with a series is fitted like any other" setup =
+    [Formulas] begin
+    using DistributionsInference: logdensity, reconstruct_rows, to_logdensity
+    trend = RandomWalk()
+    R = effects(
+        @formula(mu ~ 1 + trend(week)), weeks;
+        priors = (; trend = (; σ = Uniform(0, 2)))
+    )
+    x = vcat(0.3, 0.7, z)
+    @test (@inferred reconstruct_rows(R, x)) ==
+        R((fixed = [0.3], trend = (; σ = 0.7, z)))
+    y = reconstruct_rows(R, x) .+ 0.1
+    score(mu, y) = sum(logpdf.(Normal.(mu, 0.5), y))
+    @test logdensity(to_logdensity(R, y; loglik = score), x) ≈
+        logpdf(Normal(), 0.3) + log(1 / 2) + sum(logpdf.(Normal(), z)) +
+        6 * logpdf(Normal(0, 0.5), 0.1)
+end
+
+@testitem "Terms that cannot work say why" setup = [Formulas] begin
+    function term(model, table = weeks)
+        trend = model
+        return effects(@formula(mu ~ 0 + trend(week)), table)
+    end
+    @test_throws "a sum of blocks" term(add(a = AR(1), b = WhiteNoise()))
+    @test_throws "needs an input" term(MA(1; noise = false))
+    @test_throws "covers 4 steps" term(HSGP(Matern32Kernel(); m = 3, n = 4))(
+        (; trend = (ℓ = 2.0, σ = 1.0, β = z[1:3]))
+    )
+    @test_throws "not evenly spaced" term(
+        RandomWalk(), [(; week) for week in (1, 3, 6)]
+    )
+    R = term(RandomWalk())
+    @test_throws "from 1 to 6" effects(R, [(; week = 7)])
+    @test_throws "is 2.5 in row 1" effects(R, [(; week = 2.5)])
+    trend = LocalTrend()
+    @test_throws "2 draws at each step" effects(
+        @formula(mu ~ (trend(week) | age)), ages
+    )
+    @test_throws "numbers or dates" effects(@formula(mu ~ trend(age)), ages)
+    @test_throws "takes one column" effects(
+        @formula(mu ~ trend(week, 2)), weeks
+    )
+end

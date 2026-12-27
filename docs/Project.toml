@@ -6,6 +6,7 @@ AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
+ComposableFormulas = "a3e041cd-1912-4d1f-8f0b-838257b18f18"
 ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
@@ -34,12 +35,14 @@ Optim = "429524aa-4258-5aef-a3af-852621145aeb"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+StatsModels = "3eaba693-59b7-5ba5-a881-562e759f1c8d"
 TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
+ComposableFormulas = {rev = "cf56a58cc5c9acf51abfa7ce299b0d2c2f3fb6bd", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = ".."}
 ComposedDistributions = {rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
@@ -55,6 +58,7 @@ AlgebraOfGraphics = "0.13.2"
 Bijectors = "0.16"
 CairoMakie = "0.15"
 Chairmarks = "1"
+ComposableFormulas = "0.1"
 ComposableRecurrences = "0.3"
 ComposedDistributions = "0.2"
 ConvolvedDistributions = "0.5"
@@ -82,6 +86,7 @@ Optim = "2"
 Random = "1"
 StaticArrays = "1.9"
 Statistics = "1"
+StatsModels = "0.7"
 TemporalGPs = "0.7"
 TransformVariables = "0.8"
 Wren = "0.2"

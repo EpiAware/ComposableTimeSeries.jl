@@ -1,0 +1,92 @@
+# [Series in a formula using ComposableFormulas](@id extension-composable-formulas)
+
+[ComposableFormulas.jl](https://github.com/EpiAware/ComposableFormulas.jl) turns a formula over a table into effects for each row.
+With it loaded, any model of one series can be a term of the formula.
+Install it from GitHub, with StatsModels for `@formula`:
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/EpiAware/ComposableFormulas.jl")
+Pkg.add("StatsModels")
+```
+
+Make the model first, then call it on the column that holds the time.
+Here weekly counts in two places follow a random walk each, around an average level that differs between the places.
+
+```@example formula
+using ComposableFormulas: effects
+using ComposableTimeSeries: RandomWalk
+using Distributions: Exponential, Poisson, logpdf
+using DistributionsInference: from_inference, to_wren
+using StatsModels: @formula
+using Wren: Wren
+using ADTypes: AutoForwardDiff
+using ForwardDiff: ForwardDiff
+using Random: Xoshiro
+
+trend = RandomWalk()
+table = [(; week, place) for week in 1:20 for place in ("north", "south")]
+rate = effects(
+    @formula(log(cases) ~ 1 + place + (trend(week) | place)), table;
+    priors = (; trend_place = (; σ = Exponential(0.2)))
+)
+nothing # hide
+```
+
+The parameters of the term, `trend_place`, are those of the model and the standard draws `z`, with a row for each place.
+
+```@example formula
+truth = (
+    fixed = [3.0, 0.7],
+    trend_place = (σ = 0.2, z = randn(Xoshiro(1), 2, 20)),
+)
+cases = rand.(Xoshiro(2), Poisson.(rate(truth)))
+score(rate, cases) = sum(logpdf.(Poisson.(rate), cases))
+chain = Wren.nuts(
+    Xoshiro(3), to_wren(rate, cases; loglik = score), 300, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+draws = reduce(hcat, from_inference(rate, chain; each = true))
+nothing # hide
+```
+
+The bands hold 90% of the draws of the expected cases, and the points are the counts.
+
+```@example formula
+using AlgebraOfGraphics, CairoMakie
+using Statistics: quantile
+
+fit = (
+    week = [row.week for row in table], place = [row.place for row in table],
+    lower = [quantile(row, 0.05) for row in eachrow(draws)],
+    upper = [quantile(row, 0.95) for row in eachrow(draws)], cases,
+)
+draw(
+    data(fit) * mapping(; col = :place) * (
+        mapping(:week, :lower, :upper) * visual(Band; alpha = 0.3) +
+            mapping(:week, :cases) * visual(Scatter)
+    );
+    axis = (xlabel = "Week", ylabel = "Cases")
+)
+```
+
+## What a term does
+
+- `trend(week)` is one series, and `(trend(week) | place)` is one in each place, with the same parameters.
+  The second needs a model with one draw at each step.
+- Each series is taken around its own average, so the intercept is the average level.
+- The steps run from the first time to the last, at the smallest gap between two of them, and a step can have no row.
+  Times are numbers or dates.
+- With `stationary = true` or `invertible = true` the coefficients of the formula are partial autocorrelations, which lie in (-1, 1).
+- An [`HSGP`](@ref ComposableTimeSeries.HSGP) has to be built for as many steps as the formula has.
+- Write a sum of blocks as a term for each block.
+
+To forecast, give `effects` the rows to come in `levels` before fitting.
+
+## Public API
+
+The extension's docstrings render here.
+
+```@autodocs
+Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesComposableFormulasExt)]
+```

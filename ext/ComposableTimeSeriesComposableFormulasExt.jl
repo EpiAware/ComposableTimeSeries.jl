@@ -10,6 +10,7 @@ using ComposableFormulas: ComposableFormulas, Parameter
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, Observed,
     Sum, nnoise, parameter_space, replicate, simulate, _draw_size, _no_draws,
     _PartialAutocorrelations, _support, _vector_state
+using Distributions: LogNormal
 using TransformVariables: dimension, transform
 
 # How a model reads a table: the column with the steps, all the steps, and the
@@ -63,17 +64,23 @@ function ComposableFormulas.read_term(
     # out.
     space = parameter_space(several)
     used = filter(k -> dimension(space[k]) > 0, keys(space))
-    parameters = merge(map(_parameter, space[used]), draws)
+    parameters = merge(
+        NamedTuple{used}(map(k -> _parameter(space[k], k), used)), draws
+    )
     return SeriesTerm(
         several, apart, parameters, column, steps, group, levels
     )
 end
 
-_parameter(t::_PartialAutocorrelations) = Parameter(t.p; lower = -1, upper = 1)
-function _parameter(t)
+_parameter(t::_PartialAutocorrelations, name) =
+    Parameter(t.p; lower = -1, upper = 1)
+function _parameter(t, name)
     lower, upper = _support(t)
+    # A length scale is in steps, and the default for a positive number would
+    # keep it well below one.
+    prior = name === :ℓ ? LogNormal(log(5), 0.5) : nothing
     return Parameter(
-        size(lower)...; lower = minimum(lower), upper = maximum(upper)
+        size(lower)...; lower = minimum(lower), upper = maximum(upper), prior
     )
 end
 
@@ -181,7 +188,10 @@ end
 
 _path(s::SeriesNumbers{false}, θ) = _simulate(s, θ, get(θ, :z, s.n))
 function _path(s::SeriesNumbers{true}, θ)
-    paths = map(i -> _simulate(s, θ, θ.z[i, :]), axes(θ.z, 1))
+    size = _draw_size(s.model, s.n)
+    paths = map(axes(θ.z, 1)) do i
+        _simulate(s, θ, reshape(θ.z[i, :], size))
+    end
     return permutedims(reduce(hcat, paths))
 end
 _simulate(s, θ, z) = simulate(s.model, Base.structdiff(θ, (; z = nothing)), z)

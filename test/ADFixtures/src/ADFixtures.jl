@@ -33,7 +33,9 @@ using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: Normal, Poisson, Exponential, InverseGamma, Uniform,
     logpdf
-using DistributionsInference: DistributionsInference
+using DistributionsInference: DistributionsInference, reconstruct_rows
+using ComposableFormulas: effects
+using StatsModels: @formula
 using Wren: Wren
 using StableRNGs: StableRNG
 using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
@@ -989,6 +991,31 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "$name Kalman log likelihood from its stationary state",
             (x, y) -> _kalman(x, model, y, nothing),
             draw(model, 0.2), data
+        )
+    end
+    # The rows of a formula, from the vector that a fit gives it.
+    weeks = [(; week, place) for week in 1:8 for place in (:n, :s)]
+    for (name, trend) in (
+                ("RandomWalk()", RandomWalk()),
+                (
+                    "ARIMA(2, 1, 0; stationary = true)",
+                    ARIMA(2, 1, 0; stationary = true),
+                ),
+                ("ETS(:A, :A, :N)", ETS(:A, :A, :N)),
+                ("HSGP", HSGP(Matern32Kernel(); m = 4, n = 8)),
+            ), (how, formula) in (
+                ("in a formula", @formula(log(R) ~ 1 + trend(week))),
+                (
+                    "for each group of a formula",
+                    @formula(log(R) ~ 1 + (trend(week) | place)),
+                ),
+            )
+        R = effects(formula, weeks)
+        rows = DistributionsInference.parameter_rows(R)
+        x = reduce(vcat, vec(collect(row.value)) for row in rows)
+        scenario!(
+            "$name $how", (x, R) -> sum(abs2, reconstruct_rows(R, x)),
+            x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
         )
     end
     # Every array fitted at once, as a gradient can be right for each alone.

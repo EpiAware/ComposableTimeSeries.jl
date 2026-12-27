@@ -41,6 +41,7 @@ pages = [
         "Internal API" => "lib/internals.md",
         "Extensions" => [
             "Bijectors" => "extensions/bijectors.md",
+            "ComposableFormulas" => "extensions/composable-formulas.md",
             "DistributionsInference" => "extensions/distributions-inference.md",
             "EnzymeCore" => "extensions/enzyme-core.md",
             "GPUArraysCore" => "extensions/gpuarrays-core.md",
