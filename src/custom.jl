@@ -100,14 +100,6 @@ _lags(op::Recurrence{<:AbstractVector}) = length(op.kernel)
 _lags(op::Convolution{<:AbstractVector}) = length(op.kernel) - 1
 _lags(op) = nothing
 
-function Base.show(io::IO, c::Custom)
-    noise = nnoise(c) > 0 ? "with" : "without"
-    return print(
-        io, "custom block $noise noise, parameters ",
-        join(keys(c.parameter_space), ", "), ", nhistory ", c.nhistory
-    )
-end
-
 _inverse(::Nothing, y, history) = throw(
     ArgumentError("this block has no inverse operator")
 )

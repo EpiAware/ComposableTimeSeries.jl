@@ -53,7 +53,7 @@ using AlgebraOfGraphics, CairoMakie
 using Random: Xoshiro
 
 model = SARIMA((1, 0, 1), (0, 1, 1), 12)
-θ = (θ = [0.3], σ = 1.0, Θ = [-0.4], φ = [0.5], Φ = Float64[])
+θ = (θ = [0.3], σ = 1.0, Θ = [-0.4], φ = [0.5])
 d = model(θ; length = 72)
 paths = [rand(Xoshiro(i), d) for i in 1:3]
 

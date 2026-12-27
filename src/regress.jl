@@ -23,7 +23,7 @@ The parameters are those of `block` and `β`, and the history is a tuple of
 the history of `block` and that of the covariates.
 
 Unlike R's `arima(xreg = )`, `logpdf` is conditional on the history, and there
-is no intercept unless a covariate of ones gives one.
+is no intercept unless `block` has one, as `ARIMA(p, d, q; mean = true)` does.
 The history of `block` is that of the errors ``\eta``, so subtract the
 covariate effect from observed values before passing them as history.
 

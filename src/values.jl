@@ -1,0 +1,107 @@
+# Checks and tidies the values a user gives with a model.
+
+# == parameters ==
+
+# An error for a name that is not a parameter, unless `open`, and for a missing
+# parameter, unless it has no values, such as `θ` of an `ARIMA(1, 0, 0)`.
+# Names are compared by type, so this costs nothing when they match.
+function _check_parameters(model, θ::NamedTuple, open::Bool = false)
+    names, given = _parameter_names(model), Val(keys(θ))
+    open || _check_known(_without(given, names), names)
+    _check_missing(_without(names, given), names, model)
+    return _check_sum(_inner_sum(model), θ)
+end
+_check_parameters(model, θ, open::Bool = false) = throw(
+    ArgumentError("the parameter values are a named tuple, got a $(typeof(θ))")
+)
+
+function _parameter_names(model)
+    T = Base.promote_op(parameter_space, typeof(model))
+    T <: NamedTuple && isconcretetype(T) && return Val(fieldnames(T))
+    return Val(keys(parameter_space(model)))
+end
+@generated _without(::Val{A}, ::Val{B}) where {A, B} = Val(filter(!in(B), A))
+
+_check_known(::Val{()}, ::Val{names}) where {names} = nothing
+function _check_known(::Val{unknown}, ::Val{names}) where {unknown, names}
+    takes = isempty(names) ? "no parameters" : _listed(names)
+    throw(
+        ArgumentError(
+            "$(_listed(unknown)) $(length(unknown) == 1 ? "is" : "are") not " *
+                "in this model, which takes $takes"
+        )
+    )
+end
+_listed(names) = join(("`$k`" for k in names), ", ", " and ")
+
+_check_missing(::Val{()}, ::Val{names}, model) where {names} = nothing
+function _check_missing(
+        ::Val{missed}, ::Val{names}, model
+    ) where {missed, names}
+    space = parameter_space(model)
+    for k in missed
+        dimension(space[k]) == 0 || throw(
+            ArgumentError(
+                "there is no value for `$k`: the model takes $(_listed(names))"
+            )
+        )
+    end
+    return nothing
+end
+
+# The parameters of each block in a sum are a named tuple of their own.
+_inner_sum(model) = nothing
+_inner_sum(s::Sum) = s
+_inner_sum(m::Union{Replicate, Regression, Loaded, Observed}) =
+    _inner_sum(m.block)
+_check_sum(::Nothing, θ) = nothing
+_check_sum(s::Sum, θ) =
+    foreach(_check_parameters, values(s.blocks), values(θ[keys(s.blocks)]))
+
+# == history ==
+
+# The history with an entry for every block, `nothing` for one left out.
+_attach_history(model, ::Union{Nothing, Tuple{}}) = nothing
+_attach_history(model, history) = _full_history(model, history)
+
+_full_history(block, history) = history
+_full_history(m::Union{Replicate, Loaded, Observed}, history) =
+    _full_history(m.block, history)
+_full_history(c::Chain, history) = _spread(c.blocks, history)
+_full_history(r::Regression, history) =
+    _spread((r.block, r.covariates), history)
+function _full_history(s::Sum, history::NamedTuple)
+    return map(s.blocks, NamedTuple{keys(s.blocks)}(keys(s.blocks))) do b, k
+        haskey(history, k) || _has_history(nhistory(b)) || return nothing
+        haskey(history, k) ||
+            throw(ArgumentError("no entry `$k` in the history of the sum"))
+        return _attach_history(b, history[k])
+    end
+end
+
+# A tuple with an entry for every block, or for every block with a history. The
+# history of a single block with one can be given alone.
+_spread(blocks, history) = _spread(blocks, (history,))
+function _spread(blocks, history::Tuple)
+    length(history) == length(blocks) &&
+        return map(_attach_history, blocks, history)
+    n = count(b -> _has_history(nhistory(b)), blocks)
+    n == length(history) || throw(
+        DimensionMismatch(
+            "the history has $(_count(length(history), "part")), but $n of " *
+                "the $(length(blocks)) blocks start from past values: " *
+                "`nhistory` gives $(map(nhistory, blocks))"
+        )
+    )
+    return _place(blocks, history)
+end
+_place(::Tuple{}, ::Tuple{}) = ()
+function _place(blocks, history)
+    b, rest = first(blocks), Base.tail(blocks)
+    _has_history(nhistory(b)) || return (nothing, _place(rest, history)...)
+    h = _attach_history(b, first(history))
+    return (h, _place(rest, Base.tail(history))...)
+end
+_has_history(n::Integer) = n > 0
+_has_history(ns) = any(_has_history, values(ns))
+_count(n, one) = "$n $one$(n == 1 ? "" : "s")"

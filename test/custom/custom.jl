@@ -122,5 +122,5 @@ end
     )
     @test_throws ArgumentError innovations(bad_inverse, (; φ = [0.5]), [1.0])
     @test sprint(show, capped) ==
-        "custom block with noise, parameters φ, σ, a, c, nhistory 1"
+        "custom(parameters φ, σ, a, c, nhistory 1)"
 end
