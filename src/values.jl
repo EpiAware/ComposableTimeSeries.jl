@@ -102,11 +102,14 @@ function _full_history(s::Sum, history::NamedTuple)
 end
 
 # A tuple with an entry for every block, or for every block with a history. The
-# history of a single block with one can be given alone.
+# history of a single block with one can be given alone, unless it is a tuple
+# itself, as for a regression, which would read as one entry for each block.
 _spread(blocks, history) = _spread(blocks, (history,))
 function _spread(blocks, history::Tuple)
-    length(history) == length(blocks) &&
+    if length(history) == length(blocks)
+        foreach(_check_unused, blocks, history)
         return map(_attach_history, blocks, history)
+    end
     n = count(b -> _has_history(nhistory(b)), blocks)
     n == length(history) || throw(
         DimensionMismatch(
@@ -116,6 +119,18 @@ function _spread(blocks, history::Tuple)
         )
     )
     return _place(blocks, history)
+end
+# The state of an `HSGP` is the number of steps it has run.
+_check_unused(b, ::Union{Nothing, Integer}) = nothing
+function _check_unused(b, history)
+    _has_history(nhistory(b)) || isempty(history) || throw(
+        ArgumentError(
+            "the history has values for $(_text(b)), which starts from no " *
+                "past values. The history of one block that is a tuple " *
+                "itself, as for a regression, goes in a tuple: `(h,)`"
+        )
+    )
+    return nothing
 end
 _place(::Tuple{}, ::Tuple{}) = ()
 function _place(blocks, history)

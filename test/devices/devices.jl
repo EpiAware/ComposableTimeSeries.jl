@@ -108,18 +108,18 @@ end
     @test_throws "numbers and vectors" ext._readable(
         (; τ = ones(2, 2)), Val((:τ,))
     )
-    for x in (readable, Normal(0.1, 0.5), 0.5 * TDist(4.0), Gamma(2.0, 3.0))
+    half = truncated(Normal(0.5, 2.0); lower = 0.0)
+    for x in (
+            readable, Normal(0.1, 0.5), 0.5 * TDist(4.0), Gamma(2.0, 3.0), half,
+        )
         numbers, shape = ext._split(x)
         @test all(n -> n isa Real, numbers)
         # Nothing is left for a kernel to hold.
         @test Base.issingletontype(typeof(shape))
         @test (@inferred ext._join(shape, (numbers..., :rest))) == (x, (:rest,))
     end
-    # `params` does not give back a truncated distribution.
-    whole = truncated(Normal(0.0, 1.0); lower = 0.0)
-    @test ext._split(whole) == ((), ext._Constant(whole))
     x = JLArray(abs.(randn(StableRNG(7), 20)))
-    for d in (0.5 * TDist(4.0), Gamma(2.0, 3.0), whole)
+    for d in (0.5 * TDist(4.0), Gamma(2.0, 3.0), half)
         @test ext._density_sum(d, x) ≈ sum(v -> logpdf(d, v), Array(x))
     end
 end
