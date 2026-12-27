@@ -87,6 +87,7 @@ logpdf(d, paths[1])
   - [Turing and Bijectors](https://composabletimeseries.epiaware.org/dev/extensions/bijectors): sample a series inside a Turing model.
   - [GeneralisedFilters](https://composabletimeseries.epiaware.org/dev/extensions/generalised-filters): the Kalman filter and smoother.
   - [KernelFunctions](https://composabletimeseries.epiaware.org/dev/extensions/kernel-functions): Gaussian processes for counts.
+  - [ComposableFormulas](https://composabletimeseries.epiaware.org/dev/extensions/composable-formulas): series as terms of a formula.
   - [TemporalGPs](https://composabletimeseries.epiaware.org/dev/extensions/temporal-gps): exact Gaussian processes.
   - [GPU arrays](https://composabletimeseries.epiaware.org/dev/extensions/gpuarrays-core): observation models on a GPU.
 - [API reference](https://composabletimeseries.epiaware.org/dev/lib/public): every model, block and verb.

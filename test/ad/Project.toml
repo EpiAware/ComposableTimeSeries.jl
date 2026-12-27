@@ -1,6 +1,7 @@
 [deps]
 ADFixtures = "71cdd227-522c-4c4b-8399-c3f99276b11f"
 ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
+ComposableFormulas = "a3e041cd-1912-4d1f-8f0b-838257b18f18"
 ComposableRecurrences = "4e7e49c6-d082-4112-9a58-49588f39a74b"
 ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
@@ -20,6 +21,7 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 
 [sources]
 ADFixtures = {path = "../ADFixtures"}
+ComposableFormulas = {rev = "9c10f1de0677d047f2a298967efc3c3685c2b4a6", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
 ComposedDistributions = {rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
@@ -29,6 +31,7 @@ EpiAwarePackageTools = {rev = "f0c0d3a398b7ee0f7f671c6525dd7221a3585f74", url = 
 
 [compat]
 ADTypes = "1"
+ComposableFormulas = "0.1"
 ComposableRecurrences = "0.3"
 ComposedDistributions = "0.2"
 ConvolvedDistributions = "0.5"

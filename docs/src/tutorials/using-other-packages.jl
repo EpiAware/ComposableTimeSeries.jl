@@ -7,6 +7,7 @@
 # - [Bijectors](@ref extension-bijectors) lets a Turing model sample a series as a latent process.
 # - [GeneralisedFilters](@ref extension-generalised-filters) gives the Kalman filter and smoother.
 # - [KernelFunctions](@ref extension-kernel-functions) gives the kernels of a Gaussian process for counts.
+# - [ComposableFormulas](@ref extension-composable-formulas) takes a series as a term of a formula.
 # - [TemporalGPs](@ref extension-temporal-gps) gives an exact Gaussian process for normal noise.
 # - [GPU arrays](@ref extension-gpuarrays-core) run many series at once.
 #

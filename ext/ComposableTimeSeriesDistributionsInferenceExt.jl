@@ -9,8 +9,7 @@ object.
 module ComposableTimeSeriesDistributionsInferenceExt
 
 using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameter_space,
-    _PartialAutocorrelations, _durbin_levinson, _partials
-using TransformVariables: as, dimension, transform
+    _PartialAutocorrelations, _durbin_levinson, _partials, _support
 import DistributionsInference: parameter_rows, reconstruct_rows
 
 # The prior for one parameter or element, if any.
@@ -32,16 +31,9 @@ function _check_prior(prior::AbstractArray, θ, name)
     return nothing
 end
 
-# The support of each element: the image of ±Inf under its transformation.
-function _support(t)
-    x = as((; value = t))
-    n = dimension(x)
-    lower, upper = transform(x, fill(-Inf, n)), transform(x, fill(Inf, n))
-    return lower.value, upper.value
-end
 # Coefficient `j` of `p` is a sum of `binomial(p, j)` products of partial
 # autocorrelations, each in (-1, 1).
-function _support(t::_PartialAutocorrelations)
+function ComposableTimeSeries._support(t::_PartialAutocorrelations)
     upper = [float(binomial(t.p, j)) for j in 1:t.p]
     return -upper, upper
 end
