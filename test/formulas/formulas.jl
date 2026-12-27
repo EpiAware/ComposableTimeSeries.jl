@@ -94,8 +94,12 @@ end
     order = [6, 1, 2, 6, 4]
     @test effects(f, weeks[order])(θ) == whole[order]
     @test effects(effects(f, weeks), weeks[order])(θ) == whole[order]
-    # The average is over every step, with a row or not.
-    @test effects(f, weeks[2:3]; levels = weeks)(θ) == whole[2:3]
+    # The average is over the steps from the first row to the last, so that a
+    # forecast, of the later steps in `levels`, does not move the past.
+    R = effects(f, weeks[[2, 4]]; levels = weeks)
+    path = cumsum(z)
+    @test R(θ) ≈ (path .- sum(path[2:4]) / 3)[[2, 4]]
+    @test effects(R, weeks)(θ) ≈ path .- sum(path[2:4]) / 3
     dates = [(; week = Date(2026, 1, 30) + Week(i - 1)) for i in order]
     @test effects(f, dates)(θ) == whole[order]
     @test effects(f, [(; week = 0.1 * i) for i in 1:6])(θ) == whole

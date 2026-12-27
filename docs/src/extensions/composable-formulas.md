@@ -12,6 +12,7 @@ Pkg.add("StatsModels")
 
 Make the model first, then call it on the column that holds the time.
 Here weekly counts in two places follow a random walk each, around an average level that differs between the places.
+The weeks to forecast go in `levels`, so that each walk covers them too.
 
 ```@example formula
 using ComposableFormulas: effects
@@ -25,9 +26,10 @@ using ForwardDiff: ForwardDiff
 using Random: Xoshiro
 
 trend = RandomWalk()
-table = [(; week, place) for week in 1:20 for place in ("north", "south")]
+rows(weeks) = [(; week, place) for week in weeks for place in ("north", "south")]
 rate = effects(
-    @formula(log(cases) ~ 1 + place + (trend(week) | place)), table;
+    @formula(log(cases) ~ 1 + place + (trend(week) | place)), rows(1:20);
+    levels = rows(1:24),
     priors = (; trend_place = (; σ = Exponential(0.2)))
 )
 nothing # hide
@@ -38,7 +40,7 @@ The parameters of the term, `trend_place`, are those of the model and the standa
 ```@example formula
 truth = (
     fixed = [3.0, 0.7],
-    trend_place = (σ = 0.2, z = randn(Xoshiro(1), 2, 20)),
+    trend_place = (σ = 0.2, z = randn(Xoshiro(1), 2, 24)),
 )
 cases = rand.(Xoshiro(2), Poisson.(rate(truth)))
 score(rate, cases) = sum(logpdf.(Poisson.(rate), cases))
@@ -46,26 +48,33 @@ chain = Wren.nuts(
     Xoshiro(3), to_wren(rate, cases; loglik = score), 300, 1;
     adtype = AutoForwardDiff(), progress = false
 )
-draws = reduce(hcat, from_inference(rate, chain; each = true))
 nothing # hide
 ```
 
+`effects(rate, table)` gives the same effects for other rows, here all 24 weeks.
 The bands hold 90% of the draws of the expected cases, and the points are the counts.
 
 ```@example formula
 using AlgebraOfGraphics, CairoMakie
 using Statistics: quantile
 
-fit = (
-    week = [row.week for row in table], place = [row.place for row in table],
+every = rows(1:24)
+draws = reduce(hcat, from_inference(effects(rate, every), chain; each = true))
+bands = (
+    week = [row.week for row in every], place = [row.place for row in every],
     lower = [quantile(row, 0.05) for row in eachrow(draws)],
-    upper = [quantile(row, 0.95) for row in eachrow(draws)], cases,
+    upper = [quantile(row, 0.95) for row in eachrow(draws)],
+)
+counts = (
+    week = [row.week for row in rows(1:20)],
+    place = [row.place for row in rows(1:20)], cases,
 )
 draw(
-    data(fit) * mapping(; col = :place) * (
-        mapping(:week, :lower, :upper) * visual(Band; alpha = 0.3) +
-            mapping(:week, :cases) * visual(Scatter)
-    );
+    (
+        data(bands) * mapping(:week, :lower, :upper) *
+            visual(Band; alpha = 0.3) +
+            data(counts) * mapping(:week, :cases) * visual(Scatter)
+    ) * mapping(; col = :place);
     axis = (xlabel = "Week", ylabel = "Cases")
 )
 ```
@@ -74,14 +83,12 @@ draw(
 
 - `trend(week)` is one series, and `(trend(week) | place)` is one in each place, with the same parameters.
   The second needs a model with one draw at each step.
-- Each series is taken around its own average, so the intercept is the average level.
+- Each series is taken around its own average over the steps with data, so the intercept is the average level.
 - The steps run from the first time to the last, at the smallest gap between two of them, and a step can have no row.
   Times are numbers or dates.
 - With `stationary = true` or `invertible = true` the coefficients of the formula are partial autocorrelations, which lie in (-1, 1).
 - An [`HSGP`](@ref ComposableTimeSeries.HSGP) has to be built for as many steps as the formula has.
 - Write a sum of blocks as a term for each block.
-
-To forecast, give `effects` the rows to come in `levels` before fitting.
 
 ## Public API
 

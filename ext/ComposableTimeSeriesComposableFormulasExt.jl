@@ -13,8 +13,8 @@ using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, Observed,
 using Distributions: LogNormal
 using TransformVariables: dimension, transform
 
-# How a model reads a table: the column with the steps, all the steps, and the
-# groups with a series each.
+# How a model reads a table: the column with the steps, all the steps, those
+# from the first to the last with data, and the groups with a series each.
 struct SeriesTerm{B, P}
     model::B
     # Whether the groups run one by one, for a model that `replicate` refuses.
@@ -22,6 +22,7 @@ struct SeriesTerm{B, P}
     parameters::P
     column::Symbol
     steps::AbstractRange
+    seen::UnitRange{Int}
     group::Union{Nothing, Symbol}
     levels::Vector
 end
@@ -33,13 +34,14 @@ struct SeriesNumbers{Apart, B, K <: NamedTuple}
     model::B
     space::K
     n::Int
+    seen::UnitRange{Int}
     at::Vector{Int}
 end
-SeriesNumbers{Apart}(model, space, n, at) where {Apart} =
-    SeriesNumbers{Apart, typeof(model), typeof(space)}(model, space, n, at)
+SeriesNumbers{Apart}(model, space, rest...) where {Apart} =
+    SeriesNumbers{Apart, typeof(model), typeof(space)}(model, space, rest...)
 
 function ComposableFormulas.read_term(
-        model::AbstractBlock, columns, known, group = nothing
+        model::AbstractBlock, columns, data, known, group = nothing
     )
     length(columns) == 1 && only(columns) isa Symbol || throw(
         ArgumentError(
@@ -55,6 +57,9 @@ function ComposableFormulas.read_term(
     )
     column = only(columns)
     steps = _steps(known[column], column)
+    seen = UnitRange(
+        map(v -> _step(v, first(steps), step(steps)), extrema(data[column]))...
+    )
     levels = group === nothing ? [nothing] : unique(known[group])
     apart = group !== nothing && _vector_state(model)
     several = group === nothing || apart ? model :
@@ -68,7 +73,7 @@ function ComposableFormulas.read_term(
         NamedTuple{used}(map(k -> _parameter(space[k], k), used)), draws
     )
     return SeriesTerm(
-        several, apart, parameters, column, steps, group, levels
+        several, apart, parameters, column, steps, seen, group, levels
     )
 end
 
@@ -158,7 +163,7 @@ function ComposableFormulas.at_rows(s::SeriesTerm, data)
     end
     space = parameter_space(s.model)
     partial = filter(k -> space[k] isa _PartialAutocorrelations, keys(space))
-    return SeriesNumbers{s.apart}(s.model, space[partial], n, at)
+    return SeriesNumbers{s.apart}(s.model, space[partial], n, s.seen, at)
 end
 _group(s, data, i) = s.group === nothing ? 1 :
     _level(s.levels, data[s.group][i], s.group, i)
@@ -175,7 +180,7 @@ end
 # == the values ==
 
 function ComposableFormulas.row_effects(s::SeriesNumbers, θ)
-    return _centred(_path(s, _coefficients(s, θ)))[s.at]
+    return _centred(_path(s, _coefficients(s, θ)), s.seen)[s.at]
 end
 
 # Partial autocorrelations become the coefficients of the model.
@@ -197,8 +202,9 @@ end
 _simulate(s, θ, z) = simulate(s.model, Base.structdiff(θ, (; z = nothing)), z)
 
 # Each series is taken around its own average, so that the intercept is the
-# average level.
-_centred(x::AbstractVector) = x .- sum(x) / length(x)
-_centred(x::AbstractMatrix) = x .- sum(x; dims = 2) ./ size(x, 2)
+# average level. Steps to come would move the past, so they do not count.
+_centred(x::AbstractVector, seen) = x .- sum(x[seen]) / length(seen)
+_centred(x::AbstractMatrix, seen) =
+    x .- sum(x[:, seen]; dims = 2) ./ length(seen)
 
 end
