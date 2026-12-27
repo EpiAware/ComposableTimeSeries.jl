@@ -984,6 +984,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [0.1, 0.4, 0.3], series, [2.0], [-1.0]
     )
     fitted!(
+        "ARIMA(1, 1, 1) of an input alone",
+        function (x, w, e, h)
+            θ = (φ = x[1:1], θ = x[2:2])
+            path = simulate(
+                arima, θ, nothing; input = exp(x[3]) .* e,
+                history = (h, nothing, h)
+            )
+            return sum(w .* path)
+        end,
+        [0.4, 0.3, 0.1], series, randn(rng, length(series)), [0.5]
+    )
+    fitted!(
         "ARIMA(1, 1, 1) forecast",
         (x, y, ε, h1, h2, h3) ->
         _forecast_from(x, arima, y, ε, (h1, h2, h3)),

@@ -552,7 +552,7 @@ end
         o::Observed, θ, ε, u; input = nothing, history = nothing,
         operators = nothing
     )
-    _check_parameters(o, θ)
+    _check_parameters(o, θ, ε)
     ops = operators === nothing ? build(o.block, θ) : operators
     return _simulate_observed(
         o.block, o, θ, ε, u, input, _attach_history(o, history), ops

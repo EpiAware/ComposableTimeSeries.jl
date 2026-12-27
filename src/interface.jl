@@ -173,7 +173,8 @@ ranges would.
   [`parameter_space`](@ref).
   One with no values, such as `θ` of an `ARIMA(1, 0, 0)`, can be left out.
 - `ε`: the standard draws, a vector with one per step, or `nothing`.
-  A block without noise takes `nothing` and needs `input`.
+  With `nothing` the block adds no noise, needs `input`, and the noise scale can
+  be left out of `θ`.
 
 # Keyword Arguments
 - `input`: a series added to the noise before the forward operator, or
@@ -221,7 +222,7 @@ simulate(AR(1), θ, [0.0]; history = state)
         block::AbstractBlock, θ, ε; input = nothing, history = nothing,
         operators = nothing, record = nothing
     )
-    _check_parameters(block, θ)
+    _check_parameters(block, θ, ε)
     ops = operators === nothing ? build(block, θ) : operators
     h = _attach_history(block, history)
     return _record(block, θ, ε, input, h, ops, record)

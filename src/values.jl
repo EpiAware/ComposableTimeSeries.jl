@@ -4,16 +4,24 @@
 
 # An error for a name that is not a parameter, unless `open`, and for a missing
 # parameter, unless it has no values, such as `θ` of an `ARIMA(1, 0, 0)`.
+# Without draws, `ε = nothing`, the noise scale is not read and can be missing.
 # Names are compared by type, so this costs nothing when they match.
-function _check_parameters(model, θ::NamedTuple, open::Bool = false)
+function _check_parameters(model, θ::NamedTuple, ε = (), open::Bool = false)
     names, given = _parameter_names(model), Val(keys(θ))
     open || _check_known(_without(given, names), names)
-    _check_missing(_without(names, given), names, model)
-    return _check_sum(_inner_sum(model), θ)
+    _unscaled(model, ε) ||
+        _check_missing(_without(names, given), names, model)
+    return _check_sum(_inner_sum(model), θ, ε)
 end
-_check_parameters(model, θ, open::Bool = false) = throw(
+_check_parameters(model, θ, ε = (), open::Bool = false) = throw(
     ArgumentError("the parameter values are a named tuple, got a $(typeof(θ))")
 )
+
+_unscaled(model, ε) = false
+_unscaled(model, ::Nothing) = nnoise(model) > 0
+_unscaled(o::Observed, ε::Nothing) = _unscaled(o.block, ε)
+# These cannot run without draws.
+_unscaled(::_StateBlock, ::Nothing) = false
 
 function _parameter_names(model)
     T = Base.promote_op(parameter_space, typeof(model))
@@ -54,9 +62,14 @@ _inner_sum(model) = nothing
 _inner_sum(s::Sum) = s
 _inner_sum(m::Union{Replicate, Regression, Loaded, Observed}) =
     _inner_sum(m.block)
-_check_sum(::Nothing, θ) = nothing
-_check_sum(s::Sum, θ) =
-    foreach(_check_parameters, values(s.blocks), values(θ[keys(s.blocks)]))
+_check_sum(::Nothing, θ, ε) = nothing
+function _check_sum(s::Sum, θ, ε)
+    K = keys(s.blocks)
+    es = map(k -> _draws_of(ε, k), K)
+    return foreach(_check_parameters, values(s.blocks), values(θ[K]), es)
+end
+_draws_of(ε, k) = ()
+_draws_of(ε::NamedTuple, k) = get(ε, k, ())
 
 # == history ==
 

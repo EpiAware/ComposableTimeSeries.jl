@@ -124,7 +124,7 @@ true
     )
     _check_filter(filter, noise, input, history, operators, cov, mean)
     # A noise model can read parameters of its own.
-    _check_parameters(model, θ, noise !== nothing)
+    _check_parameters(model, θ, (), noise !== nothing)
     _check_priors(priors, θ)
     ops = operators === nothing ? build(model, θ) : operators
     return _bound(
