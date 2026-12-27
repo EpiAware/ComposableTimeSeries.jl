@@ -36,6 +36,26 @@ end
     @test reconstruct_rows(trend, draws)[1] == 0
 end
 
+@testitem "An autoregression can start from its own spread" setup =
+    [Parts] begin
+    scales = (φ = [0.5, 0.3], σ = 0.7)
+    model = part(AR(2); length = 40, priors = scales, history = :stationary)
+    # As many draws as values. The path is linear in them, so this is its
+    # covariance.
+    A = reduce(hcat, [reconstruct_rows(model, i .== 1:40) for i in 1:40])
+    V = A * A'
+    # From the Yule-Walker equations.
+    γ₀ = 0.49 * 0.7 / (1.3 * (0.7^2 - 0.5^2))
+    @test all(V[t, t] ≈ γ₀ for t in 1:40)
+    @test all(V[t, t + 1] ≈ γ₀ * 0.5 / 0.7 for t in 1:39)
+    @test_throws "only an `AR` with noise" part(
+        RandomWalk(); length = 5, priors = (; σ = 1), history = :stationary
+    )
+    @test_throws "or is `:stationary`" part(
+        AR(1); length = 5, priors = (φ = 0.5, σ = 1), history = :zero
+    )
+end
+
 @testitem "Coefficients have priors on their partial autocorrelations" setup =
     [Parts] begin
     model = ARIMA(2, 1, 0; stationary = true)

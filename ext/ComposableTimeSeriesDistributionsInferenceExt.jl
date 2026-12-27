@@ -10,12 +10,14 @@ model as a part of a larger one, which draws its parameters and its path.
 """
 module ComposableTimeSeriesDistributionsInferenceExt
 
-using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, BoundModel,
-    Sum, nnoise, parameter_space, simulate, _PartialAutocorrelations,
-    _draw_size, _durbin_levinson, _no_draws, _partials, _support
+using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
+    BoundModel, Sum, nnoise, parameter_space, simulate,
+    _PartialAutocorrelations, _draw_size, _durbin_levinson, _no_draws,
+    _partials, _stationary_start, _support
 using Distributions: Normal, UnivariateDistribution, mean, median,
     product_distribution
 using DistributionsInference: DistributionsInference
+using EpiAwareADTools: psd_sqrt
 using TransformVariables: dimension
 import DistributionsInference: parameter_rows, reconstruct_rows
 
@@ -175,6 +177,48 @@ struct Leaf{N, F, P, T}
     partial::T
 end
 
+@doc raw"""
+    to_wren(model; length, priors, history = nothing)
+    to_turing(model; length, priors, history = nothing)
+
+A series as a part of a larger Wren.jl or Turing.jl model, which draws the
+parameters and the steps of `model` and returns its path.
+
+Write `walk = trend ~ part` in Wren, or `trend ~ to_submodel(part)` in Turing.
+Build the part once, outside the larger model, and pass it in.
+The parameters are named after it, as in `trend.σ`, and so are the standard
+draws, `trend.z`.
+In a sum of blocks each has names of its own, as in `trend.walk.σ`.
+
+A path starts at a fixed value, and has one step fewer than its length:
+
+- A random walk starts at its `history`, zero unless given.
+- An autoregression, an ARIMA or an ETS takes its first step from its `history`
+  without noise, so it starts at zero unless one is given.
+  With `history = :stationary` an [`AR`](@ref ComposableTimeSeries.AR) starts
+  anywhere in its stationary distribution.
+- An [`HSGP`](@ref ComposableTimeSeries.HSGP) has no first step, and varies
+  around zero.
+
+# Arguments
+- `model`: any model with noise of its own, or an `HSGP`.
+
+# Keyword Arguments
+- `length`: the number of values in the path.
+- `priors`: a named tuple with a distribution for each parameter, or a number to
+  hold it fixed.
+  An array gives one for each element.
+  Priors on stationary or invertible coefficients are on their partial
+  autocorrelations, in (-1, 1).
+- `history`: the values before the first step, as for
+  [`simulate`](@ref ComposableTimeSeries.simulate), or `:stationary`.
+
+# Examples
+
+```julia
+part = to_wren(RandomWalk(); length = 60, priors = (; σ = Exponential(0.2)))
+```
+"""
 DistributionsInference.to_wren(model::AbstractBlock; kwargs...) =
     DistributionsInference.to_wren(_path(model; kwargs...))
 DistributionsInference.to_turing(model::AbstractBlock; kwargs...) =
@@ -182,21 +226,34 @@ DistributionsInference.to_turing(model::AbstractBlock; kwargs...) =
 
 function _path(model; length::Integer, priors = (;), history = nothing)
     length >= 2 || throw(ArgumentError("a path needs at least two steps"))
-    return Path(model, _leaves(model, priors, length, ""), history, Int(length))
+    _check_start(model, history)
+    free = history === :stationary ? length : length - 1
+    leaves = _leaves(model, priors, length, free, "")
+    return Path(model, leaves, history, Int(length))
 end
+_check_start(model, history) = nothing
+_check_start(::AR{true}, history::Symbol) = _check_start(history)
+function _check_start(model, history::Symbol)
+    _check_start(history)
+    throw(ArgumentError("only an `AR` with noise can start `:stationary`"))
+end
+_check_start(history::Symbol) = history === :stationary || throw(
+    ArgumentError("`history` holds past values or is `:stationary`")
+)
 
-function _leaves(s::Sum, priors, n, name)
+function _leaves(s::Sum, priors, n, free, name)
     _check_names(priors, keys(s.blocks), name)
     return map(s.blocks, NamedTuple{keys(s.blocks)}(keys(s.blocks))) do b, k
-        _leaves(b, get(priors, k, (;)), n, "$name$k.")
+        _leaves(b, get(priors, k, (;)), n, free, "$name$k.")
     end
 end
-function _leaves(model, priors, n, name)
+# `free` steps of the `n` have a draw.
+function _leaves(model, priors, n, free, name)
     space = parameter_space(model)
     # A parameter with no values, such as `θ` of an `ARIMA(1, 1, 0)`, is left
     # out.
     used = filter(k -> dimension(space[k]) > 0, keys(space))
-    draws = _path_draws(model, n)
+    draws = _path_draws(model, n, free)
     _check_names(priors, (used..., keys(draws)...), name)
     leaves = map(k -> _leaf(space[k], k, priors, name), used)
     return merge(NamedTuple{used}(leaves), draws)
@@ -218,9 +275,7 @@ function _check_names(priors, names, name)
     return nothing
 end
 
-# The first draw is zero, so that a path starts from its history: a random walk
-# at the value before it, which is zero unless given.
-function _path_draws(model, n)
+function _path_draws(model, n, free)
     if nnoise(model) == 0
         _no_draws(model, n) === nothing && throw(
             ArgumentError(
@@ -230,7 +285,7 @@ function _path_draws(model, n)
         )
         return (;)
     end
-    size = _draw_size(model, n - 1)
+    size = _draw_size(model, free)
     return (; z = Leaf(size, nothing, _LINE_PRIOR, _LINE, nothing))
 end
 const _LINE = (-Inf, Inf)
@@ -298,6 +353,8 @@ _centre_array(prior, n) = mean(prior)
 
 function reconstruct_rows(p::Path, x::AbstractVector)
     θ, _ = _read(p.leaves, x, firstindex(x))
+    p.history === :stationary &&
+        return _stationary_path(p.model, _parameters(p.model, θ), θ.z)
     return simulate(
         p.model, _parameters(p.model, θ), _path_z(p.model, θ, p.n);
         p.history
@@ -332,6 +389,15 @@ _parameters(model, θ) = Base.structdiff(θ, (; z = nothing))
 _parameters(s::Sum, θ) = map(_parameters, s.blocks, θ)
 _path_z(model, θ, n) = haskey(θ, :z) ? _from_zero(θ.z) : n
 _path_z(s::Sum, θ, n) = map((b, t) -> _path_z(b, t, n), s.blocks, θ)
+# The first values of an autoregression from their joint stationary
+# distribution, and the rest after them.
+function _stationary_path(model, θ, z)
+    p = model.p
+    covariance, _ = _stationary_start(model, θ)
+    start = psd_sqrt(covariance) * z[1:p]
+    return vcat(start, simulate(model, θ, z[(p + 1):end]; history = start))
+end
+# The first draw is zero, so that a path starts from its history.
 _from_zero(z::AbstractVector) = vcat(zero(eltype(z)), z)
 _from_zero(z::AbstractMatrix) = hcat(zeros(eltype(z), size(z, 1)), z)
 

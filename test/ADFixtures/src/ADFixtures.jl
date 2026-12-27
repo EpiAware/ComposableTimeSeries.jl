@@ -1003,6 +1003,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (name, model, priors) in (
             ("RandomWalk()", RandomWalk(), (; σ = positive)),
             (
+                "AR(2) from its own spread", AR(2; stationary = true),
+                (σ = positive, φ = Uniform(-1, 1)),
+            ), (
                 "ARIMA(2, 1, 0; stationary = true)",
                 ARIMA(2, 1, 0; stationary = true),
                 (σ = 0.5, φ = Uniform(-1, 1)),
@@ -1015,8 +1018,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 (walk = (; σ = positive), curve = (ℓ = positive, σ = 0.4)),
             ),
         )
+        history = model isa AR ? :stationary : nothing
+        part = to_wren(model; length = 10, priors, history)
         larger = Wren.VecModel(
-            _larger(to_wren(model; length = 10, priors), sin.(1:10)),
+            _larger(part, sin.(1:10)),
             AutoForwardDiff()
         )
         scenario!(
