@@ -206,8 +206,8 @@ end
 # and gives a wrong gradient with no error.
 @testitem "Untyped globals passed by keyword" tags =
     [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
-    using ComposableTimeSeries: AR, LocalLevelModel, forecast, innovations,
-        linear_gaussian, link, observe, simulate
+    using ComposableTimeSeries: AR, LocalLevelModel, WhiteNoise, add, forecast,
+        innovations, linear_gaussian, link, observe, simulate
     using ADFixtures: AutoEnzyme, AutoForwardDiff, KalmanFilter, Normal,
         Poisson, logpdf
     using DifferentiationInterface: gradient
@@ -222,6 +222,11 @@ end
     const ar, level, filter = AR(1), LocalLevelModel(), KalmanFilter()
     const counted = observe(link(AR(1), exp), (μ, θ) -> Poisson(μ))
     const seen = observe(AR(1), (μ, θ) -> Normal(μ, 1))
+    # A sum, with its draws or its parameters as globals.
+    const both = add(ar = AR(2), noise = WhiteNoise())
+    draws = (ar = y, noise = input)
+    fixed = (ar = (φ = [0.4, -0.3], σ = 1.2), noise = (; σ = 0.7))
+    θ_both(x) = (ar = (φ = x, σ = 1.2), noise = (; σ = x[1]))
     θ(x) = (φ = [x[1]], σ = x[2])
     θ_level(x) = (level = (; σ = x[1]), irregular = (; σ = x[2]))
     filtered(x) = level(θ_level(x); filter, cov = [1.3 0.0; 0.0 0.9])
@@ -241,6 +246,8 @@ end
                 x -> started(linear_gaussian(level, θ_level(x); cov, mean)),
                 x -> total(forecast(ar(θ(x)), y, ahead; input = ahead)),
                 x -> total(forecast(filtered(x), y, steps; ε0)),
+                x -> total(simulate(both, θ_both(x), draws)),
+                x -> total(simulate(both, fixed, (ar = x, noise = 2 .* x))),
             ), mode in modes
         @test right(f, mode)
     end

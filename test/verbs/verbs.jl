@@ -268,7 +268,8 @@ end
 
 @testitem "Parameter values are checked against the model" setup =
     [VerbLoops] begin
-    using ComposableTimeSeries: WhiteNoise, build, VAR
+    using ComposableTimeSeries: DummySeasonal, TrigSeasonal,
+        WhiteNoise, build, VAR
     ε = randn(StableRNG(12), 20)
     short, full = (σ = 1.2, φ = [0.6]), (θ = Float64[], σ = 1.2, φ = [0.6])
     model = ARIMA(1, 0, 0)
@@ -298,6 +299,26 @@ end
         (ar = (; φ = [0.6]), noise = (; σ = 1.0))
     )
     @test_throws "no value for `noise`" both((; ar = short))
+    # Without draws nothing reads the noise scale.
+    arima = ARIMA(1, 1, 1)
+    given = (φ = [0.6], θ = [0.3])
+    scaled = (; given..., σ = 2.0)
+    @test (@inferred simulate(arima, given, nothing; input = ε)) ==
+        simulate(arima, scaled, nothing; input = ε)
+    for block in (RandomWalk(), WhiteNoise(), DummySeasonal(4))
+        @test simulate(block, (;), nothing; input = ε) ==
+            simulate(block, (; σ = 2.0), nothing; input = ε)
+    end
+    ups = (ar = (; φ = [0.6]), noise = (;))
+    @test simulate(both, ups, (ar = nothing, noise = nothing); input = ε) ==
+        simulate(AR(1), (; φ = [0.6]), nothing; input = ε) .+ ε
+    counts = observe(AR(1), (μ, θ) -> Poisson(exp(μ)))
+    u = fill(0.5, length(ε))
+    @test simulate(counts, (; φ = [0.6]), nothing, u; input = ε) ==
+        simulate(counts, short, nothing, u; input = ε)
+    @test_throws "no value for `σ`" simulate(arima, given, ε)
+    @test_throws "φ" simulate(AR(1), (;), nothing; input = ε)
+    @test_throws "no value for `σ`" simulate(TrigSeasonal(4), (;), nothing)
     # A noise model can read more.
     wide = AR(1)((; short..., ν = 2.0); noise = θ -> Normal(0, θ.σ * θ.ν))
     @test logpdf(wide, y) ≈ logpdf(AR(1)((σ = 2.4, φ = [0.6])), y)
