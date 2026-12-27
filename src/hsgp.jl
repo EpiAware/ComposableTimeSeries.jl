@@ -251,7 +251,7 @@ _runs_operators(::_HSGP) = false
 
 function build(b::_HSGP, θ)
     T = _precision(θ.β)
-    ω = _convert(T, _frequencies(_ready(b.basis)))
+    ω = _frequencies(T, _ready(b.basis), b.series)
     scale = _convert(T, _scales(b, ω, θ.ℓ, θ.σ))
     return (forward = scale, inverse = nothing)
 end
@@ -266,6 +266,13 @@ end
     weights = scale .* _check_weights(b, θ.β)
     return _path(weights, table, _ready(b.basis), _steps(b, ε, history))
 end
+# The frequencies in the float type `T`, as a row for replicated series. The
+# extensions mark all of this as constant for a stored basis, as Enzyme needs
+# runtime activity for a step outside that hands a constant array on.
+_frequencies(::Type{T}, basis, ::Nothing) where {T} =
+    _convert(T, _frequencies(basis))
+_frequencies(::Type{T}, basis, series) where {T} =
+    permutedims(_frequencies(T, basis, nothing))
 # A block that holds a real number has the grid of a fixed basis alone.
 _ready(basis) = basis
 _ready(grid::_Grid{true}) = _store(grid)
@@ -340,14 +347,14 @@ function _steps(::_HSGP, ε, history)
     )
 end
 
-# The weight of each basis function, as a row for replicated series, which can
-# each have their own `ℓ` and `σ`. At angular frequency `ω` and length scale `ℓ`
-# the density is `ℓ S(ℓ ω / 2π)`.
+# The weight of each basis function, a row like `ω` for replicated series, which
+# can each have their own `ℓ` and `σ`. At angular frequency `ω` and length scale
+# `ℓ` the density is `ℓ S(ℓ ω / 2π)`.
 _scales(b::_HSGP{D, Nothing}, ω, ℓ, σ) where {D} =
     _scales(b.density, ω, ℓ, σ)
 function _scales(b::_HSGP, ω, ℓ, σ)
     foreach(x -> _check_shared(b, x), (ℓ, σ))
-    return _scales(b.density, permutedims(ω), ℓ, σ)
+    return _scales(b.density, ω, ℓ, σ)
 end
 function _scales(density, ω, ℓ, σ)
     scale, width = σ .* sqrt.(ℓ), ℓ ./ _precision(ℓ)(2π)
