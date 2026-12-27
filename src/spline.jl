@@ -35,6 +35,8 @@ step, and at the last one at the last step.
 It has no parameters, no noise and no inverse, so a model with one has no
 likelihood of its own.
 Score observations of it with [`observe`](@ref).
+Its basis is worked out once and kept, so a model can build the block on each
+call.
 
 # Arguments
 - `n`: the number of steps.
