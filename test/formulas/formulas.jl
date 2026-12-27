@@ -105,6 +105,30 @@ end
     @test effects(f, [(; week = 0.1 * i) for i in 1:6])(θ) == whole
 end
 
+@testitem "Steps to come leave the past as it was" setup = [Formulas] begin
+    past, all = ages[1:8], ages
+    models = (
+        (RandomWalk(), (; σ = 0.4), (; z = many)),
+        (AR(1; stationary = true), (φ = [0.6], σ = 0.4), (; z = many)),
+        (ETS(:A, :A, :N), (α = 0.5, β = 0.1, σ = 0.4), (; z = many)),
+        (
+            HSGP(Matern32Kernel(); m = 6, n = 4, ahead = 2), (ℓ = 2.0, σ = 1.0),
+            (; β = many),
+        ),
+    )
+    for (trend, θ, draws) in models
+        f = @formula(mu ~ 1 + (trend(week) | age))
+        alone = effects(f, past)
+        longer = effects(f, past; levels = all)
+        # An HSGP has weights in place of draws, the same for any steps.
+        early = haskey(draws, :z) ? (; z = many[:, 1:4]) : draws
+        value = alone((fixed = [0.3], trend_age = (; θ..., early...)))
+        θs = (fixed = [0.3], trend_age = (; θ..., draws...))
+        @test longer(θs) ≈ value
+        @test effects(longer, all)(θs)[1:8] ≈ value
+    end
+end
+
 @testitem "A formula with a series is fitted like any other" setup =
     [Formulas] begin
     using DistributionsInference: logdensity, reconstruct_rows, to_logdensity
