@@ -127,3 +127,13 @@ end
 _has_history(n::Integer) = n > 0
 _has_history(ns) = any(_has_history, values(ns))
 _count(n, one) = "$n $one$(n == 1 ? "" : "s")"
+
+# == support ==
+
+# The support of each element: the image of ±Inf under its transformation.
+function _support(t)
+    x = as((; value = t))
+    n = dimension(x)
+    lower, upper = transform(x, fill(-Inf, n)), transform(x, fill(Inf, n))
+    return lower.value, upper.value
+end
