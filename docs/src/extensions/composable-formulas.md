@@ -87,7 +87,7 @@ draw(
 - The steps run from the first time to the last, at the smallest gap between two of them, and a step can have no row.
   Times are numbers or dates.
 - With `stationary = true` or `invertible = true` the coefficients of the formula are partial autocorrelations, which lie in (-1, 1).
-- An [`HSGP`](@ref ComposableTimeSeries.HSGP) has to be built for as many steps as the formula has.
+- An [`HSGP`](@ref ComposableTimeSeries.HSGP) covers a fixed number of steps: `n` for those with data, and `ahead` for those to forecast.
 - Write a sum of blocks as a term for each block.
 
 ## Public API
