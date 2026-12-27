@@ -14,8 +14,8 @@ using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
     BoundModel, Sum, nnoise, parameter_space, simulate,
     _PartialAutocorrelations, _draw_size, _durbin_levinson, _no_draws,
     _partials, _stationary_start, _support
-using Distributions: Normal, UnivariateDistribution, mean, median,
-    product_distribution
+using Distributions: Distribution, Normal, UnivariateDistribution, mean,
+    median, product_distribution
 using DistributionsInference: DistributionsInference
 using EpiAwareADTools: psd_sqrt
 using TransformVariables: dimension
@@ -157,14 +157,16 @@ end
 
 # == a model as a part of a larger one ==
 
-# A path of `n` steps, whose parameters and standard draws `z` have priors.
-# `leaves` has a `Leaf` for each, under the name of its block in a sum.
-struct Path{B, L <: NamedTuple, H}
+# A path of `n` steps, whose parameters and standard draws `z` have priors, as
+# its `history` can. `leaves` has a `Leaf` for each, under the name of its block
+# in a sum. A `Stationary` path draws its first values.
+struct Path{Stationary, B, L <: NamedTuple}
     model::B
     leaves::L
-    history::H
     n::Int
 end
+Path{S}(model, leaves, n) where {S} =
+    Path{S, typeof(model), typeof(leaves)}(model, leaves, n)
 Base.show(io::IO, p::Path) = print(io, p.model, "; length = ", p.n)
 
 # One parameter: its size, the values that hold it fixed or `nothing`, its
@@ -175,6 +177,10 @@ struct Leaf{N, F, P, T}
     prior::P
     support::Tuple{Float64, Float64}
     partial::T
+end
+# The history of a block, held as it is given.
+struct Given{H}
+    history::H
 end
 
 @doc raw"""
@@ -212,6 +218,8 @@ A path starts at a fixed value, and has one step fewer than its length:
   autocorrelations, in (-1, 1).
 - `history`: the values before the first step, as for
   [`simulate`](@ref ComposableTimeSeries.simulate), or `:stationary`.
+  With a distribution in place of each value the path draws its start, as
+  `trend.history`.
 
 # Examples
 
@@ -227,9 +235,12 @@ DistributionsInference.to_turing(model::AbstractBlock; kwargs...) =
 function _path(model; length::Integer, priors = (;), history = nothing)
     length >= 2 || throw(ArgumentError("a path needs at least two steps"))
     _check_start(model, history)
-    free = history === :stationary ? length : length - 1
-    leaves = _leaves(model, priors, length, free, "")
-    return Path(model, leaves, history, Int(length))
+    stationary = history === :stationary
+    free = stationary ? length : length - 1
+    leaves = _leaves(
+        model, priors, stationary ? nothing : history, length, free, ""
+    )
+    return Path{stationary}(model, leaves, Int(length))
 end
 _check_start(model, history) = nothing
 _check_start(::AR{true}, history::Symbol) = _check_start(history)
@@ -241,14 +252,16 @@ _check_start(history::Symbol) = history === :stationary || throw(
     ArgumentError("`history` holds past values or is `:stationary`")
 )
 
-function _leaves(s::Sum, priors, n, free, name)
+function _leaves(s::Sum, priors, history, n, free, name)
     _check_names(priors, keys(s.blocks), name)
+    starts = history === nothing ? (;) : history
     return map(s.blocks, NamedTuple{keys(s.blocks)}(keys(s.blocks))) do b, k
-        _leaves(b, get(priors, k, (;)), n, free, "$name$k.")
+        start = get(starts, k, nothing)
+        _leaves(b, get(priors, k, (;)), start, n, free, "$name$k.")
     end
 end
 # `free` steps of the `n` have a draw.
-function _leaves(model, priors, n, free, name)
+function _leaves(model, priors, history, n, free, name)
     space = parameter_space(model)
     # A parameter with no values, such as `θ` of an `ARIMA(1, 1, 0)`, is left
     # out.
@@ -256,7 +269,23 @@ function _leaves(model, priors, n, free, name)
     draws = _path_draws(model, n, free)
     _check_names(priors, (used..., keys(draws)...), name)
     leaves = map(k -> _leaf(space[k], k, priors, name), used)
-    return merge(NamedTuple{used}(leaves), draws)
+    return merge(NamedTuple{used}(leaves), _start_leaf(history), draws)
+end
+# A prior for each past value in place of the values. A chain has a history for
+# each block.
+_start_leaf(::Nothing) = (;)
+_start_leaf(history) = (; history = _history_leaf(history))
+_history_leaf(history) = Given(history)
+_history_leaf(history::Tuple) = map(_history_leaf, history)
+function _history_leaf(history::AbstractArray)
+    any(h -> h isa Distribution, history) || return Given(history)
+    all(h -> h isa UnivariateDistribution, history) || throw(
+        ArgumentError(
+            "`history` has a number for every past value, or a distribution " *
+                "for every one"
+        )
+    )
+    return Leaf(size(history), nothing, history, _LINE, nothing)
 end
 function _check_names(priors, names, name)
     priors isa NamedTuple || throw(
@@ -331,6 +360,11 @@ function _leaf_rows!(out, name, leaves::NamedTuple)
     foreach(k -> _leaf_rows!(out, "$name$k.", leaves[k]), keys(leaves))
     return out
 end
+function _leaf_rows!(out, name, leaves::Tuple)
+    foreach(i -> _leaf_rows!(out, "$(chop(name))$i.", leaves[i]), keys(leaves))
+    return out
+end
+_leaf_rows!(out, name, ::Given) = out
 function _leaf_rows!(out, name, l::Leaf)
     l.fixed === nothing || return out
     prior = _joint(l.prior, l.size)
@@ -351,13 +385,14 @@ _centre_array(prior::UnivariateDistribution, n) = fill(median(prior), n)
 _centre_array(prior::AbstractArray, n) = map(median, vec(prior))
 _centre_array(prior, n) = mean(prior)
 
-function reconstruct_rows(p::Path, x::AbstractVector)
+function reconstruct_rows(
+        p::Path{Stationary}, x::AbstractVector
+    ) where {Stationary}
     θ, _ = _read(p.leaves, x, firstindex(x))
-    p.history === :stationary &&
-        return _stationary_path(p.model, _parameters(p.model, θ), θ.z)
+    Stationary && return _stationary_path(p.model, _parameters(p.model, θ), θ.z)
     return simulate(
         p.model, _parameters(p.model, θ), _path_z(p.model, θ, p.n);
-        p.history
+        history = _path_history(p.model, θ)
     )
 end
 function _read(leaves::NamedTuple{K}, x, i) where {K}
@@ -372,6 +407,7 @@ function _read(leaves::Tuple, x, i)
 end
 # A fixed array is copied, as Enzyme needs runtime activity for a constant one
 # beside the parameters.
+_read(g::Given, x, i) = g.history, i
 _read(l::Leaf{0}, x, i) = l.fixed, i
 _read(l::Leaf, x, i) = copy(l.fixed), i
 _read(::Leaf{0, Nothing}, x, i) = x[i], i + 1
@@ -385,8 +421,11 @@ _shaped(::Nothing, v, ::Dims{1}) = v
 _shaped(::Nothing, v, size) = reshape(v, size)
 _shaped(::Nothing, v::Real, ::Tuple{}) = v
 
-_parameters(model, θ) = Base.structdiff(θ, (; z = nothing))
+_parameters(model, θ) =
+    Base.structdiff(θ, (z = nothing, history = nothing))
 _parameters(s::Sum, θ) = map(_parameters, s.blocks, θ)
+_path_history(model, θ) = get(θ, :history, nothing)
+_path_history(s::Sum, θ) = map(_path_history, s.blocks, θ)
 _path_z(model, θ, n) = haskey(θ, :z) ? _from_zero(θ.z) : n
 _path_z(s::Sum, θ, n) = map((b, t) -> _path_z(b, t, n), s.blocks, θ)
 # The first values of an autoregression from their joint stationary

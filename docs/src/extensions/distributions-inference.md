@@ -96,7 +96,7 @@ nothing # hide
 - Build the part once, outside the model, and pass it in.
 - The parameters are named after the part, here `trend.σ`, and the standard draws are `trend.z`.
 - The path starts from its `history`, zero unless given, so the walk does not compete with `start` for the level.
-  `history = [2.0]` starts it from 2, and `history = :stationary` starts an `AR` from its own spread.
+  `history = [2.0]` starts it from 2, `history = [Normal(2, 1)]` draws the start, and `history = :stationary` starts an `AR` from its own spread.
 - A number in `priors` holds a parameter fixed, as in `priors = (; σ = 0.1)`.
 - Any model of one series works, and so does a sum, whose priors are named tuples under the names of its blocks.
 

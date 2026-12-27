@@ -36,6 +36,40 @@ end
     @test reconstruct_rows(trend, draws)[1] == 0
 end
 
+@testitem "A path can draw its start" setup = [Parts] begin
+    walk = part(
+        RandomWalk(); length = 5, priors = (; σ = 1), history = [Normal(3, 2)]
+    )
+    @test names(walk) == [:history, :z]
+    @test logpdf(parameter_rows(walk)[1].prior, [2.5]) ≈
+        logpdf(Normal(3, 2), 2.5)
+    @test (@inferred reconstruct_rows(walk, [2.5; z])) ≈ 2.5 .+ [0; cumsum(z)]
+    # The level and the slope of exponential smoothing.
+    model, θ = ETS(:A, :A, :N), (α = 0.5, β = 0.1, σ = 0.4)
+    start = [Normal(1, 0.8); Normal(0, 0.1);;]
+    smooth = part(model; length = 5, priors = θ, history = start)
+    @test reconstruct_rows(smooth, [1.2; 0.3; z]) ≈
+        simulate(model, θ, [0; z]; history = [1.2; 0.3;;])
+    # A chain has a history for each block, given or drawn.
+    arima, φ = ARIMA(1, 1, 0), (φ = 0.5, σ = 1.0)
+    chained = part(
+        arima; length = 5, priors = φ, history = ([0.2], [Normal()])
+    )
+    @test names(chained) == [:history2, :z]
+    @test reconstruct_rows(chained, [2.0; z]) ≈ simulate(
+        arima, (φ = [0.5], σ = 1.0), [0; z]; history = ([0.2], [2.0])
+    )
+    both = part(
+        add(a = RandomWalk(), b = RandomWalk()); length = 5,
+        priors = (a = (; σ = 1), b = (; σ = 2)), history = (; b = [Normal()])
+    )
+    @test names(both) == Symbol.(["a.z", "b.history", "b.z"])
+    @test reconstruct_rows(both, [z; 2.0; z]) ≈ 2 .+ 3 .* [0; cumsum(z)]
+    @test_throws "a distribution for every one" part(
+        AR(2); length = 5, priors = (φ = 0.1, σ = 1), history = [1.0, Normal()]
+    )
+end
+
 @testitem "An autoregression can start from its own spread" setup =
     [Parts] begin
     scales = (φ = [0.5, 0.3], σ = 0.7)
