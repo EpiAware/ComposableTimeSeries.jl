@@ -146,6 +146,19 @@ end
     end
 end
 
+@testitem "Changepoints run on device arrays" setup = [Devices] begin
+    using ComposableTimeSeries: Changepoints, RandomWalk, chain
+    steps = chain(RandomWalk(), Changepoints(30; every = 9))
+    ε = randn(StableRNG(3), 4, 4)
+    θ = (; σ = 0.4, delay = exp.(randn(StableRNG(4), 9, 3)))
+    for (model, draws) in ((steps, ε[1, :]), (replicate(steps, 4), ε))
+        operators = adapt(JLArray, build(model, θ))
+        y = simulate(model, θ, JLArray(draws); operators)
+        @test y isa JLArray
+        @test Array(y) ≈ simulate(model, θ, draws)
+    end
+end
+
 @testitem "An HSGP runs on device arrays" setup = [Devices] begin
     using ComposableTimeSeries: HSGP
     using KernelFunctions: Matern32Kernel

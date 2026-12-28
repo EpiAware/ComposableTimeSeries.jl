@@ -17,8 +17,10 @@ using TransformVariables: dimension, transform
 # from the first to the last with data, and the groups with a series each.
 struct SeriesTerm{B, P}
     model::B
-    # Whether the groups run one by one, for a model that `replicate` refuses.
+    # Whether the groups run one by one, for a model that `replicate` refuses
+    # or for parameters that differ between them, which `own` names.
     apart::Bool
+    own::Tuple{Vararg{Symbol}}
     parameters::P
     column::Symbol
     steps::AbstractRange
@@ -29,19 +31,25 @@ end
 
 # What the values need for the rows of a table. `space` has the transformation
 # of each parameter that is a partial autocorrelation, and `at` the place of
-# each row in the path.
-struct SeriesNumbers{Apart, B, K <: NamedTuple}
+# each row in the path. With `Apart`, each group has a row of each parameter in
+# `Own`.
+struct SeriesNumbers{Apart, Own, B, K <: NamedTuple}
     model::B
     space::K
+    groups::Int
     n::Int
     seen::UnitRange{Int}
     at::Vector{Int}
 end
-SeriesNumbers{Apart}(model, space, rest...) where {Apart} =
-    SeriesNumbers{Apart, typeof(model), typeof(space)}(model, space, rest...)
+function SeriesNumbers{Apart, Own}(model, space, rest...) where {Apart, Own}
+    return SeriesNumbers{Apart, Own, typeof(model), typeof(space)}(
+        model, space, rest...
+    )
+end
 
 function ComposableFormulas.read_term(
-        model::AbstractBlock, columns, data, known, group = nothing
+        model::AbstractBlock, columns, data, known, group = nothing;
+        separate::Tuple{Vararg{Symbol}} = ()
     )
     length(columns) == 1 && only(columns) isa Symbol || throw(
         ArgumentError(
@@ -61,31 +69,56 @@ function ComposableFormulas.read_term(
         map(v -> _step(v, first(steps), step(steps)), extrema(data[column]))...
     )
     levels = group === nothing ? [nothing] : unique(known[group])
-    apart = group !== nothing && _vector_state(model)
-    several = group === nothing || apart ? model :
-        replicate(model, length(levels))
-    draws = _draws(several, length(steps), apart ? length(levels) : 0)
+    S = length(levels)
+    apart = group !== nothing && (_vector_state(model) || !isempty(separate))
+    several = group === nothing || apart ? model : replicate(model, S)
+    draws = _draws(several, length(steps), apart ? S : 0)
     # A parameter with no values, such as `θ` of an `ARIMA(1, 1, 0)`, is left
     # out.
     space = parameter_space(several)
     used = filter(k -> dimension(space[k]) > 0, keys(space))
+    _check_separate(separate, used)
+    own = apart ? _own(model, separate, used, S) : ()
     parameters = merge(
-        NamedTuple{used}(map(k -> _parameter(space[k], k), used)), draws
+        NamedTuple{used}(
+            map(k -> _parameter(space[k], k, k in own ? (S,) : ()), used)
+        ), draws
     )
     return SeriesTerm(
-        several, apart, parameters, column, steps, seen, group, levels
+        several, apart, own, parameters, column, steps, seen, group, levels
     )
 end
 
-_parameter(t::_PartialAutocorrelations, name) =
-    Parameter(t.p; lower = -1, upper = 1)
-function _parameter(t, name)
+function _check_separate(separate, names)
+    i = findfirst(!in(names), separate)
+    i === nothing || throw(
+        ArgumentError(
+            "`separate` names the parameter `$(separate[i])`, and the model " *
+                "has " * join(("`$k`" for k in names), ", ", " and ")
+        )
+    )
+    return nothing
+end
+# Also the parameters that are the draws of a series, such as the weights of an
+# `HSGP`, which always have a row for each group.
+function _own(model, separate, names, S)
+    _vector_state(model) && return separate
+    one, each = parameter_space(model), parameter_space(replicate(model, S))
+    return filter(k -> k in separate || _size(one[k]) != _size(each[k]), names)
+end
+_size(t) = size(first(_support(t)))
+
+# With `rows`, one for each group.
+_parameter(t::_PartialAutocorrelations, name, rows) =
+    Parameter(rows..., t.p; lower = -1, upper = 1)
+function _parameter(t, name, rows)
     lower, upper = _support(t)
     # A length scale is in steps, and the default for a positive number would
     # keep it well below one.
     prior = name === :ℓ ? LogNormal(log(5), 0.5) : nothing
     return Parameter(
-        size(lower)...; lower = minimum(lower), upper = maximum(upper), prior
+        rows..., size(lower)...; lower = minimum(lower),
+        upper = maximum(upper), prior
     )
 end
 
@@ -109,7 +142,7 @@ function _draws(model, n, S)
                 "have a series for each group"
         )
     )
-    return (; z = Parameter(S, n))
+    return (; z = Parameter(S, last(size)))
 end
 
 ComposableFormulas.parameters(s::SeriesTerm) = s.parameters
@@ -163,7 +196,9 @@ function ComposableFormulas.at_rows(s::SeriesTerm, data)
     end
     space = parameter_space(s.model)
     partial = filter(k -> space[k] isa _PartialAutocorrelations, keys(space))
-    return SeriesNumbers{s.apart}(s.model, space[partial], n, s.seen, at)
+    return SeriesNumbers{s.apart, s.own}(
+        s.model, space[partial], length(s.levels), n, s.seen, at
+    )
 end
 _group(s, data, i) = s.group === nothing ? 1 :
     _level(s.levels, data[s.group][i], s.group, i)
@@ -180,26 +215,36 @@ end
 # == the values ==
 
 function ComposableFormulas.row_effects(s::SeriesNumbers, θ)
-    return _centred(_path(s, _coefficients(s, θ)), s.seen)[s.at]
+    return _centred(_path(s, θ), s.seen)[s.at]
+end
+
+_path(s::SeriesNumbers{false}, θ) = _simulate(s, θ, get(θ, :z, s.n))
+function _path(s::SeriesNumbers{true, Own}, θ) where {Own}
+    paths = map(1:(s.groups)) do i
+        own = map(x -> _of_group(x, i), θ[Own])
+        _simulate(s, merge(θ, own), _group_draws(s, θ, i))
+    end
+    return permutedims(reduce(hcat, paths))
+end
+_of_group(x::AbstractVector, i) = x[i]
+_of_group(x::AbstractMatrix, i) = x[i, :]
+_group_draws(s, θ, i) = haskey(θ, :z) ?
+    reshape(θ.z[i, :], _draw_size(s.model, s.n)) : s.n
+function _simulate(s, θ, z)
+    return simulate(
+        s.model, Base.structdiff(_coefficients(s, θ), (; z = nothing)), z
+    )
 end
 
 # Partial autocorrelations become the coefficients of the model.
-function _coefficients(s::SeriesNumbers{<:Any, <:Any, K}, θ) where {K}
+function _coefficients(
+        s::SeriesNumbers{<:Any, <:Any, <:Any, K}, θ
+    ) where {K}
     names = fieldnames(K)
     return merge(
         θ, map((t, r) -> transform(t, atanh.(r)), s.space, θ[names])
     )
 end
-
-_path(s::SeriesNumbers{false}, θ) = _simulate(s, θ, get(θ, :z, s.n))
-function _path(s::SeriesNumbers{true}, θ)
-    size = _draw_size(s.model, s.n)
-    paths = map(axes(θ.z, 1)) do i
-        _simulate(s, θ, reshape(θ.z[i, :], size))
-    end
-    return permutedims(reduce(hcat, paths))
-end
-_simulate(s, θ, z) = simulate(s.model, Base.structdiff(θ, (; z = nothing)), z)
 
 # Each series is taken around its own average, so that the intercept is the
 # average level. Steps to come would move the past, so they do not count.

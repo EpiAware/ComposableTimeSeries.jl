@@ -100,6 +100,52 @@ end
         centred(simulate(trend, (; ℓ = 2.0, σ = 1.0, β = β[2, :]), nothing))
 end
 
+@testitem "Each group can have parameters of its own" setup =
+    [Formulas] begin
+    apart(trend, names) = effects(
+        @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week),
+        separate = (; trend_age = names)
+    )
+    σ = [0.4, 1.5]
+    trend = RandomWalk()
+    paths = apart(trend, :σ)
+    @test size(priors(paths).trend_age.σ) == (2,)
+    walks = (@inferred paths((; trend_age = (; σ, z = many))))
+    @test walks[1, :] ≈ centred(cumsum(0.4 .* z))
+    @test walks[2, :] ≈ centred(cumsum(1.5 .* reverse(z)))
+
+    # Coefficients have a row for each group, here partial autocorrelations.
+    trend = AR(2; stationary = true)
+    r = [0.6 -0.3; 0.2 0.1]
+    @test apart(trend, (:σ, :φ))((; trend_age = (; σ, φ = r, z = many)))[
+        1, :,
+    ] ≈ centred(simulate(AR(2), (φ = [0.78, -0.3], σ = 0.4), z))
+    # A model that runs one group at a time, and one whose draws are weights.
+    trend = ETS(:A, :A, :N)
+    θ = (α = 0.5, β = 0.1)
+    @test apart(trend, :σ)((; trend_age = (; θ..., σ, z = many)))[2, :] ≈
+        centred(simulate(trend, (; θ..., σ = 1.5), reverse(z)))
+    trend = HSGP(Matern32Kernel(); m = 4, n = 6)
+    β = [cos(i * j) for i in 1:2, j in 1:4]
+    @test apart(trend, :ℓ)((; trend_age = (; ℓ = [2.0, 3.0], σ = 1.0, β)))[
+        2, :,
+    ] ≈ centred(simulate(trend, (ℓ = 3.0, σ = 1.0, β = β[2, :]), nothing))
+end
+
+@testitem "The parameters of groups can come from a formula" setup =
+    [Formulas] begin
+    trend = RandomWalk()
+    σ = @formula(log(σ) ~ 1 + (1 | age))
+    pooled = effects(
+        @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week),
+        separate = (; trend_age = (; σ))
+    )
+    scale = (fixed = [-0.5], age = (σ = 0.3, z = [1.0, -2.0]))
+    paths = pooled((; trend_age = (; σ = scale, z = many)))
+    @test paths[1, :] ≈ centred(cumsum(exp(-0.2) .* z))
+    @test paths[2, :] ≈ centred(cumsum(exp(-1.1) .* reverse(z)))
+end
+
 @testitem "Rows can be in any order and skip a step" setup = [Formulas] begin
     using Dates: Date, Week
     trend = RandomWalk()
@@ -163,6 +209,11 @@ end
 end
 
 @testitem "Terms that cannot work say why" setup = [Formulas] begin
+    trend = RandomWalk()
+    @test_throws "names the parameter `φ`, and the model has `σ`" effects(
+        @formula(mu ~ 0 + (trend(week) | age)), ages;
+        separate = (; trend_age = :φ)
+    )
     function term(model, table = weeks)
         trend = model
         return effects(@formula(mu ~ 0 + trend(week)), table)
