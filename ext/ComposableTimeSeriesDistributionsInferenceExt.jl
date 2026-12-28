@@ -226,9 +226,8 @@ A path starts at a fixed value, and has one step fewer than its length:
 - `centred`: whether the sampler draws the steps themselves, with their scale,
   in place of standard draws that are scaled afterwards.
   Both have the same posterior, and `trend.z` then holds the steps.
-  Use `true` where the data say much about each step: for a walk over 60 days,
-  `σ` had 145 effective samples a second in place of 26 with about 500 counts a
-  day, and 13 in place of 84 with about 3.
+  Use `true` where the data say much about each step, such as many counts a
+  day, and leave it `false` where they say little.
 
 # Examples
 
