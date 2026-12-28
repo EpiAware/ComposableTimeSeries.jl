@@ -1,11 +1,21 @@
 # The steps, the degree and every knot of a spline, from which its basis
-# follows.
+# follows. The first and last knots are there `degree + 1` times.
 struct _Knots
     n::Int
     degree::Int
     all::Vector{Float64}
 end
 _inner(k::_Knots) = k.all[(k.degree + 2):(end - k.degree - 1)]
+# The knots as a user gives them, with the outer ones only if they are not the
+# first and last steps.
+function _given(k::_Knots)
+    start = first(k.all) < 1 ? k.all[1:1] : Float64[]
+    stop = last(k.all) > _stop(k.n, k.degree) ? k.all[end:end] : Float64[]
+    return [start; _inner(k); stop]
+end
+# A coefficient of degree 0 holds up to the next knot, so a knot at the last
+# step has a coefficient of its own.
+_stop(n, degree) = degree == 0 ? n + 1 : n
 
 const _SplineBasis = _Basis{_Knots, Nothing, Matrix{Float64}, Nothing}
 # By the steps, the degree and the gap or the knots given.
@@ -30,8 +40,8 @@ With `degree = 0` it holds each coefficient for `every` steps, so
 moves once a week.
 
 There are `degree + 1` coefficients more than knots.
-With `degree = 1` or more the curve is at the first coefficient at the first
-step, and at the last one at the last step.
+With `degree = 1` or more the curve starts at the first coefficient and ends at
+the last one.
 It has no parameters, no noise and no inverse, so a model with one has no
 likelihood of its own.
 Score observations of it with [`observe`](@ref).
@@ -44,9 +54,12 @@ call.
 # Keyword Arguments
 - `every`: the gap between knots, in steps from the first.
   The last gap is shorter when `every` does not divide the steps.
-- `knots`: the knots themselves, in place of `every`: increasing steps after
-  the first and before the last, which need not be whole.
+- `knots`: the knots themselves, in place of `every`: increasing steps, which
+  need not be whole.
   Knots that are closer together let the curve change faster there.
+  The curve starts at the first step and ends at the last one, unless the first
+  or last of `knots` lies beyond it: the curve then starts or ends there, and
+  the steps show the part of it that they cover.
 - `degree`: the degree of the curve between knots, 3 for a cubic.
 
 # Examples
@@ -93,23 +106,30 @@ function _spline_basis(n, degree, gap)
 end
 # A model that holds a real number has the knots alone, as `_settle` says.
 _ready(k::_Knots) = _store(k)
-_store(k::_Knots) = _spline_basis(k.n, k.degree, Tuple(_inner(k)))
+_store(k::_Knots) = _spline_basis(k.n, k.degree, Tuple(_given(k)))
 _knots(b::Spline) = b.basis isa _Knots ? b.basis : b.basis.grid
 
-# A coefficient of degree 0 holds up to the next knot, so a knot at the last
-# step has a coefficient of its own.
 function _knots(n, degree, every::Int)
     return _knots(n, degree, Tuple((1 + every):every:(degree == 0 ? n : n - 1)))
 end
-function _knots(n, degree, inner::Tuple)
-    stop = degree == 0 ? n + 1 : n
-    issorted(inner; lt = <=) && all(k -> 1 < k < stop, inner) || throw(
+function _knots(n, degree, knots::Tuple)
+    issorted(knots; lt = <=) ||
+        throw(ArgumentError("the knots have to increase"))
+    stop = _stop(n, degree)
+    inner = filter(k -> 1 < k < stop, knots)
+    before, after = filter(<(1), knots), filter(>(stop), knots)
+    length(before) <= 1 && length(after) <= 1 &&
+        length(before) + length(inner) + length(after) == length(knots) ||
+        throw(
         ArgumentError(
-            "the knots have to increase, after step 1 and before the last"
+            "at most one knot can be before step 1 and one after the last " *
+                "step, and none at them, as the curve starts and ends there"
         )
     )
     ends = degree + 1
-    return _Knots(n, degree, [fill(1.0, ends); inner...; fill(stop, ends)])
+    start = isempty(before) ? 1.0 : only(before)
+    stop = isempty(after) ? stop : only(after)
+    return _Knots(n, degree, [fill(start, ends); inner...; fill(stop, ends)])
 end
 
 # The basis functions at every step, one row each, by the recursion of Cox and
