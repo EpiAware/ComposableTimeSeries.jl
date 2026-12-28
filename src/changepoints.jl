@@ -34,7 +34,9 @@ Score observations of it with [`observe`](@ref).
 - `every`: the length of a window, in steps.
 - `min_distance`: the fewest steps between two changes, no more than `every`.
   A change is delayed until this long after the one in the window before.
-  This leaves alone a change of less than about 0.05, which is as good as none.
+  When two values differ by less than about 0.05 their change is as good as
+  none, so it is not delayed.
+  The change after it still waits for it.
 - `sharpness`: how closely the smooth version of this rule follows it.
 
 The method is the soft changepoint model of EpiSewer by Adrian Lison and
