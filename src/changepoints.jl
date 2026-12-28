@@ -308,12 +308,7 @@ function _weight_up_to(total, chance)
     return (low + high) / 2
 end
 
-# The prior that a model gives its parameter `k`, or `nothing`.
-function _default_prior(model, k)
-    k === :delay || return nothing
-    i = findfirst(b -> b isa Changepoints, blocks(model))
-    return i === nothing ? nothing : changepoint_timing(blocks(model)[i])
-end
+_own_prior(b::Changepoints, k) = k === :delay ? changepoint_timing(b) : nothing
 
 # The larger of two, as a mean weighted towards it.
 _softmax(a, b, sharpness) = b + (a - b) * _switch(sharpness * (a - b))

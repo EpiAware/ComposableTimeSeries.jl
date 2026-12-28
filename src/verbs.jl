@@ -92,6 +92,11 @@ map(b -> (keys(parameter_space(b)), nhistory(b)), bs)
 blocks(model::AbstractBlock) = (model,)
 blocks(c::Chain) = _join(map(blocks, c.blocks)...)
 _join() = ()
+# The prior that a model gives its parameter `k`, or `nothing`. It comes from
+# the block, as blocks share names: `HSGP`, `ETS` and `Covariates` have a `β`.
+_default_prior(model, k) =
+    something(map(b -> _own_prior(b, k), blocks(model))..., Some(nothing))
+_own_prior(block, k) = nothing
 _join(first, rest...) = (first..., _join(rest...)...)
 
 # Whether a block reads covariates from its input, directly or through the

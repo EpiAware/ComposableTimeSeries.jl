@@ -284,3 +284,28 @@ end
     @test reconstruct_rows(held, [vec(delay); 0.5; -1.0]) ≈
         simulate(model, (; σ = 1, delay), [0.0, 0.5, -1.0])
 end
+
+@testitem "A part has a default prior only for its own block" setup =
+    [Parts] begin
+    using ComposableTimeSeries: loadings, replicate
+    prior(p, name) = only(r.prior for r in parameter_rows(p) if r.name === name)
+    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    fixed = (ℓ = 2.0, σ = 0.4)
+    pair = replicate(gp, 2)
+    for (model, priors) in (
+            (gp, fixed), (chain(gp, Differencing(1)), fixed), (pair, fixed),
+            (loadings(pair, 2, 3), (; fixed..., Λ = 1)),
+        )
+        weights = prior(part(model; length = 5, priors), :β)
+        @test logpdf(weights, zeros(length(weights))) ≈
+            length(weights) * logpdf(Normal(), 0)
+    end
+    # The slope of exponential smoothing has the name of those weights.
+    @test_throws "`β` needs a prior" part(
+        ETS(:A, :A, :N); length = 5, priors = (α = 0.5, σ = 1)
+    )
+    @test_throws "`slope.β` needs a prior" part(
+        add(curve = gp, slope = ETS(:A, :A, :N)); length = 5,
+        priors = (curve = fixed, slope = (α = 0.5, σ = 1))
+    )
+end
