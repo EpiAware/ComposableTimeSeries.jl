@@ -34,6 +34,8 @@ block takes a draw for each coefficient and not for each step:
   follow a random walk.
 - `chain(RandomWalk(), Spline(84; every = 7), Differencing(1))` has a curve for
   the change at each step.
+- `chain(WhiteNoise(), Differencing(1), Spline(84; knots))` takes a vector for
+  `σ`, so the steps of the walk can be smaller where the knots are closer.
 
 With `degree = 0` it holds each coefficient for `every` steps, so
 `chain(RandomWalk(), Spline(84; every = 7, degree = 0))` is a random walk that
