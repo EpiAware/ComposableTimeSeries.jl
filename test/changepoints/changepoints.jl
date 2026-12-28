@@ -15,12 +15,11 @@ end
 @testitem "Changepoints are those of EpiSewer" setup = [Switches] begin
     using ForwardDiff: gradient
     # Values and gradients of `soft_changepoint` in EpiSewer, run in Stan with
-    # its tolerance of 0.05 and steepness of 4.
-    b = Changepoints(15; every = 4, min_distance = 3)
+    # its steepness of 4.
     delay = [0.1 0.7 0.05; 0.2 0.1 0.05; 0.3 0.1 0.8; 0.4 0.1 0.1]
     cases = [
         (
-            x = [0.2, 1.0, -0.5, 0.7],
+            tolerance = 0.05, x = [0.2, 1.0, -0.5, 0.7],
             y = [
                 0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 0.5499727612787784,
                 0.09799214472271445, -0.35, -0.5, -0.4399993168490038,
@@ -39,7 +38,7 @@ end
         ),
         # Two values that are equal.
         (
-            x = [0.2, 1.0, 1.0, 0.7],
+            tolerance = 0.05, x = [0.2, 1.0, 1.0, 0.7],
             y = [
                 0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 1.0, 1.0, 1.0, 1.0,
                 0.9849999984393552, 0.9699999995053231, 0.73, 0.7,
@@ -57,7 +56,7 @@ end
         ),
         # Two that differ by less than the tolerance.
         (
-            x = [0.2, 1.0, 1.04, 0.98],
+            tolerance = 0.05, x = [0.2, 1.0, 1.04, 0.98],
             y = [
                 0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 1.028103207868004,
                 1.0322159143863352, 1.036, 1.04, 1.0369999998552326,
@@ -74,9 +73,29 @@ end
                 0.5255892789750313 -0.039999608262028086 -0.03901727040942704
             ],
         ),
+        # Another tolerance.
+        (
+            tolerance = 0.3, x = [0.2, 1.0, 1.25, 0.7],
+            y = [
+                0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 1.1760133721557,
+                1.2016766984899268, 1.225, 1.25, 1.2224999974689925,
+                1.194999999093263, 0.755, 0.7,
+            ],
+            dx = [
+                0.42775298237254256, 0.3815348085067454, -0.4306228278018632,
+                1.5570225162680753,
+            ],
+            ddelay = [
+                -1.076688574807957 -0.008544423295722803 -0.8384690999642352
+                -0.47124657856161445 -0.2731018799700356 -1.1335842370215505
+                0.2998106977176346 -0.38600282031242894 -0.902492357718593
+                0.5255892789750313 -0.2499975516376759 -0.3576583120864143
+            ],
+        ),
     ]
     w = sin.(1:15)
-    for (; x, y, dx, ddelay) in cases
+    for (; tolerance, x, y, dx, ddelay) in cases
+        b = Changepoints(15; every = 4, min_distance = 3, tolerance)
         @test held(b, delay, x) ≈ y
         @test gradient(x -> sum(w .* held(b, delay, x)), x) ≈ dx
         # Only relative weights matter here, so the gradient has no part that
@@ -154,6 +173,7 @@ end
     @test_throws "has to be positive" Changepoints(
         20; every = 9, sharpness = 0
     )
+    @test_throws "tolerance has to be positive" Changepoints(20; tolerance = 0)
     model = chain(RandomWalk(), Changepoints(9; every = 4, min_distance = 2))
     θ = (; σ = 1.0, delay = ones(4, 2))
     @test_throws "a row for each of the 4 steps" simulate(

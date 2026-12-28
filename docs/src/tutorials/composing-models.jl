@@ -85,7 +85,8 @@ together(
 # ### Sudden changes
 #
 # `Changepoints` holds a value until it changes, once in each window of 14 steps.
-# Each column of `delay` weighs the steps at which the change of one window can happen, so a `Dirichlet` prior suits it.
+# It suits a series that really jumps, and `Spline` a smooth one.
+# Each column of `delay` weighs the steps at which the change of one window can happen, so it has a `Dirichlet` prior.
 # A small `α` gives sudden changes, and a large one gradual changes.
 # `WhiteNoise` with a scale for each value makes some changes large and others close to nothing.
 
@@ -99,6 +100,17 @@ together(
     sudden = simulate(jumps, (σ = σ_jumps, delay = delays(0.02)), ε[1:8]),
     gradual = simulate(jumps, (σ = σ_jumps, delay = delays(2.0)), ε[1:8])
 )
+
+# In a Wren model, build the priors of the columns inside the model, as Enzyme refuses a `Dirichlet` that is passed in:
+#
+# ```julia
+# columns(α) = product_distribution([Dirichlet(α[:, w]) for w in axes(α, 2)])
+#
+# @wren function jumping(y, jumps, α)
+#     delay ~ columns(α)
+#     ...
+# end
+# ```
 
 # ### Noise
 #
