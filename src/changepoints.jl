@@ -1,5 +1,8 @@
 @doc raw"""
-    Changepoints(n; every = 14, min_distance = min(7, every), sharpness = 25)
+    Changepoints(
+        n; every = 14, min_distance = min(7, every), tolerance = 0.05,
+        sharpness = 25
+    )
 
 A series over `n` steps that holds a value until it changes, with a change in
 each window of `every` steps and the step of each change estimated.
@@ -8,6 +11,15 @@ It follows the block that makes the values in a [`chain`](@ref), so that block
 takes a draw for each value and not for each step.
 `chain(RandomWalk(), Changepoints(84))` is a random walk that moves once in each
 window.
+`chain(WhiteNoise(), Differencing(1), Changepoints(84))` takes a vector for `σ`,
+with a scale for each value, so some changes can be large and others close to
+nothing.
+
+It is for a series that jumps.
+A fit finds each jump but spreads it over some steps, so the steps around a jump
+are less certain than their intervals say.
+For a smooth series, where a sampler may not converge, use a [`Spline`](@ref),
+an [`HSGP`](@ref) or a [`RandomWalk`](@ref).
 
 The last window ends at the last step, and the steps before the first window
 have the first value.
@@ -19,8 +31,7 @@ It holds positive weights for the change to happen at each step, and only their
 sizes relative to each other matter, as each column is divided by its sum.
 Weight on several steps gives a gradual change over them, which is what makes
 the step of a change something a gradient can move.
-A prior on the weights is needed: `Dirichlet(α)` for each column, or the same
-prior without the constraint, `Gamma(α[i], 1)` for each weight in row `i`.
+Give each column a `Dirichlet(α)` prior.
 A small `α` gives sudden changes.
 
 It has no noise and no inverse, so a model with one has no likelihood of its
@@ -34,8 +45,8 @@ Score observations of it with [`observe`](@ref).
 - `every`: the length of a window, in steps.
 - `min_distance`: the fewest steps between two changes, no more than `every`.
   A change is delayed until this long after the one in the window before.
-  When two values differ by less than about 0.05 their change is as good as
-  none, so it is not delayed.
+- `tolerance`: when two values differ by less than about this, their change is
+  as good as none, so it is not delayed.
   The change after it still waits for it.
 - `sharpness`: how closely the smooth version of this rule follows it.
 
@@ -63,15 +74,17 @@ simulate(model, (; σ = 1.0, delay), [1.0, 1.0, 2.0])
  4.0
 ```
 """
-struct Changepoints{S <: Real} <: AbstractBlock
+struct Changepoints{T <: Real, S <: Real} <: AbstractBlock
     n::Int
     every::Int
     min_distance::Int
+    tolerance::T
     sharpness::S
 end
 function Changepoints(
         n::Integer; every::Integer = 14,
-        min_distance::Integer = min(7, every), sharpness::Real = 25
+        min_distance::Integer = min(7, every), tolerance::Real = 0.05,
+        sharpness::Real = 25
     )
     every >= 1 || throw(ArgumentError("`every` is at least one step"))
     n > every || throw(
@@ -80,8 +93,11 @@ function Changepoints(
     1 <= min_distance <= every || throw(
         ArgumentError("`min_distance` is from 1 step to `every`, here $every")
     )
+    tolerance > 0 || throw(ArgumentError("the tolerance has to be positive"))
     sharpness > 0 || throw(ArgumentError("the sharpness has to be positive"))
-    return Changepoints(Int(n), Int(every), Int(min_distance), sharpness)
+    return Changepoints(
+        Int(n), Int(every), Int(min_distance), tolerance, sharpness
+    )
 end
 
 _windows(b::Changepoints) = (b.n - 1) ÷ b.every
@@ -109,7 +125,7 @@ Adapt.adapt_structure(to, s::_Switch) = _Switch(s.block, adapt(to, s.delay))
 _run(s::_Switch, x::AbstractVector, history) =
     vec(_run(s, reshape(x, 1, :), history))
 function _run(s::_Switch, x::AbstractMatrix, history)
-    (; n, every, min_distance, sharpness) = s.block
+    (; n, every, min_distance, tolerance, sharpness) = s.block
     windows = _windows(s.block)
     size(x, 2) == windows + 1 || throw(
         DimensionMismatch(
@@ -136,8 +152,8 @@ function _run(s::_Switch, x::AbstractMatrix, history)
         if w > 1 && min_distance > 1
             last_window = view(left, :, (every - min_distance) .+ near)
             next[:, near] .= _softmax.(
-                view(next, :, near), _differ.(from, to) .* last_window,
-                sharpness
+                view(next, :, near),
+                _differ.(from, to, tolerance) .* last_window, sharpness
             )
         end
         y[:, (lead + (w - 1) * every) .+ (1:every)] .=
@@ -149,9 +165,9 @@ end
 
 # The larger of two, as a mean weighted towards it.
 _softmax(a, b, sharpness) = b + (a - b) * _switch(sharpness * (a - b))
-# Near 1 when two values differ, and 0 when they are within 0.05, the tolerance
-# of EpiSewer, whose steepness is the 4.
-_differ(a, b) = _switch(4 * (abs2(20 * (a - b)) - 1))
+# Near 1 when two values differ, and 0 when they are within the tolerance, with
+# the steepness of 4 that EpiSewer has.
+_differ(a, b, tolerance) = _switch(4 * (abs2((a - b) / tolerance) - 1))
 # A logistic curve, written so that nothing overflows, which gives `NaN` under
 # Enzyme, and nothing branches, which a compiled ReverseDiff tape replays wrong.
 _switch(x) = (1 + tanh(x / 2)) / 2

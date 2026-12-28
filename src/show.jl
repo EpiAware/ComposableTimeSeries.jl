@@ -51,6 +51,7 @@ end
 _text(b::Changepoints) = _call(
     "Changepoints", b.n; every = _changed(b.every, 14),
     min_distance = _changed(b.min_distance, min(7, b.every)),
+    tolerance = _changed(b.tolerance, 0.05),
     sharpness = _changed(b.sharpness, 25)
 )
 _text(c::Custom) = string(
