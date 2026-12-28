@@ -32,7 +32,7 @@ using PrecompileTools: @compile_workload
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: MvNormal, Normal, Poisson, Exponential, InverseGamma,
-    Uniform, logpdf
+    Uniform, logpdf, truncated
 using DistributionsInference: DistributionsInference, reconstruct_rows, to_wren
 using ComposableFormulas: effects
 using StatsModels: @formula
@@ -1027,7 +1027,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("RandomWalk()", RandomWalk(), (; σ = positive)),
             (
                 "AR(2) from its own spread", AR(2; stationary = true),
-                (σ = positive, φ = [Uniform(-1, 1), Uniform(-0.9, 1)]),
+                (σ = positive, φ = [Uniform(-1, 1), truncated(Normal(), -1, 1)]),
             ), (
                 "ARIMA(2, 1, 0; stationary = true)",
                 ARIMA(2, 1, 0; stationary = true),
