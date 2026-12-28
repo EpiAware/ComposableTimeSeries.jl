@@ -1,0 +1,165 @@
+@testsnippet Switches begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: Changepoints, Differencing, RandomWalk,
+        WhiteNoise, chain, link, observe, parameter_space, replicate, simulate
+    using Distributions: Poisson, logpdf
+    using StableRNGs: StableRNG
+    using TransformVariables: as, dimension
+
+    # The series from the values it holds.
+    held(b, delay, x) = simulate(b, (; delay), nothing; input = x)
+    # The weights that put the change of each window at one step.
+    at(every, steps) = [Float64(i == s) for i in 1:every, s in steps]
+end
+
+@testitem "Changepoints are those of EpiSewer" setup = [Switches] begin
+    using ForwardDiff: gradient
+    # Values and gradients of `soft_changepoint` in EpiSewer, run in Stan with
+    # its tolerance of 0.05 and steepness of 4.
+    b = Changepoints(15; every = 4, min_distance = 3)
+    delay = [0.1 0.7 0.05; 0.2 0.1 0.05; 0.3 0.1 0.8; 0.4 0.1 0.1]
+    cases = [
+        (
+            x = [0.2, 1.0, -0.5, 0.7],
+            y = [
+                0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 0.5499727612787784,
+                0.09799214472271445, -0.35, -0.5, -0.4399993168490038,
+                -0.3799999980212924, 0.58, 0.7,
+            ],
+            dx = [
+                0.42775298237254256, 0.9284062080945468, -0.9774939244126187,
+                1.5570222132910292,
+            ],
+            ddelay = [
+                -3.1897482586623016 2.3330340808616907 1.8293786982158795
+                -2.584306262415959 2.3324277622441754 2.473274698959811
+                -0.33252315413285694 2.316016956414653 1.9690742350223844
+                0.5255892789750313 1.4999853098260552 0.7803454081885401
+            ],
+        ),
+        # Two values that are equal.
+        (
+            x = [0.2, 1.0, 1.0, 0.7],
+            y = [
+                0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 1.0, 1.0, 1.0, 1.0,
+                0.9849999984393552, 0.9699999995053231, 0.73, 0.7,
+            ],
+            dx = [
+                0.42775298237254256, 0.4499577817037632, -0.499045800697439,
+                1.5570225159666329,
+            ],
+            ddelay = [
+                -1.0705245355501762 -1.5484103242695875e-8 -0.45734677951906927
+                -0.46508253930383364 -1.5484103242695875e-8 -0.618318674739953
+                0.30205688042667717 4.936364196026979e-9 -0.4922685587555963
+                0.5255892789750313 0.0 -0.1950863520471351
+            ],
+        ),
+        # Two that differ by less than the tolerance.
+        (
+            x = [0.2, 1.0, 1.04, 0.98],
+            y = [
+                0.2, 0.2, 0.2, 0.28, 0.44, 0.68, 1.0, 1.028103207868004,
+                1.0322159143863352, 1.036, 1.04, 1.0369999998552326,
+                1.0339999999301972, 0.986, 0.98,
+            ],
+            dx = [
+                0.42775298237254256, 0.4085539581908749, -0.457641971530041,
+                1.5570225103121236,
+            ],
+            ddelay = [
+                -1.071157336436777 -0.002397723515124163 -0.0914693577350389
+                -0.46571534019043453 -0.04386967373445862 -0.12366373465793765
+                0.30178755989229705 -0.061760452102728076 -0.09845371175111928
+                0.5255892789750313 -0.039999608262028086 -0.03901727040942704
+            ],
+        ),
+    ]
+    w = sin.(1:15)
+    for (; x, y, dx, ddelay) in cases
+        @test held(b, delay, x) ≈ y
+        @test gradient(x -> sum(w .* held(b, delay, x)), x) ≈ dx
+        # Only relative weights matter here, so the gradient has no part that
+        # scales a column.
+        relative = ddelay .- sum(delay .* ddelay; dims = 1)
+        @test gradient(d -> sum(w .* held(b, d, x)), delay) ≈ relative
+    end
+end
+
+@testitem "A value holds until its change" setup = [Switches] begin
+    b = Changepoints(10; every = 4, min_distance = 3)
+    # The windows are steps 3 to 6 and 7 to 10.
+    @test held(b, at(4, [2, 4]), [1.0, 2.0, 5.0]) ≈
+        [1, 1, 1, 2, 2, 2, 2, 2, 2, 5]
+    # The second change waits until three steps after the first.
+    @test held(b, at(4, [4, 1]), [1.0, 2.0, 5.0]) ≈
+        [1, 1, 1, 1, 1, 2, 2, 2, 5, 5]
+    free = Changepoints(10; every = 4, min_distance = 1)
+    @test held(free, at(4, [4, 1]), [1.0, 2.0, 5.0]) ≈
+        [1, 1, 1, 1, 1, 2, 5, 5, 5, 5]
+    # Only the relative sizes of the weights matter.
+    delay = exp.(randn(StableRNG(1), 4, 2))
+    x = [1.0, 2.0, 5.0]
+    @test held(b, 3 .* delay, x) ≈ held(b, delay, x)
+    # The last step of a window has the value after the change.
+    @test held(b, delay, x)[[2, 6, 10]] ≈ x
+    for n in 5:8
+        @test held(Changepoints(n; every = 4), ones(4, 1), [1.0, 2.0])[
+            1:(n - 4),
+        ] == ones(n - 4)
+    end
+end
+
+@testitem "Changepoints follow the blocks before them" setup =
+    [Switches] begin
+    b = Changepoints(20; every = 6, min_distance = 4)
+    model = chain(RandomWalk(), b)
+    delay = exp.(randn(StableRNG(1), 6, 3))
+    ε, θ = randn(StableRNG(2), 4), (; σ = 0.4, delay)
+    path = held(b, delay, cumsum(0.4 .* ε))
+    @test (@inferred simulate(model, θ, ε)) ≈ path
+    @test dimension(as(parameter_space(model))) == 1 + 18
+    # A scale for each change.
+    shrunk = chain(WhiteNoise(), Differencing(1), b)
+    σ = [0.3, 0.0, 0.0, 2.0]
+    @test simulate(shrunk, (; σ, delay), ε) ≈
+        held(b, delay, cumsum(σ .* ε))
+    @test simulate(chain(RandomWalk(), b, Differencing(1)), θ, ε) ≈
+        cumsum(path)
+    @test simulate(link(model, exp), θ, ε) ≈ exp.(path)
+    both = [ε'; reverse(ε)']
+    @test simulate(replicate(model, 2), θ, both) ≈
+        [path'; simulate(model, θ, reverse(ε))']
+    single = simulate(
+        model, (; σ = 0.4f0, delay = Float32.(delay)), Float32.(ε)
+    )
+    @test eltype(single) == Float32 && single ≈ path
+    @test size(rand(StableRNG(2), replicate(model, 2)(θ; length = 20))) ==
+        (2, 20)
+    counts = observe(link(model, exp), (μ, θ) -> Poisson(μ))
+    y = rand(StableRNG(3), Poisson(2), 20)
+    @test logpdf(counts(θ; latent = ε), y) ≈
+        sum(logpdf.(Poisson.(exp.(path)), y))
+    @test sprint(show, model) ==
+        "chain(RandomWalk(), Changepoints(20; every = 6, min_distance = 4))"
+    @test sprint(show, Changepoints(20)) == "Changepoints(20)"
+end
+
+@testitem "Changepoints say what is wrong" setup = [Switches] begin
+    @test_throws "more than one window of 14" Changepoints(14)
+    @test_throws "at least one step" Changepoints(9; every = 0)
+    @test_throws "from 1 step to `every`" Changepoints(
+        9; every = 5, min_distance = 6
+    )
+    @test_throws "has to be positive" Changepoints(
+        20; every = 9, sharpness = 0
+    )
+    model = chain(RandomWalk(), Changepoints(9; every = 4, min_distance = 2))
+    θ = (; σ = 1.0, delay = ones(4, 2))
+    @test_throws "a row for each of the 4 steps" simulate(
+        model, (; σ = 1.0, delay = ones(2, 4)), ones(3)
+    )
+    @test_throws "join 3 values" simulate(model, θ, ones(9))
+    @test_throws "cover 9 steps, and not 10" rand(model(θ; length = 10))
+    @test_throws "no inverse" logpdf(model(θ; length = 9), ones(9))
+end

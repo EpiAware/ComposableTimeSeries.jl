@@ -25,7 +25,7 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
-    StateSpaceGP
+    StateSpaceGP, Changepoints
 using KernelFunctions: Matern32Kernel, Matern52Kernel, SqExponentialKernel
 using TemporalGPs: TemporalGPs
 using PrecompileTools: @compile_workload
@@ -1091,6 +1091,31 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         0.4 .* sin.(1:10)
     )
+    # Four steps to a window, with values close together and far apart.
+    for (name, min_distance, series) in (
+            ("chain(RandomWalk(), Changepoints)", 3, 1),
+            ("chain(RandomWalk(), Changepoints) without a distance", 1, 1),
+            ("replicate(chain(RandomWalk(), Changepoints), 2)", 3, 2),
+        )
+        held = chain(
+            RandomWalk(), Changepoints(13; every = 4, min_distance)
+        )
+        model, K = series == 1 ? (held, 4) : (replicate(held, 2), (2, 4))
+        scenario!(
+            "$name simulate",
+            x -> sum(
+                abs2, simulate(
+                    model,
+                    (;
+                        σ = exp(x[1]),
+                        delay = reshape(exp.(x[2:13]), 4, 3),
+                    ),
+                    reshape(x[14:end], K)
+                )
+            ),
+            [0.3; sin.(1:12); repeat([0.4, 0.02, 1.5, -0.6]; inner = series)]
+        )
+    end
     # The rows of a formula, from the vector that a fit gives it.
     weeks = [(; week, place) for week in 1:8 for place in (:n, :s)]
     for (name, trend) in (
@@ -1101,14 +1126,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 ),
                 ("ETS(:A, :A, :N)", ETS(:A, :A, :N)),
                 ("HSGP", HSGP(Matern32Kernel(); m = 4, n = 8)),
-            ), (how, formula) in (
-                ("in a formula", @formula(log(R) ~ 1 + trend(week))),
+            ), (how, formula, separate) in (
+                ("in a formula", @formula(log(R) ~ 1 + trend(week)), (;)),
                 (
                     "for each group of a formula",
+                    @formula(log(R) ~ 1 + (trend(week) | place)), (;),
+                ),
+                (
+                    "for each group of a formula, σ from another",
                     @formula(log(R) ~ 1 + (trend(week) | place)),
+                    (;
+                        trend_place = (;
+                            σ = @formula(log(σ) ~ 1 + (1 | place)),
+                        ),
+                    ),
                 ),
             )
-        R = effects(formula, weeks)
+        R = effects(formula, weeks; separate)
         rows = DistributionsInference.parameter_rows(R)
         x = reduce(vcat, vec(collect(row.value)) for row in rows)
         scenario!(
@@ -1116,6 +1150,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
         )
     end
+    trend = ARIMA(2, 1, 0; stationary = true)
+    R = effects(
+        @formula(log(R) ~ 1 + (trend(week) | place)), weeks;
+        separate = (; trend_place = (:σ, :φ))
+    )
+    x = reduce(
+        vcat, vec(collect(row.value))
+            for row in DistributionsInference.parameter_rows(R)
+    )
+    scenario!(
+        "ARIMA(2, 1, 0; stationary = true) with values for each group",
+        (x, R) -> sum(abs2, reconstruct_rows(R, x)),
+        x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
+    )
     # Every array fitted at once, as a gradient can be right for each alone.
     function fitted!(name, f, arrays...)
         sizes = map(size, arrays)
