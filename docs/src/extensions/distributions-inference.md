@@ -98,6 +98,8 @@ nothing # hide
 - The path starts from its `history`, zero unless given, so the walk does not compete with `start` for the level.
   `history = [2.0]` starts it from 2, `history = [Normal(2, 1)]` draws the start, and `history = :stationary` starts an `AR` from its own spread.
 - A number in `priors` holds a parameter fixed, as in `priors = (; σ = 0.1)`.
+- `centred = true` has the sampler draw the steps themselves, not standard draws that are scaled afterwards.
+  It is faster where the data say much about each step, and slower where they say little.
 - Any model of one series works, and so does a sum, whose priors are named tuples under the names of its blocks.
 
 ```@example di

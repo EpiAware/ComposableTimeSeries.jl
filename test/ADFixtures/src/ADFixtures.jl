@@ -1023,18 +1023,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     end
     # A model as a part of a larger Wren model.
     positive = Exponential(1)
-    for (name, model, priors) in (
-            ("RandomWalk()", RandomWalk(), (; σ = positive)),
+    for (name, model, priors, centred) in (
+            ("RandomWalk()", RandomWalk(), (; σ = positive), false),
+            (
+                "RandomWalk() with its steps", RandomWalk(),
+                (; σ = positive), true,
+            ), (
+                "LocalTrend() with its steps", LocalTrend(),
+                (σ_level = positive, σ_slope = 0.2), true,
+            ),
             (
                 "AR(2) from its own spread", AR(2; stationary = true),
                 (
                     σ = positive,
                     φ = [Uniform(-1, 1), truncated(Normal(), -1, 1)],
-                ),
+                ), false,
             ), (
                 "ARIMA(2, 1, 0; stationary = true)",
                 ARIMA(2, 1, 0; stationary = true),
-                (σ = 0.5, φ = Uniform(-1, 1)),
+                (σ = 0.5, φ = Uniform(-1, 1)), false,
             ), (
                 "add(RandomWalk(), HSGP)",
                 add(
@@ -1042,10 +1049,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                     curve = HSGP(Matern32Kernel(); m = 4, n = 10)
                 ),
                 (walk = (; σ = positive), curve = (ℓ = positive, σ = 0.4)),
+                false,
             ),
         )
         history = model isa AR ? :stationary : nothing
-        part = to_wren(model; length = 10, priors, history)
+        part = to_wren(model; length = 10, priors, history, centred)
         larger = Wren.VecModel(
             _larger(part, sin.(1:10)),
             AutoForwardDiff()
