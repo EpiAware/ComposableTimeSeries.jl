@@ -12,7 +12,7 @@
 
 Build, fit and forecast time series models, such as ARIMA and exponential smoothing, from small blocks that also work inside a larger model.
 
-## Why ComposableTimeSeries.jl?
+## Why ComposableTimeSeries?
 
 - Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them into new models.
 - ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are built from blocks, and each can be simulated and scored.
