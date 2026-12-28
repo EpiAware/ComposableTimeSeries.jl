@@ -86,7 +86,7 @@ forecast_plot(rate, chain, cases)
 
 ## Parameters that differ between groups
 
-In one place the counts can change much faster than in another.
+Counts can change much faster in the south than in the north.
 With `separate`, each place has a `σ` of its own.
 
 ```@example formula
@@ -115,7 +115,7 @@ The north hardly changes and its forecast stays narrow, while the south jumps an
 
 ## What a term does
 
-- `trend(week)` is one series, and `(trend(week) | place)` is one in each place, with the same parameters.
+- `trend(week)` is one series, and `(trend(week) | place)` is one in each place, with the same parameters unless `separate` names them.
   The second needs a model with one draw at each step.
 - Each series is taken around its own average over the steps with data, so the intercept is the average level.
 - The steps run from the first time to the last, at the smallest gap between two of them, and a step can have no row.
