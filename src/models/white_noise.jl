@@ -5,6 +5,7 @@ Independent noise, ``y_t = u_t + \sigma \epsilon_t``, for the irregular
 term of a structural model.
 
 Parameters: `σ` positive, one number or a vector with one value per step.
+For several series, with [`replicate`](@ref), a vector has one value per series.
 A model with a value per step is scored by a filter, as [the GeneralisedFilters
 page](@ref extension-generalised-filters) shows.
 It keeps no history.
@@ -43,8 +44,8 @@ function _stationary_start(::WhiteNoise, θ)
     return fill(σ^2, 1, 1), true
 end
 
-# A scale per step fits one series only: with several, a vector could be read as
-# one scale per series.
+# A scale per step fits one series only: with several, a vector has one scale
+# per series.
 function _noise(b::WhiteNoise, θ, ε::AbstractVector)
     θ.σ isa Real || _check_steps(θ.σ, ε, "draws")
     return _check_scale(θ.σ) .* ε

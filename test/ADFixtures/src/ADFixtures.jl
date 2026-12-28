@@ -25,7 +25,7 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
-    StateSpaceGP, Changepoints
+    StateSpaceGP, Changepoints, Replicate
 using KernelFunctions: Matern32Kernel, Matern52Kernel, PeriodicKernel,
     SqExponentialKernel
 using TemporalGPs: TemporalGPs
@@ -281,7 +281,7 @@ _wren_lp(x, model) = Wren.lp(model, x)
 @wren function _larger(part, y)
     path = steps ~ part
     level ~ Normal(0.0, 5.0)
-    @observe y ~ MvNormal(level .+ path, 0.5)
+    @observe y ~ MvNormal(level .+ vec(path), 0.5)
 end
 
 function _arima_fit()
@@ -1070,6 +1070,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                     φ = [Uniform(-1, 1), truncated(Normal(), -1, 1)],
                 ), false,
             ), (
+                "replicate(RandomWalk(), 2) with a scale each",
+                replicate(RandomWalk(), 2),
+                (; σ = [positive, Exponential(0.5)]), false,
+            ), (
                 "ARIMA(2, 1, 0; stationary = true)",
                 ARIMA(2, 1, 0; stationary = true),
                 (σ = 0.5, φ = Uniform(-1, 1)), false,
@@ -1086,7 +1090,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         history = model isa AR ? :stationary : nothing
         part = to_wren(model; length = 10, priors, history, centred)
         larger = Wren.VecModel(
-            _larger(part, sin.(1:10)),
+            _larger(part, sin.(1:(model isa Replicate ? 20 : 10))),
             AutoForwardDiff()
         )
         scenario!(
@@ -1095,6 +1099,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             prepare = true
         )
     end
+    scenario!(
+        "replicate(ARIMA(1,1,0), 3) with a scale each, log likelihood",
+        (x, y) -> logpdf(
+            replicate(ARIMA(1, 1, 0), 3)((φ = x[1:1], σ = exp.(x[2:4]))), y
+        ),
+        [0.3, 0.1, -0.4, 0.6], sin.(reshape(1.0:36, 3, 12))
+    )
     curved = chain(RandomWalk(), Spline(T; every = 9))
     for (name, model, K) in (
             ("chain(RandomWalk(), Spline)", curved, 9),

@@ -72,6 +72,37 @@ end
         extra(z, 0.7) + extra(z, 2)
 end
 
+@testitem "Several series can have a scale each" setup = [Parts] begin
+    using ComposableTimeSeries: replicate
+    walks, draws = replicate(RandomWalk(), 2), [z'; reverse(z)']
+    σ = [0.5, 2.0]
+    for centred in (false, true)
+        p = part(
+            walks; length = 5, priors = (; σ = fill(Exponential(1), 2)),
+            centred
+        )
+        @test names(p) == [:σ, :z]
+        @test length(parameter_rows(p)[1].prior) == 2
+        steps = centred ? σ .* draws : draws
+        @test (@inferred reconstruct_rows(p, [σ; vec(steps)])) ≈
+            [zeros(2) cumsum(σ .* draws; dims = 2)]
+    end
+    fixed = part(walks; length = 5, priors = (; σ))
+    @test reconstruct_rows(fixed, vec(draws))[:, 2] ≈ σ .* draws[:, 1]
+    gp = replicate(HSGP(Matern32Kernel(); m = 3, n = 5), 2)
+    priors = (ℓ = fill(LogNormal(1, 0.5), 2), σ = Exponential(1))
+    curves = part(gp; length = 5, priors)
+    β = [cos(i * j) for i in 1:2, j in 1:3]
+    @test reconstruct_rows(curves, [2.0; 3.0; 0.7; vec(β)]) ≈
+        simulate(gp, (; ℓ = [2.0, 3.0], σ = 0.7, β), nothing)
+    @test_throws "takes one prior, or one for each of 2 series" part(
+        walks; length = 5, priors = (; σ = fill(Exponential(1), 3))
+    )
+    @test_throws "`σ` takes one prior" part(
+        RandomWalk(); length = 5, priors = (; σ = fill(Exponential(1), 2))
+    )
+end
+
 @testitem "A path can be a smooth curve" setup = [Parts] begin
     # Its first coefficient has no draw, so the curve starts from zero.
     b = chain(RandomWalk(), Spline(9; every = 4))

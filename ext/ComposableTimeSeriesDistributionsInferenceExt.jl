@@ -11,8 +11,7 @@ model as a part of a larger one, which draws its parameters and its path.
 module ComposableTimeSeriesDistributionsInferenceExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
-    BoundModel, Sum, nnoise, noise_scale, parameter_space,
-    simulate,
+    BoundModel, Replicate, Sum, nnoise, noise_scale, parameter_space, simulate,
     _PartialAutocorrelations, _draw_size, _durbin_levinson, _no_draws,
     _partials, _stationary_start, _support
 using Distributions: Distribution, Normal, UnivariateDistribution, mean,
@@ -216,7 +215,8 @@ A path starts at a fixed value, and has one step fewer than its length:
 - `length`: the number of values in the path.
 - `priors`: a named tuple with a distribution for each parameter, or a number to
   hold it fixed.
-  An array gives one for each element.
+  An array gives one for each element, or for the scale of each series of a
+  [`replicate`](@ref ComposableTimeSeries.replicate).
   Priors on stationary or invertible coefficients are on their partial
   autocorrelations, in (-1, 1).
 - `history`: the values before the first step, as for
@@ -291,7 +291,7 @@ function _leaves(model, priors, history, n, free, name)
     used = filter(k -> dimension(space[k]) > 0, keys(space))
     draws = _path_draws(model, n, free)
     _check_names(priors, (used..., keys(draws)...), name)
-    leaves = map(k -> _leaf(space[k], k, priors, name), used)
+    leaves = map(k -> _leaf(model, space[k], k, priors, name), used)
     return merge(NamedTuple{used}(leaves), _start_leaf(history), draws)
 end
 # A prior for each past value in place of the values. A chain has a history for
@@ -345,7 +345,11 @@ end
 const _LINE = (-Inf, Inf)
 const _LINE_PRIOR = Normal()
 
-function _leaf(t, k, priors, name)
+# Each of several series can have its own scale, or length scale of an `HSGP`.
+_series_size(model, k) = ()
+_series_size(r::Replicate, k) = k in (:σ, :ℓ) ? (r.n,) : ()
+
+function _leaf(model, t, k, priors, name)
     lower, upper = _support(t)
     size = Base.size(lower)
     partial = t isa _PartialAutocorrelations ? t : nothing
@@ -358,6 +362,15 @@ function _leaf(t, k, priors, name)
             "`$name$k` needs a prior, or a number to hold it fixed, in `priors`"
         )
     )
+    if size == () && prior isa AbstractArray
+        size = _series_size(model, k)
+        size == Base.size(prior) || throw(
+            DimensionMismatch(
+                "`$name$k` takes one prior" *
+                    (size == () ? "" : ", or one for each of $(size[1]) series")
+            )
+        )
+    end
     fixed = _fixed_values(prior, size, "$name$k")
     if fixed === nothing
         each = prior isa AbstractArray ? prior : (prior,)

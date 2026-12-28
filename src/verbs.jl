@@ -292,10 +292,11 @@ blocks(r::Replicate) = blocks(r.block)
 @doc raw"""
     replicate(block, n)
 
-`n` series of `block` with shared parameters, run as the rows of one call.
+`n` series of `block` with the same parameters, run as the rows of one call.
 
 Draws, inputs, outputs and history are matrices with one row per series, and so
 are the weights of an [`HSGP`](@ref).
+The noise scale `σ` can be a vector with a value for each series.
 A block with a vector state, such as [`LocalTrend`](@ref), already uses the
 rows of its draws, so it cannot be replicated.
 

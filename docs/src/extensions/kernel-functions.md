@@ -41,7 +41,7 @@ draw(
 )
 ```
 
-Its `ℓ` has no unit: a value below about 0.3 lets the pattern change fast within a period, and one above 1 gives close to one wave.
+Its `ℓ` has no unit, and is half that of Stan's `gp_periodic_cov`: a value below about 0.3 lets the pattern change fast within a period, and one above 1 gives close to one wave.
 
 The weights `β` are parameters with standard normal priors, so a sampler draws the path.
 [`replicate`](@ref ComposableTimeSeries.replicate) runs several series, each with a row of weights.

@@ -201,7 +201,8 @@ harmonic of its `period` as the basis:
 k(\tau) = \sigma^2 \exp\left(-\frac{\sin^2(\pi \tau / P)}{2 \ell^2}\right).
 ```
 
-Its ``\ell`` has no unit, and is half that of Stan's `gp_periodic_cov`.
+Its ``\ell`` has no unit, and is half that of Stan's `gp_periodic_cov`, so halve
+a prior or a value that comes from there.
 [The KernelFunctions page](@ref extension-kernel-functions) fits counts with
 one.
 
