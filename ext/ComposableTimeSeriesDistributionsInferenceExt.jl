@@ -314,7 +314,9 @@ function _path_draws(model, n, free)
         )
         return (;)
     end
-    size = _draw_size(model, free)
+    # A step with no draw is one fewer for the first block, whatever follows.
+    size = _draw_size(model, n)
+    size = (Base.front(size)..., last(size) - (n - free))
     return (; z = Leaf(size, nothing, _LINE_PRIOR, _LINE, nothing))
 end
 const _LINE = (-Inf, Inf)
