@@ -395,8 +395,11 @@ end
     θ = (; σ = [1.0, 2.0])
     @test simulate(WhiteNoise(), θ, [3.0, -1.0]) == [3.0, -2.0]
     @test_throws DimensionMismatch simulate(WhiteNoise(), θ, ones(3))
+    # For several series the scales are those of the series.
+    @test simulate(replicate(WhiteNoise(), 2), θ, ones(2, 3)) ==
+        [1.0 1.0 1.0; 2.0 2.0 2.0]
     @test_throws DimensionMismatch simulate(
-        replicate(WhiteNoise(), 2), θ, ones(2, 2)
+        replicate(WhiteNoise(), 3), θ, ones(3, 2)
     )
     y = [0.5, -1.0]
     @test logpdf(WhiteNoise()(θ; filter = KalmanFilter()), y) ≈

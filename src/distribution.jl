@@ -431,7 +431,7 @@ function _noise_density(model, θ, noise, e)
     return _density_sum(dist, _vector_noise(model) ? eachcol(e) : e)
 end
 function _noise_density(model, θ, ::Nothing, e)
-    σ = _scale(model, θ)
+    σ = _scale(model, θ, e)
     # In closed form over the whole series, as one distribution per step is
     # slow.
     q = _sum_squares(e, σ)

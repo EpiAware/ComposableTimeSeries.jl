@@ -358,17 +358,28 @@ function _noise(block, θ, ε)
     nnoise(block) > 0 || throw(
         ArgumentError("this block has no noise: pass `nothing` for its draws")
     )
-    return _scale(block, θ) .* ε
+    return _scale(block, θ, ε) .* ε
 end
 
-# The noise scale: one number, except for a block over several series or states,
-# as a vector would be read as one scale per step.
-function _scale(block, θ)
+# The noise scale for the draws or the noise `x`: one number, or one for each
+# state of a block or each series in the rows of `x`. A vector for one series
+# would be read as one scale per step.
+function _scale(block, θ, x)
     σ = noise_scale(block, θ)
-    σ isa Real || _vector_state(block) || throw(
-        DimensionMismatch("the noise scale of this block is one number")
-    )
+    σ isa Real || _vector_state(block) || _check_series_scale(σ, x)
     return _check_scale(σ)
+end
+_check_series_scale(σ, x) = throw(
+    DimensionMismatch("the noise scale of this block is one number")
+)
+function _check_series_scale(σ, x::AbstractMatrix)
+    size(σ) == (size(x, 1),) || throw(
+        DimensionMismatch(
+            "the noise scale is one number, or one for each of " *
+                "$(size(x, 1)) series"
+        )
+    )
+    return nothing
 end
 function _check_scale(σ)
     any(<(0), σ) &&

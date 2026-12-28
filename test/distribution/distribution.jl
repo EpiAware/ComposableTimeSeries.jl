@@ -66,6 +66,33 @@ end
     @test_throws ArgumentError logpdf(counts(θc), yc)
 end
 
+@testitem "Each series can have a noise scale of its own" setup =
+    [BoundModels] begin
+    using ComposableTimeSeries: chain, forecast, innovations
+    σ, ε = [0.5, 1.0, 2.0], randn(StableRNG(1), 3, 12)
+    φ = (; φ = [0.5])
+    for (model, θ) in (
+            (RandomWalk(), (;)), (AR(1), φ), (ARIMA(1, 1, 0), φ),
+            (chain(WhiteNoise(), Differencing(1)), (;)),
+        )
+        many = replicate(model, 3)
+        each = [(; θ..., σ = s) for s in σ]
+        Y = @inferred simulate(many, (; θ..., σ), ε)
+        @test Y ≈ permutedims(
+            reduce(hcat, [simulate(model, each[i], ε[i, :]) for i in 1:3])
+        )
+        @test innovations(many, (; θ..., σ), Y) ≈ σ .* ε
+        @test logpdf(many((; θ..., σ)), Y) ≈
+            sum(logpdf(model(each[i]), Y[i, :]) for i in 1:3)
+        @test forecast(many((; θ..., σ)), Y, ε[:, 1:4])[3, :] ≈
+            forecast(model(each[3]), Y[3, :], ε[3, 1:4])
+        @test size(rand(StableRNG(2), many((; θ..., σ); length = 5))) == (3, 5)
+    end
+    many = replicate(RandomWalk(), 3)
+    @test_throws "one for each of 3 series" simulate(many, (; σ = ones(2)), ε)
+    @test_throws "is one number" simulate(RandomWalk(), (; σ), ε[1, :])
+end
+
 @testitem "A bound model draws several series" setup = [BoundModels] begin
     using Random: rand!
 
