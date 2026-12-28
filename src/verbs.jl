@@ -556,6 +556,7 @@ function observe(block::AbstractBlock, obs; parameter_space::NamedTuple = (;))
     return _settle(Observed(block, obs, parameter_space))
 end
 
+_default_prior(o::Observed, k) = _default_prior(o.block, k)
 function parameter_space(o::Observed)
     return _merge(
         (ComposableTimeSeries.parameter_space(o.block), o.parameter_space),

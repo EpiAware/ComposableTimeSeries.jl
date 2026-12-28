@@ -309,3 +309,54 @@ end
         priors = (curve = fixed, slope = (α = 0.5, σ = 1))
     )
 end
+
+@testitem "A likelihood alone cannot place the steps of a path" setup =
+    [Parts] begin
+    using ComposableTimeSeries: Changepoints, link, observe
+    using Distributions: Poisson
+    using DistributionsInference: logdensity, model_priors, to_logdensity
+    σ = (; σ = Exponential(1))
+    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    curve = (ℓ = Exponential(1), σ = 0.4)
+    held = chain(RandomWalk(), Changepoints(5; every = 2))
+    for (model, priors, own) in (
+            (RandomWalk(), σ, [:z]),
+            (ARIMA(1, 1, 0), (φ = Uniform(-1, 1), σ = 1), [:z]),
+            (gp, curve, [:β]),
+            (held, σ, [:delay, :z]),
+            (
+                add(walk = RandomWalk(), curve = gp), (walk = σ, curve),
+                Symbol.(["walk.z", "curve.β"]),
+            ),
+        )
+        path = part(model; length = 5, priors)
+        @test model_priors(path) == own
+        @test_throws ["part of the model", string(own[end])] to_logdensity(
+            path, ones(5); loglik = (x, y) -> -sum(abs2, x .- y), priors = false
+        )
+    end
+    @test model_priors(
+        part(RandomWalk(); length = 5, priors = σ, centred = true)
+    ) == [:z]
+
+    # A model with values and priors, which gives a series its density.
+    y = [0.3, 0.1, 0.8, 0.4]
+    φ = (φ = Uniform(-1, 1), σ = Exponential(1))
+    ar = AR(1)((φ = [0.5], σ = 1.0); priors = φ)
+    @test isempty(model_priors(ar))
+    x = [0.2, 0.7]
+    @test logdensity(to_logdensity(ar, [y]; priors = false), x) ≈
+        logpdf(AR(1)((φ = [0.2], σ = 0.7)), y)
+    weights = [Symbol("β[$i]") for i in 1:3]
+    θ = (ℓ = 2.0, σ = 0.4, β = zeros(3))
+    counts = observe(link(gp, exp), (μ, θ) -> Poisson(μ))
+    fit = counts(θ; priors = (ℓ = Exponential(1), β = Normal()))
+    @test model_priors(fit) == weights
+    @test_throws "part of the model" to_logdensity(
+        fit, [[1, 0, 2, 1, 0]]; priors = false
+    )
+    @test isempty(model_priors(counts(θ; priors = (; ℓ = Exponential(1)))))
+    both = observe(add(a = gp, b = gp), (μ, θ) -> Poisson(exp(μ)))
+    fit = both((a = θ, b = θ); priors = (; b = (; β = Normal())))
+    @test model_priors(fit) == Symbol.("b.", weights)
+end
