@@ -42,7 +42,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
-ComposableFormulas = {rev = "9c10f1de0677d047f2a298967efc3c3685c2b4a6", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
+ComposableFormulas = {rev = "4e61e341e930cce5dd5545eea9a83b567d6bfd16", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = ".."}
 ComposedDistributions = {rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
