@@ -53,6 +53,21 @@ end
     ) ≈ centred(simulate(trend, θ, many))
 end
 
+@testitem "A spline in a formula has a draw for each coefficient" setup =
+    [Formulas] begin
+    using ComposableTimeSeries: Spline
+    trend = chain(RandomWalk(), Spline(6; every = 3))
+    ε = z[1:5]
+    path = centred(simulate(trend, (; σ = 0.7), ε))
+    R = effects(@formula(mu ~ 0 + trend(week)), weeks)
+    @test R((; trend = (; σ = 0.7, z = ε))) ≈ path
+    each = effects(
+        @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week)
+    )
+    paths = each((; trend_age = (; σ = 0.7, z = many[:, 1:5])))
+    @test paths[1, :] ≈ path
+end
+
 @testitem "Each group has a series of its own" setup = [Formulas] begin
     models = (
         (RandomWalk(), (; σ = 0.4)), (ARIMA(1, 1, 0), (φ = [0.7], σ = 0.4)),

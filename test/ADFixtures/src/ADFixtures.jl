@@ -24,7 +24,7 @@ using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
-using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP,
+using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
     StateSpaceGP
 using KernelFunctions: Matern32Kernel, Matern52Kernel, SqExponentialKernel
 using TemporalGPs: TemporalGPs
@@ -1016,6 +1016,41 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             draw(model, 0.2), data
         )
     end
+    curved = chain(RandomWalk(), Spline(T; every = 9))
+    for (name, model, K) in (
+            ("chain(RandomWalk(), Spline)", curved, 9),
+            (
+                "chain(RandomWalk(), Spline of degree 0)",
+                chain(RandomWalk(), Spline(T; every = 7, degree = 0)), 8,
+            ),
+            (
+                "chain(RandomWalk(), Spline, Differencing(1))",
+                chain(RandomWalk(), Spline(T; every = 9), Differencing(1)), 9,
+            ),
+            (
+                "replicate(chain(RandomWalk(), Spline), 2)",
+                replicate(curved, 2), (2, 9),
+            ),
+        )
+        # The draws are latent in a fit, so the gradient is in them too.
+        scenario!(
+            "$name simulate",
+            x -> sum(
+                abs2, simulate(model, (; σ = exp(x[1])), reshape(x[2:end], K))
+            ),
+            0.4 .* sin.(1:(1 + prod(K)))
+        )
+    end
+    scenario!(
+        "chain(RandomWalk(), Spline) built inside",
+        x -> sum(
+            abs2, simulate(
+                chain(RandomWalk(), Spline(50; every = 9)),
+                (; σ = exp(x[1])), x[2:10]
+            )
+        ),
+        0.4 .* sin.(1:10)
+    )
     # The rows of a formula, from the vector that a fit gives it.
     weeks = [(; week, place) for week in 1:8 for place in (:n, :s)]
     for (name, trend) in (

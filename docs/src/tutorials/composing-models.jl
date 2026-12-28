@@ -67,6 +67,21 @@ together(
     SARIMA = simulate(season, θ_season, ε)
 )
 
+# ### Smooth and weekly trends
+#
+# `Spline` draws a smooth curve through a few coefficients, one more each week here, which the blocks before it make.
+# There is a draw for each coefficient and not for each day.
+# With `degree = 0` it holds a value for each week.
+
+using ComposableTimeSeries: RandomWalk, Spline
+
+smooth = chain(RandomWalk(), Spline(100; every = 7))
+weekly = chain(RandomWalk(), Spline(100; every = 7, degree = 0))
+together(
+    smooth = simulate(smooth, (; σ = 1.0), ε[1:18]),
+    weekly = simulate(weekly, (; σ = 1.0), ε[1:15])
+)
+
 # ### Noise
 #
 # The noise is normal unless the model is given another distribution, here a t distribution with 2 degrees of freedom.
