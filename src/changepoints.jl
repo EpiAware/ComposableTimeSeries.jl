@@ -125,7 +125,6 @@ Adapt.adapt_structure(to, s::_Switch) = _Switch(s.block, adapt(to, s.delay))
 _run(s::_Switch, x::AbstractVector, history) =
     vec(_run(s, reshape(x, 1, :), history))
 function _run(s::_Switch, x::AbstractMatrix, history)
-    (; n, every, min_distance, tolerance, sharpness) = s.block
     windows = _windows(s.block)
     size(x, 2) == windows + 1 || throw(
         DimensionMismatch(
@@ -135,15 +134,52 @@ function _run(s::_Switch, x::AbstractMatrix, history)
         )
     )
     T = float(promote_type(eltype(x), eltype(s.delay)))
-    rows = size(x, 1)
-    y = similar(x, T, rows, n)
+    y = similar(x, T, size(x, 1), s.block.n)
+    return _hold!(y, s.block, x, s.delay)
+end
+
+# In loops, which compile and run several times faster in a gradient than the
+# broadcasts that other arrays need.
+function _hold!(y::Array, b, x::Array, delay::Array)
+    (; n, every, min_distance, tolerance, sharpness) = b
+    windows = _windows(b)
+    lead = n - every * windows
+    # How much of the value before is left at each step of a window. The window
+    # before is read ahead of where the next one is written.
+    left = similar(y, every)
+    for r in axes(x, 1)
+        for t in 1:lead
+            y[r, t] = x[r, 1]
+        end
+        for w in 1:windows
+            from, to = x[r, w], x[r, w + 1]
+            differ = _differ(from, to, tolerance)
+            total = sum(view(delay, :, w))
+            gone = zero(total)
+            for i in 1:every
+                gone += delay[i, w]
+                stays = 1 - gone / total
+                if w > 1 && i < min_distance
+                    before = left[every - min_distance + i]
+                    stays = _softmax(stays, differ * before, sharpness)
+                end
+                left[i] = stays
+                y[r, lead + (w - 1) * every + i] =
+                    from * stays + to * (1 - stays)
+            end
+        end
+    end
+    return y
+end
+function _hold!(y, b, x, delay)
+    (; n, every, min_distance, tolerance, sharpness) = b
+    windows, rows, T = _windows(b), size(x, 1), eltype(y)
     lead = n - every * windows
     y[:, 1:lead] .= view(x, :, 1:1)
     near = 1:(min_distance - 1)
     # The share of its change that each window, a row, has made by each step.
-    gone = Recurrence([1])(; add = permutedims(s.delay)) ./
-        vec(sum(s.delay; dims = 1))
-    # How much of the value before is left at each step of a window.
+    gone = Recurrence([1])(; add = permutedims(delay)) ./
+        vec(sum(delay; dims = 1))
     left = similar(x, T, rows, every)
     for w in 1:windows
         from, to = view(x, :, w:w), view(x, :, (w + 1):(w + 1))

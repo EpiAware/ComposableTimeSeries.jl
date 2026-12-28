@@ -129,6 +129,20 @@ end
     end
 end
 
+@testitem "Changepoints are the same for any kind of array" setup =
+    [Switches] begin
+    delay = exp.(randn(StableRNG(1), 5, 4))
+    x = randn(StableRNG(2), 3, 5)
+    x[:, 3] .= x[:, 2] .+ 0.01
+    for min_distance in (1, 3, 5)
+        b = Changepoints(23; every = 5, min_distance)
+        loops = held(b, delay, x)
+        # A view takes the broadcasts that a device array does.
+        @test held(b, view(delay, :, :), x) ≈ loops
+        @test loops[2, :] ≈ held(b, delay, x[2, :])
+    end
+end
+
 @testitem "Changepoints follow the blocks before them" setup =
     [Switches] begin
     b = Changepoints(20; every = 6, min_distance = 4)
