@@ -36,6 +36,42 @@ end
     @test reconstruct_rows(trend, draws)[1] == 0
 end
 
+@testitem "A path can draw its steps with their scale" setup = [Parts] begin
+    using DistributionsInference: extra_logprior
+    # On top of the prior of the row, which is that of standard draws.
+    extra(steps, σ) =
+        sum(logpdf.(Normal.(0, σ), steps)) - sum(logpdf.(Normal(), steps))
+    prior = (; σ = Exponential(1))
+    trend = (σ_level = Exponential(1), σ_slope = 0.2)
+    for (model, priors, σ, x) in (
+            (RandomWalk(), prior, [0.7], z),
+            (ARIMA(1, 1, 0), (φ = 0.5, σ = Exponential(1)), [0.7], z),
+            (LocalTrend(), trend, [0.7, 0.2], [z'; reverse(z)']),
+        )
+        scaled = part(model; length = 5, priors)
+        centred = part(model; length = 5, priors, centred = true)
+        @test names(centred) == names(scaled) == [names(scaled)[1], :z]
+        steps = σ .* (length(σ) == 1 ? x' : x)
+        θ = [0.7; vec(steps)]
+        @test (@inferred reconstruct_rows(centred, θ)) ≈
+            reconstruct_rows(scaled, [0.7; vec(x)])
+        @test extra_logprior(centred, nothing, θ, nothing) ≈
+            extra(steps, σ)
+    end
+    curve = HSGP(Matern32Kernel(); m = 3, n = 5)
+    @test_throws "has no steps" part(
+        curve; length = 5, priors = (ℓ = 1, σ = 1), centred = true
+    )
+    walk = add(; one = RandomWalk(), two = RandomWalk())
+    both = part(
+        walk; length = 5, priors = (one = prior, two = (; σ = 2)),
+        centred = true
+    )
+    @test reconstruct_rows(both, [0.7; z; z]) ≈ 2 .* [0; cumsum(z)]
+    @test extra_logprior(both, nothing, [0.7; z; z], nothing) ≈
+        extra(z, 0.7) + extra(z, 2)
+end
+
 @testitem "A path can be a smooth curve" setup = [Parts] begin
     # Its first coefficient has no draw, so the curve starts from zero.
     b = chain(RandomWalk(), Spline(9; every = 4))
