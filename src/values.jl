@@ -107,7 +107,7 @@ end
 _spread(blocks, history) = _spread(blocks, (history,))
 function _spread(blocks, history::Tuple)
     if length(history) == length(blocks)
-        foreach(_check_unused, blocks, history)
+        _check_all_unused(blocks, history)
         return map(_attach_history, blocks, history)
     end
     n = count(b -> _has_history(nhistory(b)), blocks)
@@ -120,18 +120,26 @@ function _spread(blocks, history::Tuple)
     )
     return _place(blocks, history)
 end
+# One block at a time, as a `foreach` over many blocks looks up each call when
+# it runs, which Enzyme refuses.
+_check_all_unused(::Tuple{}, ::Tuple{}) = nothing
+function _check_all_unused(blocks, history)
+    _check_unused(first(blocks), first(history))
+    return _check_all_unused(Base.tail(blocks), Base.tail(history))
+end
 # The state of an `HSGP` is the number of steps it has run.
 _check_unused(b, ::Union{Nothing, Integer}) = nothing
-function _check_unused(b, history)
-    _has_history(nhistory(b)) || isempty(history) || throw(
-        ArgumentError(
-            "the history has values for $(_text(b)), which starts from no " *
-                "past values. The history of one block that is a tuple " *
-                "itself, as for a regression, goes in a tuple: `(h,)`"
-        )
+_check_unused(b, history) =
+    _has_history(nhistory(b)) || isempty(history) || _throw_unused(b)
+# On its own so that the check is small enough to be compiled into its caller:
+# Enzyme refuses a history that passes through a call.
+@noinline _throw_unused(b) = throw(
+    ArgumentError(
+        "the history has values for $(_text(b)), which starts from no past " *
+            "values. The history of one block that is a tuple itself, as " *
+            "for a regression, goes in a tuple: `(h,)`"
     )
-    return nothing
-end
+)
 _place(::Tuple{}, ::Tuple{}) = ()
 function _place(blocks, history)
     b, rest = first(blocks), Base.tail(blocks)
