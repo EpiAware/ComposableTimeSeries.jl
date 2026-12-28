@@ -55,6 +55,24 @@ end
     end
 end
 
+@testitem "A spline can start before its steps and end after" setup =
+    [Splines] begin
+    # Two steps before the first and three after the last.
+    c = [1.0, 3.0, 2.0, 2.5, 0.5, 1.5]
+    for degree in 0:3
+        whole = Spline(14; knots = [5, 9][1:(2 - (degree == 3))], degree)
+        K = ComposableTimeSeries._input_steps(whole, 14)
+        stop = degree == 0 ? 15 : 14
+        part = Spline(
+            9; knots = [1; [5, 9][1:(2 - (degree == 3))]; stop] .- 2, degree
+        )
+        @test curve(part, c[1:K]) ≈ curve(whole, c[1:K])[3:11]
+    end
+    b = Spline(9; knots = [-1, 3, 12])
+    @test Spline(9; knots = [-1, 3, 12]).basis === b.basis
+    @test sprint(show, b) == "Spline(9; knots = [-1.0, 3.0, 12.0])"
+end
+
 @testitem "Degree zero holds a value for each week" setup = [Splines] begin
     weekly = chain(RandomWalk(), Spline(17; every = 7, degree = 0))
     ε = [0.5, -1.0, 2.0]
@@ -100,8 +118,9 @@ end
     @test_throws "at least one step" Spline(9; every = 0)
     @test_throws "cannot be negative" Spline(9; every = 3, degree = -1)
     @test_throws "have to increase" Spline(9; knots = [4, 4])
-    @test_throws "have to increase" Spline(9; knots = [1])
-    @test_throws "have to increase" Spline(9; knots = [9])
+    @test_throws "none at them" Spline(9; knots = [1])
+    @test_throws "none at them" Spline(9; knots = [9])
+    @test_throws "at most one knot" Spline(9; knots = [-1, 0, 4])
     model, θ = chain(RandomWalk(), Spline(9; every = 4)), (; σ = 1.0)
     @test_throws "has 5 coefficients" simulate(model, θ, ones(9))
     @test_throws "covers 9 steps, and not 10" rand(model(θ; length = 10))

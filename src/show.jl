@@ -45,7 +45,7 @@ _text(b::_HSGP) = _call(
 function _text(b::Spline)
     k = _knots(b)
     return _call(
-        "Spline", k.n; knots = _inner(k), degree = _changed(k.degree, 3)
+        "Spline", k.n; knots = _given(k), degree = _changed(k.degree, 3)
     )
 end
 _text(b::Changepoints) = _call(
