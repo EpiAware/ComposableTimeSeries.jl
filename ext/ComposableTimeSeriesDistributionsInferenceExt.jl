@@ -5,11 +5,21 @@ The DistributionsInference.jl fit protocol for models with parameter
 values: one row per scalar parameter, with the priors given when the model
 is bound, so `to_logdensity` gives a LogDensityProblems.jl
 object.
+`to_wren(model; length, priors)` and `to_turing(model; length, priors)` give a
+model as a part of a larger one, which draws its parameters and its path.
 """
 module ComposableTimeSeriesDistributionsInferenceExt
 
-using ComposableTimeSeries: ComposableTimeSeries, BoundModel, parameter_space,
-    _PartialAutocorrelations, _durbin_levinson, _partials, _support
+using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
+    BoundModel, Sum, nnoise, parameter_space, simulate,
+    _PartialAutocorrelations, _draw_size, _durbin_levinson, _no_draws,
+    _partials, _stationary_start, _support
+using Distributions: Distribution, Normal, UnivariateDistribution, mean,
+    median, product_distribution
+using DistributionsInference: DistributionsInference
+using EpiAwareADTools: psd_sqrt
+using FillArrays: Fill
+using TransformVariables: dimension
 import DistributionsInference: parameter_rows, reconstruct_rows
 
 # The prior for one parameter or element, if any.
@@ -145,5 +155,296 @@ function reconstruct_rows(d::BoundModel, x::AbstractVector)
     θ, _ = _take(d.θ, flags, x, 1)
     return ComposableTimeSeries._rebind(d, θ)
 end
+
+# == a model as a part of a larger one ==
+
+# A path of `n` steps, whose parameters and standard draws `z` have priors, as
+# its `history` can. `leaves` has a `Leaf` for each, under the name of its block
+# in a sum. A `Stationary` path draws its first values.
+struct Path{Stationary, B, L <: NamedTuple}
+    model::B
+    leaves::L
+    n::Int
+end
+Path{S}(model, leaves, n) where {S} =
+    Path{S, typeof(model), typeof(leaves)}(model, leaves, n)
+Base.show(io::IO, p::Path) = print(io, p.model, "; length = ", p.n)
+
+# One parameter: its size, the values that hold it fixed or `nothing`, its
+# prior and support, and its transformation if it is a partial autocorrelation.
+struct Leaf{N, F, P, T}
+    size::Dims{N}
+    fixed::F
+    prior::P
+    support::Tuple{Float64, Float64}
+    partial::T
+end
+# The history of a block, held as it is given.
+struct Given{H}
+    history::H
+end
+
+@doc raw"""
+    to_wren(model; length, priors, history = nothing)
+    to_turing(model; length, priors, history = nothing)
+
+A series as a part of a larger Wren.jl or Turing.jl model, which draws the
+parameters and the steps of `model` and returns its path.
+
+Write `walk = trend ~ part` in Wren, or `trend ~ to_submodel(part)` in Turing.
+Build the part once, outside the larger model, and pass it in.
+The parameters are named after it, as in `trend.σ`, and so are the standard
+draws, `trend.z`.
+In a sum of blocks each has names of its own, as in `trend.walk.σ`.
+
+A path starts at a fixed value, and has one step fewer than its length:
+
+- A random walk starts at its `history`, zero unless given.
+- An autoregression, an ARIMA or an ETS takes its first step from its `history`
+  without noise, so it starts at zero unless one is given.
+  With `history = :stationary` an [`AR`](@ref ComposableTimeSeries.AR) starts
+  anywhere in its stationary distribution.
+- An [`HSGP`](@ref ComposableTimeSeries.HSGP) has no first step, and varies
+  around zero.
+
+# Arguments
+- `model`: any model with noise of its own, or an `HSGP`.
+
+# Keyword Arguments
+- `length`: the number of values in the path.
+- `priors`: a named tuple with a distribution for each parameter, or a number to
+  hold it fixed.
+  An array gives one for each element.
+  Priors on stationary or invertible coefficients are on their partial
+  autocorrelations, in (-1, 1).
+- `history`: the values before the first step, as for
+  [`simulate`](@ref ComposableTimeSeries.simulate), or `:stationary`.
+  With a distribution in place of each value the path draws its start, as
+  `trend.history`.
+
+# Examples
+
+```julia
+part = to_wren(RandomWalk(); length = 60, priors = (; σ = Exponential(0.2)))
+```
+"""
+DistributionsInference.to_wren(model::AbstractBlock; kwargs...) =
+    DistributionsInference.to_wren(_path(model; kwargs...))
+DistributionsInference.to_turing(model::AbstractBlock; kwargs...) =
+    DistributionsInference.to_turing(_path(model; kwargs...))
+
+function _path(model; length::Integer, priors = (;), history = nothing)
+    length >= 2 || throw(ArgumentError("a path needs at least two steps"))
+    _check_start(model, history)
+    stationary = history === :stationary
+    free = stationary ? length : length - 1
+    leaves = _leaves(
+        model, priors, stationary ? nothing : history, length, free, ""
+    )
+    return Path{stationary}(model, leaves, Int(length))
+end
+_check_start(model, history) = nothing
+_check_start(::AR{true}, history::Symbol) = _check_start(history)
+function _check_start(model, history::Symbol)
+    _check_start(history)
+    throw(ArgumentError("only an `AR` with noise can start `:stationary`"))
+end
+_check_start(history::Symbol) = history === :stationary || throw(
+    ArgumentError("`history` holds past values or is `:stationary`")
+)
+
+function _leaves(s::Sum, priors, history, n, free, name)
+    _check_names(priors, keys(s.blocks), name)
+    starts = history === nothing ? (;) : history
+    return map(s.blocks, NamedTuple{keys(s.blocks)}(keys(s.blocks))) do b, k
+        start = get(starts, k, nothing)
+        _leaves(b, get(priors, k, (;)), start, n, free, "$name$k.")
+    end
+end
+# `free` steps of the `n` have a draw.
+function _leaves(model, priors, history, n, free, name)
+    space = parameter_space(model)
+    # A parameter with no values, such as `θ` of an `ARIMA(1, 1, 0)`, is left
+    # out.
+    used = filter(k -> dimension(space[k]) > 0, keys(space))
+    draws = _path_draws(model, n, free)
+    _check_names(priors, (used..., keys(draws)...), name)
+    leaves = map(k -> _leaf(space[k], k, priors, name), used)
+    return merge(NamedTuple{used}(leaves), _start_leaf(history), draws)
+end
+# A prior for each past value in place of the values. A chain has a history for
+# each block.
+_start_leaf(::Nothing) = (;)
+_start_leaf(history) = (; history = _history_leaf(history))
+_history_leaf(history) = Given(history)
+_history_leaf(history::Tuple) = map(_history_leaf, history)
+function _history_leaf(history::AbstractArray)
+    any(h -> h isa Distribution, history) || return Given(history)
+    all(h -> h isa UnivariateDistribution, history) || throw(
+        ArgumentError(
+            "`history` has a number for every past value, or a distribution " *
+                "for every one"
+        )
+    )
+    return Leaf(size(history), nothing, history, _LINE, nothing)
+end
+function _check_names(priors, names, name)
+    priors isa NamedTuple || throw(
+        ArgumentError(
+            "`priors` is a named tuple, as in `(; σ = Exponential(1))`"
+        )
+    )
+    for k in keys(priors)
+        k in names || throw(
+            ArgumentError(
+                "there is a prior for `$name$k`, and the model has " *
+                    join(("`$name$k`" for k in names), ", ", " and ")
+            )
+        )
+    end
+    return nothing
+end
+
+function _path_draws(model, n, free)
+    if nnoise(model) == 0
+        _no_draws(model, n) === nothing && throw(
+            ArgumentError(
+                "$model has no noise of its own, so it has no path without " *
+                    "an input"
+            )
+        )
+        return (;)
+    end
+    # A step with no draw is one fewer for the first block, whatever follows.
+    size = _draw_size(model, n)
+    size = (Base.front(size)..., last(size) - (n - free))
+    return (; z = Leaf(size, nothing, _LINE_PRIOR, _LINE, nothing))
+end
+const _LINE = (-Inf, Inf)
+const _LINE_PRIOR = Normal()
+
+function _leaf(t, k, priors, name)
+    lower, upper = _support(t)
+    size = Base.size(lower)
+    partial = t isa _PartialAutocorrelations ? t : nothing
+    support = partial === nothing ? (minimum(lower), maximum(upper)) :
+        (-1.0, 1.0)
+    # The weights of an `HSGP` are standard normal by definition.
+    prior = get(priors, k, k === :β ? _LINE_PRIOR : nothing)
+    prior === nothing && throw(
+        ArgumentError(
+            "`$name$k` needs a prior, or a number to hold it fixed, in `priors`"
+        )
+    )
+    fixed = _fixed_values(prior, size, "$name$k")
+    if fixed === nothing
+        each = prior isa AbstractArray ? prior : (prior,)
+        partial === nothing || foreach(p -> _check_partial(p, k), each)
+        return Leaf(size, nothing, prior, support, partial)
+    end
+    return Leaf(size, _shaped(partial, fixed, size), nothing, support, partial)
+end
+_fixed_values(prior, size, name) = nothing
+_fixed_values(x::Real, ::Tuple{}, name) = float(x)
+_fixed_values(x::Real, size, name) = fill(float(x), size)
+function _fixed_values(x::AbstractArray{<:Real}, size, name)
+    Base.size(x) == size || throw(
+        DimensionMismatch(
+            "`$name` has size $(Base.size(x)), and the model needs $size"
+        )
+    )
+    return collect(float(x))
+end
+
+function parameter_rows(p::Path)
+    return _leaf_rows!(Any[], "", p.leaves)
+end
+function _leaf_rows!(out, name, leaves::NamedTuple)
+    foreach(k -> _leaf_rows!(out, "$name$k.", leaves[k]), keys(leaves))
+    return out
+end
+function _leaf_rows!(out, name, leaves::Tuple)
+    foreach(i -> _leaf_rows!(out, "$(chop(name))$i.", leaves[i]), keys(leaves))
+    return out
+end
+_leaf_rows!(out, name, ::Given) = out
+function _leaf_rows!(out, name, l::Leaf)
+    l.fixed === nothing || return out
+    prior = _joint(l.prior, l.size)
+    return push!(
+        out, _row(chop(name), _centre(l.prior, l.size), prior, l.support)
+    )
+end
+# The prior of every element together, and a value to start from. One
+# distribution is shared by the elements, and an array has one for each.
+_joint(prior, size) = isempty(size) ? prior : _joint_array(prior, prod(size))
+# Not a vector of distributions, unless they are normal: Enzyme refuses the
+# density of its product.
+_joint_array(prior::UnivariateDistribution, n) =
+    product_distribution(Fill(prior, n))
+_joint_array(prior::AbstractArray, n) = product_distribution(prior...)
+_joint_array(prior::AbstractArray{<:Normal}, n) =
+    product_distribution(vec(prior))
+_joint_array(prior, n) = prior
+_centre(prior, size) =
+    isempty(size) ? median(prior) : _centre_array(prior, prod(size))
+_centre_array(prior::UnivariateDistribution, n) = fill(median(prior), n)
+_centre_array(prior::AbstractArray, n) = map(median, vec(prior))
+_centre_array(prior, n) = mean(prior)
+
+function reconstruct_rows(
+        p::Path{Stationary}, x::AbstractVector
+    ) where {Stationary}
+    θ, _ = _read(p.leaves, x, firstindex(x))
+    Stationary && return _stationary_path(p.model, _parameters(p.model, θ), θ.z)
+    return simulate(
+        p.model, _parameters(p.model, θ), _path_z(p.model, θ, p.n);
+        history = _path_history(p.model, θ)
+    )
+end
+function _read(leaves::NamedTuple{K}, x, i) where {K}
+    θ, j = _read(values(leaves), x, i)
+    return NamedTuple{K}(θ), j
+end
+_read(::Tuple{}, x, i) = (), i
+function _read(leaves::Tuple, x, i)
+    θ, j = _read(first(leaves), x, i)
+    rest, k = _read(Base.tail(leaves), x, j)
+    return (θ, rest...), k
+end
+# A fixed array is copied, as Enzyme needs runtime activity for a constant one
+# beside the parameters.
+_read(g::Given, x, i) = g.history, i
+_read(l::Leaf{0}, x, i) = l.fixed, i
+_read(l::Leaf, x, i) = copy(l.fixed), i
+_read(::Leaf{0, Nothing}, x, i) = x[i], i + 1
+function _read(l::Leaf{N, Nothing}, x, i) where {N}
+    n = prod(l.size)
+    v = x[i:(i + n - 1)]
+    return _shaped(l.partial, v, l.size), i + n
+end
+_shaped(t::_PartialAutocorrelations, v, size) = _from_partials(t, v)
+_shaped(::Nothing, v, ::Dims{1}) = v
+_shaped(::Nothing, v, size) = reshape(v, size)
+_shaped(::Nothing, v::Real, ::Tuple{}) = v
+
+_parameters(model, θ) =
+    Base.structdiff(θ, (z = nothing, history = nothing))
+_parameters(s::Sum, θ) = map(_parameters, s.blocks, θ)
+_path_history(model, θ) = get(θ, :history, nothing)
+_path_history(s::Sum, θ) = map(_path_history, s.blocks, θ)
+_path_z(model, θ, n) = haskey(θ, :z) ? _from_zero(θ.z) : n
+_path_z(s::Sum, θ, n) = map((b, t) -> _path_z(b, t, n), s.blocks, θ)
+# The first values of an autoregression from their joint stationary
+# distribution, and the rest after them.
+function _stationary_path(model, θ, z)
+    p = model.p
+    covariance, _ = _stationary_start(model, θ)
+    start = psd_sqrt(covariance) * z[1:p]
+    return vcat(start, simulate(model, θ, z[(p + 1):end]; history = start))
+end
+# The first draw is zero, so that a path starts from its history.
+_from_zero(z::AbstractVector) = vcat(zero(eltype(z)), z)
+_from_zero(z::AbstractMatrix) = hcat(zeros(eltype(z), size(z, 1)), z)
 
 end

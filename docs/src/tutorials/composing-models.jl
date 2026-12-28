@@ -239,7 +239,7 @@ draw(
     axis = (xlabel = "Day", ylabel = "Cases")
 )
 
-# [Latent series in Turing](@ref extension-bijectors) fits a model like this one.
+# [DistributionsInference](@ref extension-distributions-inference) shows how to draw a series and its parameters inside a larger Wren or Turing model.
 
 # ## Next steps
 #

@@ -35,6 +35,7 @@ It can also read the vectors named in the `parameter_space` given to `observe`, 
 Other arrays in `θ` stay on the host, so reading one raises an error.
 
 ForwardDiff and Mooncake can differentiate the score on a CUDA GPU.
+With Mooncake, give a truncated distribution as the `noise` of the model, not inside its observation model.
 Hold counts on the device as integers, such as `CuArray{Int}`.
 Mooncake takes a derivative in floats, and a count model has none in its counts.
 
