@@ -206,3 +206,89 @@ end
     @test_throws "cover 9 steps, and not 10" rand(model(θ; length = 10))
     @test_throws "no inverse" logpdf(model(θ; length = 9), ones(9))
 end
+
+@testitem "The timing prior is that of EpiSewer" begin
+    using ComposableTimeSeries: Changepoints, changepoint_timing
+    # The weights of the first window and of a later one, from
+    # `changepoint_dirichlet_prior` in EpiSewer with an exact root.
+    cases = [
+        (
+            every = 5, min_distance = 3, concentration = 1,
+            first = [
+                1.6471742742959432, 0.5927641291816964, 0.5201231930447205,
+                0.5927641291816967, 1.647174274295943,
+            ],
+            later = [
+                2.0589149458444855, 0.4410850541555144, 0.2600615965223602,
+                0.5927641291816967, 1.647174274295943,
+            ],
+        ),
+        (
+            every = 5, min_distance = 3, concentration = 0.5,
+            first = [
+                0.7037134182451072, 0.37717347121385947, 0.33822622108206624,
+                0.37717347121385925, 0.7037134182451077,
+            ],
+            later = [
+                0.9639574874030568, 0.2860425125969436, 0.16911311054103415,
+                0.37717347121385775, 0.7037134182451077,
+            ],
+        ),
+        (
+            every = 7, min_distance = 6, concentration = 0.1,
+            first = [
+                0.11269400449491153, 0.09901596877496854, 0.09280470467261918,
+                0.09097064411500205, 0.09280470467261898, 0.09901596877496803,
+                0.11269400449491174,
+            ],
+            later = [
+                0.34999999999999976, 0.10691282108863483, 0.055338461117434845,
+                0.03434064406949993, 0.023530854118711957,
+                0.017183215110805658, 0.11269400449491318,
+            ],
+        ),
+    ]
+    for (; every, min_distance, concentration, first, later) in cases
+        b = Changepoints(3every + 1; every, min_distance)
+        prior = changepoint_timing(b; concentration)
+        @test size(prior) == (every, 3)
+        @test [d.alpha for d in prior.dists] ≈ [first, later, later]
+    end
+end
+
+@testitem "A change can come at any step with the same chance" setup =
+    [Switches] begin
+    using ComposableTimeSeries: changepoint_timing
+    b = Changepoints(16; every = 5, min_distance = 3)
+    prior = changepoint_timing(b; concentration = 0.5)
+    rng, draws = StableRNG(1), 20_000
+    counts = zeros(5, 3)
+    for _ in 1:draws
+        y = held(b, rand(rng, prior), [0.0, 1.0, 2.0, 3.0])
+        for w in 1:3
+            steps = (1 + 5 * (w - 1)) .+ (1:5)
+            counts[findfirst(i -> y[i] >= w - 0.5, steps), w] += 1
+        end
+    end
+    @test all(x -> isapprox(x, 0.2; atol = 0.015), counts ./ draws)
+end
+
+@testitem "Every step has a timing weight" begin
+    using ComposableTimeSeries: Changepoints, changepoint_timing
+    # A column for each window.
+    function weights(every, min_distance, concentration = 1)
+        b = Changepoints(3every + 1; every, min_distance)
+        prior = changepoint_timing(b; concentration)
+        return stack(d.alpha for d in prior.dists)
+    end
+    for every in (1, 2, 7, 28), min_distance in unique((1, every)),
+            concentration in (0.01, 1, 20)
+        α = weights(every, min_distance, concentration)
+        @test size(α) == (every, 3)
+        @test all(>(0), α)
+        @test vec(sum(α; dims = 1)) ≈ fill(every * concentration, 3)
+    end
+    # The rule cannot hold for a gap of a whole window.
+    @test weights(7, 7) == weights(7, 6)
+    @test_throws "has to be positive" weights(7, 1, 0)
+end

@@ -238,3 +238,15 @@ end
         @formula(mu ~ trend(week, 2)), weeks
     )
 end
+
+@testitem "Changepoints in a formula have a timing prior" setup =
+    [Formulas] begin
+    using ComposableTimeSeries: Changepoints, changepoint_timing
+    steps = Changepoints(6; every = 5)
+    trend = chain(RandomWalk(), steps)
+    f = @formula(mu ~ 1 + (trend(week) | age))
+    @test priors(effects(f, ages)).trend_age.delay == changepoint_timing(steps)
+    @test_throws "`delay`, which is a matrix" effects(
+        f, ages; separate = (; trend_age = :delay)
+    )
+end

@@ -86,31 +86,25 @@ together(
 #
 # `Changepoints` holds a value until it changes, once in each window of 14 steps.
 # It suits a series that jumps, and `Spline` a smooth one.
-# Each column of `delay` weighs the steps at which the change of one window can happen, so it has a `Dirichlet` prior.
-# A small `α` gives sudden changes, and a large one gradual changes.
+# Each column of `delay` weighs the steps at which the change of one window can happen, and has a `Dirichlet` prior.
+# [`changepoint_timing`](@ref ComposableTimeSeries.changepoint_timing) builds that prior, so that a change can come at any step with the same chance.
+# A small `concentration` gives sudden changes, and the default of 1 spreads each change over its window.
 # `WhiteNoise` with a scale for each value makes some changes large and others close to nothing.
 
-using ComposableTimeSeries: Changepoints
-using Distributions: Dirichlet
+using ComposableTimeSeries: Changepoints, changepoint_timing
 
-jumps = chain(WhiteNoise(), Differencing(1), Changepoints(100))
+steps = Changepoints(100)
+jumps = chain(WhiteNoise(), Differencing(1), steps)
 σ_jumps = [0.5, 0.05, 2.0, 0.05, 0.05, 1.5, 0.05, 1.0]
-delays(α) = rand(Xoshiro(9), Dirichlet(fill(α, 14)), 7)
+delays(concentration) =
+    rand(Xoshiro(9), changepoint_timing(steps; concentration))
 together(
     sudden = simulate(jumps, (σ = σ_jumps, delay = delays(0.02)), ε[1:8]),
-    gradual = simulate(jumps, (σ = σ_jumps, delay = delays(2.0)), ε[1:8])
+    spread = simulate(jumps, (σ = σ_jumps, delay = delays(1)), ε[1:8])
 )
 
-# In a Wren model, build the priors of the columns inside the model, as Enzyme refuses a `Dirichlet` that is passed in:
-#
-# ```julia
-# columns(α) = product_distribution([Dirichlet(α[:, w]) for w in axes(α, 2)])
-#
-# @wren function jumping(y, jumps, α)
-#     delay ~ columns(α)
-#     ...
-# end
-# ```
+# A formula, `to_wren` and `to_turing` use this prior unless they are given another.
+# In a model that you write yourself, pass it in as `timing` and write `delay ~ timing`.
 
 # ### Noise
 #

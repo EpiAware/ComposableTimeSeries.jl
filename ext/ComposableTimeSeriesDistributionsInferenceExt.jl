@@ -12,8 +12,8 @@ module ComposableTimeSeriesDistributionsInferenceExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
     BoundModel, Replicate, Sum, nnoise, noise_scale, parameter_space, simulate,
-    _PartialAutocorrelations, _draw_size, _durbin_levinson, _no_draws,
-    _partials, _stationary_start, _support
+    _PartialAutocorrelations, _default_prior, _draw_size,
+    _durbin_levinson, _no_draws, _partials, _stationary_start, _support
 using Distributions: Distribution, Normal, UnivariateDistribution, mean,
     median, product_distribution
 using DistributionsInference: DistributionsInference
@@ -219,6 +219,8 @@ A path starts at a fixed value, and has one step fewer than its length:
   [`replicate`](@ref ComposableTimeSeries.replicate).
   Priors on stationary or invertible coefficients are on their partial
   autocorrelations, in (-1, 1).
+  The `delay` of [`Changepoints`](@ref ComposableTimeSeries.Changepoints) and
+  the weights of an `HSGP` have a prior already.
 - `history`: the values before the first step, as for
   [`simulate`](@ref ComposableTimeSeries.simulate), or `:stationary`.
   With a distribution in place of each value the path draws its start, as
@@ -356,7 +358,9 @@ function _leaf(model, t, k, priors, name)
     support = partial === nothing ? (minimum(lower), maximum(upper)) :
         (-1.0, 1.0)
     # The weights of an `HSGP` are standard normal by definition.
-    prior = get(priors, k, k === :β ? _LINE_PRIOR : nothing)
+    prior = get(priors, k) do
+        k === :β ? _LINE_PRIOR : _default_prior(model, k)
+    end
     prior === nothing && throw(
         ArgumentError(
             "`$name$k` needs a prior, or a number to hold it fixed, in `priors`"

@@ -32,8 +32,9 @@ using Adapt: Adapt, adapt
 using ComposableRecurrences: ComposableRecurrences, Convolution, Lags,
     Pairwise, PerStratum, Recurrence, Resume, TimeVarying, pressure
 using DensityInterface: logdensityof
-using Distributions: Distributions, ArrayLikeVariate, Continuous,
-    Distribution, Matrixvariate, Multivariate, Normal, quantile
+using Distributions: Distributions, ArrayLikeVariate, Beta, Continuous,
+    Dirichlet, Distribution, Matrixvariate, Multivariate, Normal, ccdf,
+    product_distribution, quantile
 using Random: AbstractRNG, default_rng
 using ChangesOfVariables: with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
@@ -63,7 +64,7 @@ public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
     Cycle, TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
     VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
     StochasticVolatility, IntegratedRandomWalk, HSGP, Spline, StateSpaceGP,
-    Changepoints
+    Changepoints, changepoint_timing
 
 # Generic parts: the block interface, lag helpers, verbs and state spaces.
 include("kept.jl")

@@ -9,7 +9,7 @@ module ComposableTimeSeriesComposableFormulasExt
 using ComposableFormulas: ComposableFormulas, Parameter
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, Observed,
     Sum, nnoise, parameter_space, replicate, simulate, _draw_size, _no_draws,
-    _PartialAutocorrelations, _support, _vector_state
+    _PartialAutocorrelations, _default_prior, _support, _vector_state
 using Distributions: LogNormal
 using TransformVariables: dimension, transform
 
@@ -77,11 +77,13 @@ function ComposableFormulas.read_term(
     # out.
     space = parameter_space(several)
     used = filter(k -> dimension(space[k]) > 0, keys(space))
-    _check_separate(separate, used)
+    _check_separate(separate, space[used])
     own = apart ? _own(model, separate, used, S) : ()
     parameters = merge(
         NamedTuple{used}(
-            map(k -> _parameter(space[k], k, k in own ? (S,) : ()), used)
+            map(used) do k
+                _parameter(several, space[k], k, k in own ? (S,) : ())
+            end
         ), draws
     )
     return SeriesTerm(
@@ -89,12 +91,21 @@ function ComposableFormulas.read_term(
     )
 end
 
-function _check_separate(separate, names)
+function _check_separate(separate, space)
+    names = keys(space)
     i = findfirst(!in(names), separate)
     i === nothing || throw(
         ArgumentError(
             "`separate` names the parameter `$(separate[i])`, and the model " *
                 "has " * join(("`$k`" for k in names), ", ", " and ")
+        )
+    )
+    i = findfirst(k -> length(_size(space[k])) > 1, separate)
+    i === nothing || throw(
+        ArgumentError(
+            "`separate` names the parameter `$(separate[i])`, which is a " *
+                "matrix, and only a number or a vector can differ between " *
+                "groups"
         )
     )
     return nothing
@@ -109,13 +120,14 @@ end
 _size(t) = size(first(_support(t)))
 
 # With `rows`, one for each group.
-_parameter(t::_PartialAutocorrelations, name, rows) =
+_parameter(model, t::_PartialAutocorrelations, name, rows) =
     Parameter(rows..., t.p; lower = -1, upper = 1)
-function _parameter(t, name, rows)
+function _parameter(model, t, name, rows)
     lower, upper = _support(t)
     # A length scale is in steps, and the default for a positive number would
     # keep it well below one.
-    prior = name === :ℓ ? LogNormal(log(5), 0.5) : nothing
+    prior = name === :ℓ ? LogNormal(log(5), 0.5) :
+        _default_prior(model, name)
     return Parameter(
         rows..., size(lower)...; lower = minimum(lower),
         upper = maximum(upper), prior

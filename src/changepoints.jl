@@ -31,8 +31,8 @@ It holds positive weights for the change to happen at each step, and only their
 sizes relative to each other matter, as each column is divided by its sum.
 Weight on several steps gives a gradual change over them, which is what makes
 the step of a change something a gradient can move.
-Give each column a `Dirichlet(α)` prior.
-A small `α` gives sudden changes.
+Its prior is [`changepoint_timing`](@ref), which a formula, `to_wren` and
+`to_turing` use unless they are given another.
 
 It has no noise and no inverse, so a model with one has no likelihood of its
 own.
@@ -197,6 +197,122 @@ function _hold!(y, b, x, delay)
         left = next
     end
     return y
+end
+
+@doc raw"""
+    changepoint_timing(changepoints; concentration = 1)
+
+The prior for the `delay` of a [`Changepoints`](@ref), a `Dirichlet`
+distribution for each window.
+
+A change is as likely to pass its half way point at one step of its window as at
+any other, where equal weights would put that near the middle.
+After the first window the prior allows for the delay that `min_distance` adds,
+so it favours the early steps.
+When `min_distance` is `every`, a change is never earlier in its window than the
+one before, so later windows tend to change late, and the prior is that for a
+`min_distance` of one step less.
+
+A formula, `to_wren` and `to_turing` use this prior unless they are given
+another for `delay`.
+In a model of your own, build it once outside the model and pass it in.
+
+# Arguments
+- `changepoints`: the block, on its own.
+
+# Keyword Arguments
+- `concentration`: the mean of the `Dirichlet` parameters.
+  A small one gives sudden changes and can be hard to sample.
+  A large one splits each change between the first and last steps of its window,
+  as only that leaves every step the same chance.
+
+The method is that of EpiSewer by Adrian Lison and colleagues, used under its
+MIT licence.
+
+# Examples
+
+```jldoctest
+using ComposableTimeSeries: Changepoints, changepoint_timing
+using Distributions: mean
+prior = changepoint_timing(Changepoints(11; every = 5, min_distance = 3))
+round.(mean(prior); digits = 2)
+
+# output
+
+5×2 Matrix{Float64}:
+ 0.33  0.41
+ 0.12  0.09
+ 0.1   0.05
+ 0.12  0.12
+ 0.33  0.33
+```
+
+For more sudden changes in a part of a larger model:
+
+```julia
+steps = Changepoints(84)
+delay = changepoint_timing(steps; concentration = 0.2)
+part = to_wren(
+    chain(RandomWalk(), steps); length = 84,
+    priors = (; σ = Exponential(0.2), delay)
+)
+```
+"""
+function changepoint_timing(b::Changepoints; concentration::Real = 1)
+    concentration > 0 || throw(
+        ArgumentError("the concentration has to be positive")
+    )
+    total = float(concentration * b.every)
+    # With a gap of a whole window every change would have to come at the first
+    # step, which leaves the other steps no weight.
+    gap = min(b.min_distance, b.every - 1)
+    first_window = _timing(total, b.every, 1)
+    later = _timing(total, b.every, gap)
+    return product_distribution(
+        first_window, ntuple(_ -> later, _windows(b) - 1)...
+    )
+end
+# The weights of a `Dirichlet`. Enzyme refuses its density when a constant
+# `Vector` holds them.
+struct _Weights{N, T <: Real} <: AbstractVector{T}
+    values::NTuple{N, T}
+end
+Base.size(::_Weights{N}) where {N} = (N,)
+Base.@propagate_inbounds Base.getindex(w::_Weights, i::Int) = w.values[i]
+# After `changepoint_dirichlet_prior` in EpiSewer, copyright (c) 2023 EpiSewer
+# authors, under the MIT licence.
+#
+# The share of a change made by step `i` has a beta distribution, with the
+# weight up to `i` against the rest. The weight found here puts that share over
+# a half with chance `i / every`. Within `gap` steps, the change before also has
+# to be half done `gap` steps earlier, with chance `(every - gap + i) / every`,
+# so the share needs the ratio of the two.
+function _timing(total, every, gap)
+    up_to = map(1:(every - 1)) do i
+        _weight_up_to(total, i / (i < gap ? every - gap + i : every))
+    end
+    weights = diff([zero(total); up_to; total])
+    return Dirichlet(_Weights(Tuple(weights)))
+end
+# By bisection, as the chance rises with the weight.
+function _weight_up_to(total, chance)
+    low, high = zero(total), total
+    for _ in 1:60
+        middle = (low + high) / 2
+        if ccdf(Beta(middle, total - middle), 1 // 2) < chance
+            low = middle
+        else
+            high = middle
+        end
+    end
+    return (low + high) / 2
+end
+
+# The prior that a model gives its parameter `k`, or `nothing`.
+function _default_prior(model, k)
+    k === :delay || return nothing
+    i = findfirst(b -> b isa Changepoints, blocks(model))
+    return i === nothing ? nothing : changepoint_timing(blocks(model)[i])
 end
 
 # The larger of two, as a mean weighted towards it.
