@@ -6,9 +6,10 @@ ComposableTimeSeries.HSGP) blocks.
 """
 module ComposableTimeSeriesKernelFunctionsExt
 
-using ComposableTimeSeries: ComposableTimeSeries, HSGP, _precision
+using ComposableTimeSeries: ComposableTimeSeries, HSGP, _HSGP, _Harmonics,
+    _harmonic_weights, _precision, _store
 using KernelFunctions: KernelFunctions, SqExponentialKernel,
-    ExponentialKernel, Matern32Kernel, Matern52Kernel
+    ExponentialKernel, Matern32Kernel, Matern52Kernel, PeriodicKernel
 
 # The square root of the spectral density over ordinary frequency `ξ` of a
 # kernel with unit length scale and variance, `k(τ) = ∫ S(ξ) exp(2πiξτ) dξ`.
@@ -41,12 +42,42 @@ for K in (
     @eval ComposableTimeSeries.HSGP(::$K; kwargs...) =
         HSGP(_KernelDensity{$K}(); kwargs...)
 end
+
+function ComposableTimeSeries.HSGP(
+        kernel::PeriodicKernel; m::Integer, n::Integer,
+        period::Union{Integer, Rational}, ahead::Integer = 0
+    )
+    kernel.r == [1] || throw(
+        ArgumentError(
+            "HSGP takes `PeriodicKernel()` with unit length scale; `ℓ` is a " *
+                "parameter"
+        )
+    )
+    m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
+    n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
+    ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
+    period > 0 || throw(ArgumentError("the period has to be positive"))
+    basis = _store(_Harmonics(m, n + ahead, period))
+    return _HSGP(_KernelDensity{PeriodicKernel}(), m, n, ahead, basis)
+end
+# `harmonics` is a row for several series, which can each have their own `ℓ`.
+function ComposableTimeSeries._scales(
+        ::_KernelDensity{PeriodicKernel}, harmonics, ℓ, σ
+    )
+    return σ .* _weights(harmonics, ℓ)
+end
+_weights(harmonics, ℓ) =
+    _harmonic_weights(maximum(harmonics), ℓ)[harmonics .+ 1]
+_weights(harmonics, ℓ::AbstractVector) =
+    reduce(vcat, map(l -> _weights(harmonics, l), ℓ))
+
 function ComposableTimeSeries.HSGP(kernel::KernelFunctions.Kernel; kwargs...)
     throw(
         ArgumentError(
             "HSGP takes `SqExponentialKernel()`, `ExponentialKernel()`, " *
-                "`Matern32Kernel()`, `Matern52Kernel()` or a function for " *
-                "the spectral density, with unit length scale and variance; " *
+                "`Matern32Kernel()`, `Matern52Kernel()`, `PeriodicKernel()` " *
+                "or a function for the spectral density, with unit length " *
+                "scale and variance; " *
                 "`ℓ` and `σ` are its parameters"
         )
     )

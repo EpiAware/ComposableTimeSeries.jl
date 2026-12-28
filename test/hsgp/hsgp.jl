@@ -37,6 +37,47 @@ end
     end
 end
 
+@testitem "A periodic HSGP approaches its kernel's covariance" setup =
+    [HSGPs] begin
+    using KernelFunctions: PeriodicKernel
+    n, m, σ = 40, 41, 1.3
+    unit(j) = [Float64(i == j) for i in 1:m]
+    covariance(b, ℓ) = sum(1:m) do j
+        f = simulate(b, (; ℓ, σ, β = unit(j)), nothing)
+        f * f'
+    end
+    for period in (7, 12, 1461 // 40), ℓ in (0.2, 0.5, 2.0, 50.0)
+        b = HSGP(PeriodicKernel(); m, n, period)
+        K = σ^2 .* kernelmatrix(
+            PeriodicKernel(; r = [ℓ]), (1:n) ./ Float64(period)
+        )
+        @test covariance(b, ℓ) ≈ K rtol = 1.0e-6
+    end
+    b = HSGP(PeriodicKernel(); m = 9, n = 30, period = 7, ahead = 4)
+    θ = (ℓ = 0.8, σ = 1.3, β = cos.(1:9))
+    path = @inferred simulate(b, θ, nothing)
+    @test path[1:23] ≈ path[8:30]
+    @test forecast(b(θ), path, 4) ≈ path[3:6]
+    @test sprint(show, b) ==
+        "HSGP(PeriodicKernel(); m = 9, n = 30, period = 7, ahead = 4)"
+    @test HSGP(PeriodicKernel(); m = 9, n = 30, period = 7, ahead = 4).basis ===
+        b.basis
+    single = simulate(b, (ℓ = 0.8f0, σ = 1.3f0, β = Float32.(θ.β)), nothing)
+    @test eltype(single) == Float32 && single ≈ path
+
+    # Each series can have its own length scale.
+    two = replicate(HSGP(PeriodicKernel(); m = 9, n = 30, period = 7), 2)
+    paths = simulate(two, (; ℓ = [0.8, 2.0], σ = 1.3, β = [θ.β θ.β]'), nothing)
+    @test paths[1, :] ≈ path
+    @test paths[2, :] ≈ simulate(b, (; θ..., ℓ = 2.0), nothing)
+    @test simulate(chain(b, Differencing(1)), θ, nothing) ≈ cumsum(path)
+
+    @test_throws "unit length scale" HSGP(
+        PeriodicKernel(; r = [2.0]); m, n, period = 7
+    )
+    @test_throws "has to be positive" HSGP(PeriodicKernel(); m, n, period = 0)
+end
+
 @testitem "HSGP takes a spectral density" setup = [HSGPs] begin
     # Matérn 3/2 over angular frequency, with k(τ) = ∫ S(ω) exp(iωτ) dω.
     angular(ω) = 2 * 3^(3 / 2) / (π * (3 + ω^2)^2)
