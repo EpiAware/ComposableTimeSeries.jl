@@ -24,7 +24,7 @@ using ComposableTimeSeries: custom, chain, ARIMAX, Covariates, VAR, VMA,
 using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
-using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP,
+using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
     StateSpaceGP
 using KernelFunctions: Matern32Kernel, Matern52Kernel, SqExponentialKernel
 using TemporalGPs: TemporalGPs
@@ -172,6 +172,20 @@ _split(x) = ()
 @inline function _split(x, size, sizes...)
     n = prod(size)
     return (reshape(x[1:n], size), _split(x[(n + 1):end], sizes...)...)
+end
+
+# These forecasts from a history with every input in `z`. The last block of an
+# ARIMA(1, 0, 1) has no history.
+@inline function _fitted_link_forecast(z, model)
+    x, y, ε, h1, h2, none = _split(z, (3,), (12,), (3,), (1,), (1,), (0,))
+    return _forecast_from(x, model, exp.(y), ε, ((h1, h2, none), none))
+end
+@inline function _fitted_regression_forecast(z, model)
+    x, y, X, ε, h1, h2, hx, none = _split(
+        z, (7,), (12,), (2, 12), (3,), (1,), (1,), (2, 1), (0,)
+    )
+    history = ((h1, h2, none), hx)
+    return _regression_forecast_from(x, model, y, X, ε, history)
 end
 
 # A summary of the forecast with draws `ε` after the series `y`.
@@ -929,7 +943,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # The fourth power of this scale rounds to zero.
     scenario!(
         "AR(1) log likelihood at a tiny scale",
-        (x, y, h) -> _loglik_from(x, AR(1), y, h), [0.3, -240.0], zeros(5),
+        (x, y, h) -> _loglik_from(x, AR(1), y, h), [0.3, -200.0], zeros(5),
         [0.0]
     )
     scenario!(
@@ -954,6 +968,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         draw(regressed, 0.2), y,
         covariates, ones(3), start, start, none, [0.3; -0.1;;]
+    )
+    # The same two with every input fitted.
+    scenario!(
+        "link(ARIMA(1, 0, 1), exp) forecast from a fitted history",
+        z -> _fitted_link_forecast(z, linked), 0.4 .* sin.(1:20)
+    )
+    scenario!(
+        "regress(ARIMA(1, 0, 1), Covariates(2)) forecast from a fitted history",
+        z -> _fitted_regression_forecast(z, regressed), 0.4 .* sin.(1:50)
     )
     # The history of a feedback block, values that are not zero.
     counts_model = observe(INGARCH(1, 1), _poisson)
@@ -1004,7 +1027,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("RandomWalk()", RandomWalk(), (; σ = positive)),
             (
                 "AR(2) from its own spread", AR(2; stationary = true),
-                (σ = positive, φ = Uniform(-1, 1)),
+                (σ = positive, φ = [Uniform(-1, 1), Uniform(-0.9, 1)]),
             ), (
                 "ARIMA(2, 1, 0; stationary = true)",
                 ARIMA(2, 1, 0; stationary = true),
@@ -1030,6 +1053,41 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             prepare = true
         )
     end
+    curved = chain(RandomWalk(), Spline(T; every = 9))
+    for (name, model, K) in (
+            ("chain(RandomWalk(), Spline)", curved, 9),
+            (
+                "chain(RandomWalk(), Spline of degree 0)",
+                chain(RandomWalk(), Spline(T; every = 7, degree = 0)), 8,
+            ),
+            (
+                "chain(RandomWalk(), Spline, Differencing(1))",
+                chain(RandomWalk(), Spline(T; every = 9), Differencing(1)), 9,
+            ),
+            (
+                "replicate(chain(RandomWalk(), Spline), 2)",
+                replicate(curved, 2), (2, 9),
+            ),
+        )
+        # The draws are latent in a fit, so the gradient is in them too.
+        scenario!(
+            "$name simulate",
+            x -> sum(
+                abs2, simulate(model, (; σ = exp(x[1])), reshape(x[2:end], K))
+            ),
+            0.4 .* sin.(1:(1 + prod(K)))
+        )
+    end
+    scenario!(
+        "chain(RandomWalk(), Spline) built inside",
+        x -> sum(
+            abs2, simulate(
+                chain(RandomWalk(), Spline(50; every = 9)),
+                (; σ = exp(x[1])), x[2:10]
+            )
+        ),
+        0.4 .* sin.(1:10)
+    )
     # The rows of a formula, from the vector that a fit gives it.
     weeks = [(; week, place) for week in 1:8 for place in (:n, :s)]
     for (name, trend) in (

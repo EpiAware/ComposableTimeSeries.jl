@@ -18,6 +18,7 @@ using Distributions: Distribution, Normal, UnivariateDistribution, mean,
     median, product_distribution
 using DistributionsInference: DistributionsInference
 using EpiAwareADTools: psd_sqrt
+using FillArrays: Fill
 using TransformVariables: dimension
 import DistributionsInference: parameter_rows, reconstruct_rows
 
@@ -377,9 +378,13 @@ end
 # The prior of every element together, and a value to start from. One
 # distribution is shared by the elements, and an array has one for each.
 _joint(prior, size) = isempty(size) ? prior : _joint_array(prior, prod(size))
+# Not a vector of distributions, unless they are normal: Enzyme refuses the
+# density of its product.
 _joint_array(prior::UnivariateDistribution, n) =
-    product_distribution(fill(prior, n))
-_joint_array(prior::AbstractArray, n) = product_distribution(vec(prior))
+    product_distribution(Fill(prior, n))
+_joint_array(prior::AbstractArray, n) = product_distribution(prior...)
+_joint_array(prior::AbstractArray{<:Normal}, n) =
+    product_distribution(vec(prior))
 _joint_array(prior, n) = prior
 _centre(prior, size) =
     isempty(size) ? median(prior) : _centre_array(prior, prod(size))

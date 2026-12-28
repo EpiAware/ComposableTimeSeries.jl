@@ -133,6 +133,19 @@ end
         logpdf(model(θ), Y)
 end
 
+@testitem "A spline runs on device arrays" setup = [Devices] begin
+    using ComposableTimeSeries: RandomWalk, Spline, chain
+    curve = chain(RandomWalk(), Spline(30; every = 6))
+    ε = randn(StableRNG(3), 4, 8)
+    θ = (; σ = 0.4)
+    for (model, draws) in ((curve, ε[1, :]), (replicate(curve, 4), ε))
+        operators = adapt(JLArray, build(model, θ))
+        y = simulate(model, θ, JLArray(draws); operators)
+        @test y isa JLArray
+        @test Array(y) ≈ simulate(model, θ, draws)
+    end
+end
+
 @testitem "An HSGP runs on device arrays" setup = [Devices] begin
     using ComposableTimeSeries: HSGP
     using KernelFunctions: Matern32Kernel

@@ -1,7 +1,7 @@
 @testsnippet Parts begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Differencing, HSGP, LocalTrend, RandomWalk,
-        add, simulate
+        Spline, add, chain, simulate
     using Distributions: Exponential, LogNormal, MvNormal, Normal, Uniform,
         logpdf, product_distribution
     using DistributionsInference: parameter_rows, reconstruct_rows, to_turing,
@@ -34,6 +34,15 @@ end
     @test reconstruct_rows(trend, draws) ≈
         simulate(LocalTrend(), scales, [zeros(2) [z'; z']])
     @test reconstruct_rows(trend, draws)[1] == 0
+end
+
+@testitem "A path can be a smooth curve" setup = [Parts] begin
+    # Its first coefficient has no draw, so the curve starts from zero.
+    b = chain(RandomWalk(), Spline(9; every = 4))
+    curve = part(b; length = 9, priors = (; σ = 0.5))
+    @test names(curve) == [:z]
+    @test reconstruct_rows(curve, z) ≈ simulate(b, (; σ = 0.5), [0; z])
+    @test reconstruct_rows(curve, z)[1] == 0
 end
 
 @testitem "A path can draw its start" setup = [Parts] begin
