@@ -152,9 +152,9 @@ _softmax(a, b, sharpness) = b + (a - b) * _switch(sharpness * (a - b))
 # Near 1 when two values differ, and 0 when they are within 0.05, the tolerance
 # of EpiSewer, whose steepness is the 4.
 _differ(a, b) = _switch(4 * (abs2(20 * (a - b)) - 1))
-# At 40 this is 1 already, and Enzyme gives `NaN` where the exponential in it
-# overflows.
-_switch(x) = logistic(clamp(x, -40, 40))
+# A logistic curve, written so that nothing overflows, which gives `NaN` under
+# Enzyme, and nothing branches, which a compiled ReverseDiff tape replays wrong.
+_switch(x) = (1 + tanh(x / 2)) / 2
 
 _forward_resume(::_Switch, x, history) = throw(
     ArgumentError(
