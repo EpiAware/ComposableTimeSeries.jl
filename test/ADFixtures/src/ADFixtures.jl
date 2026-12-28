@@ -26,7 +26,8 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
     StateSpaceGP, Changepoints, Replicate
-using KernelFunctions: Matern32Kernel, Matern52Kernel, SqExponentialKernel
+using KernelFunctions: Matern32Kernel, Matern52Kernel, PeriodicKernel,
+    SqExponentialKernel
 using TemporalGPs: TemporalGPs
 using PrecompileTools: @compile_workload
 using GeneralisedFilters: KalmanFilter
@@ -720,6 +721,36 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scenario!(
         "HSGP Poisson Wren log density", _wren_lp, hsgp_x,
         hsgp_wren; prepare = true
+    )
+    # A constant basis with weights from the ratios of Bessel functions.
+    for (name, model) in (
+            ("HSGP(PeriodicKernel())", identity),
+            (
+                "chain(HSGP(PeriodicKernel()), Differencing(1))",
+                b -> chain(b, Differencing(1)),
+            ),
+        )
+        scenario!(
+            "$name simulate",
+            x -> sum(
+                abs2, simulate(
+                    model(HSGP(PeriodicKernel(); m = 7, n = 20, period = 7)),
+                    (ℓ = exp(x[1]), σ = exp(x[2]), β = x[3:9]), nothing
+                )
+            ),
+            0.4 .* sin.(1:9)
+        )
+    end
+    scenario!(
+        "replicate(HSGP(PeriodicKernel()), 2) with a length scale each",
+        x -> sum(
+            abs2, simulate(
+                replicate(HSGP(PeriodicKernel(); m = 7, n = 20, period = 7), 2),
+                (ℓ = exp.(x[1:2]), σ = exp(x[3]), β = reshape(x[4:17], 2, 7)),
+                nothing
+            )
+        ),
+        0.4 .* sin.(1:17)
     )
     var = VAR(3, 2)
     var_x = draw(var, 0.2)

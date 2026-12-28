@@ -3,7 +3,7 @@
 [`HSGP`](@ref ComposableTimeSeries.HSGP) is a smooth latent path from a kernel of [KernelFunctions.jl](https://github.com/JuliaGaussianProcesses/KernelFunctions.jl).
 It suits counts and other noise that is not normal; for normal noise, [`StateSpaceGP`](@ref extension-temporal-gps) is exact.
 
-Its length scale `ℓ`, in steps, sets how fast the path changes.
+The length scale `ℓ`, in steps, sets how fast the path changes.
 
 ```@example hsgp
 using ComposableTimeSeries: HSGP, link, observe, simulate
@@ -23,7 +23,27 @@ draw(
 )
 ```
 
-Its weights `β` are parameters with standard normal priors, so a sampler draws the path.
+`PeriodicKernel()` gives a path that repeats itself after `period` steps, for a season.
+Added to another block, it leaves the trend to that one.
+
+```@example hsgp
+using ComposableTimeSeries: RandomWalk, add
+using KernelFunctions: PeriodicKernel
+
+season = HSGP(PeriodicKernel(); m = 9, n = 100, period = 28)
+both = add(trend = RandomWalk(), season = season)
+θ_both = (
+    trend = (; σ = 0.1), season = (ℓ = 0.5, σ = 1.0, β = randn(Xoshiro(6), 9)),
+)
+path = simulate(both, θ_both, (trend = randn(Xoshiro(7), 100), season = nothing))
+draw(
+    data((t = 1:100, y = path)) * mapping(:t => "Time", :y) * visual(Lines)
+)
+```
+
+Its `ℓ` has no unit, and is half that of Stan's `gp_periodic_cov`: a value below about 0.3 lets the pattern change fast within a period, and one above 1 gives close to one wave.
+
+The weights `β` are parameters with standard normal priors, so a sampler draws the path.
 [`replicate`](@ref ComposableTimeSeries.replicate) runs several series, each with a row of weights.
 Here Wren fits Poisson counts, and the band is a 90% interval for their mean.
 

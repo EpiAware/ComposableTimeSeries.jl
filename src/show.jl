@@ -40,8 +40,12 @@ _text(b::INGARCH{L}) where {L} =
 _text(c::Covariates) =
     _call("Covariates", c.k; max_lag = _changed(c.max_lag, 0))
 _text(b::_HSGP) = _call(
-    "HSGP", _function_text(b.density); b.m, b.n, ahead = _changed(b.ahead, 0)
+    "HSGP", _function_text(b.density); b.m, b.n,
+    period = _shown_period(b.basis), ahead = _changed(b.ahead, 0)
 )
+_shown_period(basis) = nothing
+_shown_period(basis::_Basis) = _shown_period(basis.grid)
+_shown_period((; period)::_Harmonics) = isinteger(period) ? Int(period) : period
 function _text(b::Spline)
     k = _knots(b)
     return _call(

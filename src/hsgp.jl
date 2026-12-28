@@ -10,6 +10,23 @@ _Grid{Fixed}(m, N, L) where {Fixed} = _Grid{Fixed, typeof(L)}(m, N, L)
 _frequencies(grid::_Grid) = [π * j / (2grid.L) for j in 1:(grid.m)]
 _values(grid::_Grid) = _table(grid.m, grid.N, grid.L)
 
+# The same for a periodic kernel, whose basis is a constant and then a cosine
+# and a sine for each harmonic of the period. Its frequencies are the numbers of
+# the harmonics.
+struct _Harmonics
+    m::Int
+    N::Int
+    period::Rational{Int}
+end
+_frequencies(grid::_Harmonics) = [k ÷ 2 for k in 1:(grid.m)]
+function _values(grid::_Harmonics)
+    function wave(k, t)
+        turns = Float64(mod((k ÷ 2) * t / grid.period, 1))
+        return k == 1 || iseven(k) ? cospi(2turns) : sinpi(2turns)
+    end
+    return [Float64(wave(k, t)) for k in 1:(grid.m), t in 1:(grid.N)]
+end
+
 # A basis worked out once: the frequencies, the basis functions, one row each,
 # at every step, and the same after the differencing that follows the block in a
 # chain, which sums them over the steps. It is mutable so that a block stores a
@@ -28,7 +45,7 @@ end
 _frequencies(basis::_Basis) = basis.frequencies
 _values(basis::_Basis) = basis.values
 _summed(basis::_Basis) = basis.summed
-_store(grid::_Grid) = _Basis(grid, _frequencies(grid), _values(grid), nothing)
+_store(grid) = _Basis(grid, _frequencies(grid), _values(grid), nothing)
 # A model that builds its block on each call asks for the same few grids.
 const _FixedGrid = _Grid{true, Float64}
 const _FixedBasis{S} = _Basis{_FixedGrid, Vector{Float64}, Matrix{Float64}, S}
@@ -36,7 +53,14 @@ const _BASES = _Kept{_FixedGrid, _FixedBasis{Nothing}}()
 const _SUMMED_BASES =
     _Kept{Tuple{_FixedGrid, Int, Int}, _FixedBasis{Matrix{Float64}}}()
 _store(grid::_FixedGrid) =
-    _keep(() -> invoke(_store, Tuple{_Grid}, grid), _BASES, grid)
+    _keep(() -> invoke(_store, Tuple{Any}, grid), _BASES, grid)
+const _HarmonicBasis{S} =
+    _Basis{_Harmonics, Vector{Int}, Matrix{Float64}, S}
+const _HARMONIC_BASES = _Kept{_Harmonics, _HarmonicBasis{Nothing}}()
+const _SUMMED_HARMONIC_BASES =
+    _Kept{Tuple{_Harmonics, Int, Int}, _HarmonicBasis{Matrix{Float64}}}()
+_store(grid::_Harmonics) =
+    _keep(() -> invoke(_store, Tuple{Any}, grid), _HARMONIC_BASES, grid)
 # Nothing changes a basis, so a copy can share it. Wren copies the arguments of
 # a model on each Enzyme gradient.
 Base.deepcopy_internal(basis::_Basis, ::IdDict) = basis
@@ -114,6 +138,7 @@ end
 @doc raw"""
     HSGP(density; m, n, ahead = 0, c = 3 // 2)
     HSGP(kernel; m, n, ahead = 0, c = 3 // 2)
+    HSGP(PeriodicKernel(); m, n, period, ahead = 0)
 
 A Gaussian process over `n` steps in the Hilbert space approximation of
 Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
@@ -169,6 +194,15 @@ so it integrates to one.
 With KernelFunctions.jl loaded, a kernel gives its own density:
 `SqExponentialKernel()`, `ExponentialKernel()` (Matérn 1/2),
 `Matern32Kernel()` or `Matern52Kernel()`.
+`PeriodicKernel()` repeats itself instead, with a cosine and a sine for each
+harmonic of its `period` as the basis:
+
+```math
+k(\tau) = \sigma^2 \exp\left(-\frac{\sin^2(\pi \tau / P)}{2 \ell^2}\right).
+```
+
+Its ``\ell`` has no unit, and is half that of Stan's `gp_periodic_cov`, so halve
+a prior or a value that comes from there.
 [The KernelFunctions page](@ref extension-kernel-functions) fits counts with
 one.
 
@@ -190,6 +224,10 @@ positive, and the weights `β`, a vector of `m` real values.
   the steps.
   A float such as `1.5` is treated as a value that may be fitted, and costs more
   when the block is built inside a model, so write `3 // 2` for a fixed one.
+- `period`: the steps after which a periodic kernel repeats itself, a whole
+  number or a fraction such as `1461 // 4`.
+  It has a constant and two basis functions for each harmonic, so an odd `m` of
+  about ``4 / \ell`` or more covers it.
 
 # Examples
 
@@ -275,7 +313,7 @@ _frequencies(::Type{T}, basis, series) where {T} =
     permutedims(_frequencies(T, basis, nothing))
 # A block that holds a real number has the grid of a fixed basis alone.
 _ready(basis) = basis
-_ready(grid::_Grid{true}) = _store(grid)
+_ready(grid::Union{_Grid{true}, _Harmonics}) = _store(grid)
 # The float type of the values in `x`, inside any dual or tracked number. A
 # number that `primal` does not take, such as one Reactant traces, is its own.
 _precision(x) = _precision(eltype(x))
@@ -368,6 +406,32 @@ function _root_density(density, ξ)
     return sqrt(max(s, floatmin(_precision(s))))
 end
 
+# The weights of the harmonics 0 to `J` of the periodic kernel
+# `exp(-sin(π τ / P)^2 / 2ℓ^2)`. It is the sum of `w_j^2 cos(2π j τ / P)`, with
+# `w_0^2 = exp(-a) I_0(a)`, `w_j^2 = 2 exp(-a) I_j(a)` and `a = 1 / 4ℓ^2`.
+# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, which
+# is accurate from any start well above `J`. `I_0(a) + 2 Σ_j I_j(a) = exp(a)`
+# gives the first weight.
+function _harmonic_weights(J, ℓ)
+    a = inv(4 * ℓ^2)
+    r, tail = zero(a), zero(a)
+    roots = Vector{typeof(a)}(undef, J)
+    for j in (2J + 20):-1:1
+        r = inv(2j / a + r)
+        tail = r * (1 + tail)
+        j <= J && (roots[j] = sqrt(r))
+    end
+    first_weight = inv(sqrt(1 + 2 * tail))
+    weights = Vector{typeof(a)}(undef, J + 1)
+    weights[1] = first_weight
+    w = first_weight * sqrt(_precision(ℓ)(2))
+    for j in 1:J
+        w *= roots[j]
+        weights[j + 1] = w
+    end
+    return weights
+end
+
 _check_shared(b, x) = nothing
 function _check_shared(b, x::AbstractVector)
     length(x) == b.series || throw(
@@ -393,6 +457,10 @@ function _join_blocks(
 end
 _sum(basis::_FixedBasis, d) = _keep(
     () -> _sum_values(basis, d), _SUMMED_BASES, (basis.grid, d.d, d.period)
+)
+_sum(basis::_HarmonicBasis, d) = _keep(
+    () -> _sum_values(basis, d), _SUMMED_HARMONIC_BASES,
+    (basis.grid, d.d, d.period)
 )
 _sum(basis::_Basis, d) = _sum_values(basis, d)
 function _sum_values(basis, d)
