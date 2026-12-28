@@ -1027,7 +1027,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("RandomWalk()", RandomWalk(), (; σ = positive)),
             (
                 "AR(2) from its own spread", AR(2; stationary = true),
-                (σ = positive, φ = [Uniform(-1, 1), truncated(Normal(), -1, 1)]),
+                (
+                    σ = positive,
+                    φ = [Uniform(-1, 1), truncated(Normal(), -1, 1)],
+                ),
             ), (
                 "ARIMA(2, 1, 0; stationary = true)",
                 ARIMA(2, 1, 0; stationary = true),
