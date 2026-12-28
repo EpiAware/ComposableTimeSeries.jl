@@ -1101,14 +1101,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 ),
                 ("ETS(:A, :A, :N)", ETS(:A, :A, :N)),
                 ("HSGP", HSGP(Matern32Kernel(); m = 4, n = 8)),
-            ), (how, formula) in (
-                ("in a formula", @formula(log(R) ~ 1 + trend(week))),
+            ), (how, formula, separate) in (
+                ("in a formula", @formula(log(R) ~ 1 + trend(week)), (;)),
                 (
                     "for each group of a formula",
+                    @formula(log(R) ~ 1 + (trend(week) | place)), (;),
+                ),
+                (
+                    "for each group of a formula, σ from another",
                     @formula(log(R) ~ 1 + (trend(week) | place)),
+                    (;
+                        trend_place = (;
+                            σ = @formula(log(σ) ~ 1 + (1 | place)),
+                        ),
+                    ),
                 ),
             )
-        R = effects(formula, weeks)
+        R = effects(formula, weeks; separate)
         rows = DistributionsInference.parameter_rows(R)
         x = reduce(vcat, vec(collect(row.value)) for row in rows)
         scenario!(
@@ -1116,6 +1125,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
         )
     end
+    trend = ARIMA(2, 1, 0; stationary = true)
+    R = effects(
+        @formula(log(R) ~ 1 + (trend(week) | place)), weeks;
+        separate = (; trend_place = (:σ, :φ))
+    )
+    x = reduce(
+        vcat, vec(collect(row.value))
+            for row in DistributionsInference.parameter_rows(R)
+    )
+    scenario!(
+        "ARIMA(2, 1, 0; stationary = true) with values for each group",
+        (x, R) -> sum(abs2, reconstruct_rows(R, x)),
+        x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
+    )
     # Every array fitted at once, as a gradient can be right for each alone.
     function fitted!(name, f, arrays...)
         sizes = map(size, arrays)

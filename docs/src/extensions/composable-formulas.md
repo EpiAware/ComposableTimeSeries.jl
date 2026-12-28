@@ -83,6 +83,8 @@ draw(
 
 - `trend(week)` is one series, and `(trend(week) | place)` is one in each place, with the same parameters.
   The second needs a model with one draw at each step.
+  `separate = (; trend_place = :σ)` gives each place a `σ` of its own, and any other parameter of the model works in the same way.
+  With a formula, as in `separate = (; trend_place = (; σ = @formula(log(σ) ~ 1 + (1 | place))))`, the places inform each other.
 - Each series is taken around its own average over the steps with data, so the intercept is the average level.
 - The steps run from the first time to the last, at the smallest gap between two of them, and a step can have no row.
   Times are numbers or dates.
