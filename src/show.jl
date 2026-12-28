@@ -48,6 +48,11 @@ function _text(b::Spline)
         "Spline", k.n; knots = _inner(k), degree = _changed(k.degree, 3)
     )
 end
+_text(b::Changepoints) = _call(
+    "Changepoints", b.n; every = _changed(b.every, 14),
+    min_distance = _changed(b.min_distance, min(7, b.every)),
+    sharpness = _changed(b.sharpness, 25)
+)
 _text(c::Custom) = string(
     "custom(", nnoise(c) > 0 ? "" : "no noise, ", "parameters ",
     join(keys(c.parameter_space), ", "), ", nhistory ", c.nhistory, ")"
