@@ -228,6 +228,7 @@ A path starts at a fixed value, and has one step fewer than its length:
   Both have the same posterior, and `trend.z` then holds the steps.
   Use `true` where the data say much about each step, such as many counts a
   day, and leave it `false` where they say little.
+  If a fit has divergent draws, try the other one.
 
 # Examples
 
