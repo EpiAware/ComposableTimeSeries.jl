@@ -263,3 +263,24 @@ end
     @test sprint(show, to_wren(RandomWalk(); length = 5, priors = (; σ = 1))) ==
         "to_wren(RandomWalk(); length = 5)"
 end
+
+@testitem "Changepoints in a part have a timing prior" setup = [Parts] begin
+    using ComposableTimeSeries: Changepoints, changepoint_timing, replicate
+    steps = Changepoints(11; every = 5)
+    model = chain(RandomWalk(), steps)
+    delay = exp.(randn(StableRNG(1), 5, 2))
+    delay ./= sum(delay; dims = 1)
+    # The prior of `delay` in a part.
+    of(m; priors...) = only(
+        row.prior for row in parameter_rows(
+                part(m; length = 11, priors = (; σ = 1, priors...))
+            ) if row.name === :delay
+    )
+    standard = changepoint_timing(steps)
+    @test of(model) == of(replicate(model, 2)) == standard
+    sudden = changepoint_timing(steps; concentration = 0.2)
+    @test of(model; delay = sudden) == sudden != standard
+    held = part(model; length = 11, priors = (; σ = 1))
+    @test reconstruct_rows(held, [vec(delay); 0.5; -1.0]) ≈
+        simulate(model, (; σ = 1, delay), [0.0, 0.5, -1.0])
+end
