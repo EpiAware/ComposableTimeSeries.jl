@@ -325,6 +325,10 @@ end
 # A context that has no `zero`, such as a log-density problem, needs
 # `prepare = true` so preparation uses the given values.
 function _scenario(f, x, contexts, name, with_reference; prepare = false)
+    # A variable assigned twice here would give `f` the last value it had.
+    any(T -> T === Core.Box, fieldtypes(typeof(f))) && throw(
+        ArgumentError("\"$name\" captures a variable that is assigned twice")
+    )
     res1 = with_reference ? _reference(f, x, contexts) : nothing
     prepare || return DIT.Scenario{:gradient, :out}(
         f, x, contexts...; name, res1
@@ -1200,10 +1204,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
         )
     end
-    trend = ARIMA(2, 1, 0; stationary = true)
+    own = ARIMA(2, 1, 0; stationary = true)
     R = effects(
-        @formula(log(R) ~ 1 + (trend(week) | place)), weeks;
-        separate = (; trend_place = (:σ, :φ))
+        @formula(log(R) ~ 1 + (own(week) | place)), weeks;
+        separate = (; own_place = (:σ, :φ))
     )
     x = reduce(
         vcat, vec(collect(row.value))
