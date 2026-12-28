@@ -129,6 +129,29 @@ end
     end
 end
 
+@testitem "Changepoints are the same for any kind of array" setup =
+    [Switches] begin
+    using ForwardDiff: gradient
+    # An `Array` takes the loops, and a view the broadcasts of a device array.
+    spread = exp.(randn(StableRNG(1), 5, 4))
+    # Changes at the first step of a window and at the last, next to each other.
+    edges = at(5, [5, 1, 5, 1]) .+ 1.0e-3
+    x = randn(StableRNG(2), 3, 5)
+    x[:, 3] .= x[:, 2] .+ 0.01
+    w = randn(StableRNG(3), 3, 23)
+    for min_distance in (1, 3, 5), delay in (spread, edges)
+        b = Changepoints(23; every = 5, min_distance)
+        loops = held(b, delay, x)
+        @test held(b, view(delay, :, :), x) ≈ loops
+        @test loops[2, :] ≈ held(b, delay, x[2, :])
+        total(d, x) = sum(w .* held(b, d, x))
+        @test gradient(d -> total(view(d, :, :), x), delay) ≈
+            gradient(d -> total(d, x), delay)
+        @test gradient(x -> total(view(delay, :, :), x), x) ≈
+            gradient(x -> total(delay, x), x)
+    end
+end
+
 @testitem "Changepoints follow the blocks before them" setup =
     [Switches] begin
     b = Changepoints(20; every = 6, min_distance = 4)
