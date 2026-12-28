@@ -174,6 +174,20 @@ _split(x) = ()
     return (reshape(x[1:n], size), _split(x[(n + 1):end], sizes...)...)
 end
 
+# These forecasts from a history with every input in `z`. The last block of an
+# ARIMA(1, 0, 1) has no history.
+@inline function _fitted_link_forecast(z, model)
+    x, y, ε, h1, h2, none = _split(z, (3,), (12,), (3,), (1,), (1,), (0,))
+    return _forecast_from(x, model, exp.(y), ε, ((h1, h2, none), none))
+end
+@inline function _fitted_regression_forecast(z, model)
+    x, y, X, ε, h1, h2, hx, none = _split(
+        z, (7,), (12,), (2, 12), (3,), (1,), (1,), (2, 1), (0,)
+    )
+    history = ((h1, h2, none), hx)
+    return _regression_forecast_from(x, model, y, X, ε, history)
+end
+
 # A summary of the forecast with draws `ε` after the series `y`.
 function _forecast(x, model, y, ε)
     θ = transform(as(parameter_space(model)), x)
@@ -949,6 +963,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         draw(regressed, 0.2), y,
         covariates, ones(3), start, start, none, [0.3; -0.1;;]
+    )
+    # The same two with every input fitted.
+    scenario!(
+        "link(ARIMA(1, 0, 1), exp) forecast from a fitted history",
+        z -> _fitted_link_forecast(z, linked), 0.4 .* sin.(1:20)
+    )
+    scenario!(
+        "regress(ARIMA(1, 0, 1), Covariates(2)) forecast from a fitted history",
+        z -> _fitted_regression_forecast(z, regressed), 0.4 .* sin.(1:50)
     )
     # The history of a feedback block, values that are not zero.
     counts_model = observe(INGARCH(1, 1), _poisson)
