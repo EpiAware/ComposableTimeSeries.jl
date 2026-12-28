@@ -15,9 +15,11 @@ window.
 with a scale for each value, so some changes can be large and others close to
 nothing.
 
-It is for a series that really jumps.
-A sampler may not converge on a smooth one, which a [`Spline`](@ref), an
-[`HSGP`](@ref) or a [`RandomWalk`](@ref) serves better.
+It is for a series that jumps.
+A fit finds each jump but spreads it over some steps, so the steps around a jump
+are less certain than their intervals say.
+For a smooth series, where a sampler may not converge, use a [`Spline`](@ref),
+an [`HSGP`](@ref) or a [`RandomWalk`](@ref).
 
 The last window ends at the last step, and the steps before the first window
 have the first value.

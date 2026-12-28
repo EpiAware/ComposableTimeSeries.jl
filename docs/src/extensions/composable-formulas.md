@@ -59,32 +59,64 @@ using AlgebraOfGraphics, CairoMakie
 using Statistics: quantile
 
 every = rows(1:24)
-draws = reduce(hcat, from_inference(effects(rate, every), chain; each = true))
-bands = (
-    week = [row.week for row in every], place = [row.place for row in every],
-    lower = [quantile(row, 0.05) for row in eachrow(draws)],
-    upper = [quantile(row, 0.95) for row in eachrow(draws)],
-)
-counts = (
-    week = [row.week for row in rows(1:20)],
-    place = [row.place for row in rows(1:20)], cases,
-)
-draw(
-    (
-        data(bands) * mapping(:week, :lower, :upper) *
-            visual(Band; alpha = 0.3) +
-            data(counts) * mapping(:week, :cases) * visual(Scatter)
-    ) * mapping(; col = :place);
-    axis = (xlabel = "Week", ylabel = "Cases")
-)
+function forecast_plot(rate, chain, cases)
+    draws = reduce(
+        hcat, from_inference(effects(rate, every), chain; each = true)
+    )
+    bands = (
+        week = [row.week for row in every], place = [row.place for row in every],
+        lower = [quantile(row, 0.05) for row in eachrow(draws)],
+        upper = [quantile(row, 0.95) for row in eachrow(draws)],
+    )
+    counts = (
+        week = [row.week for row in rows(1:20)],
+        place = [row.place for row in rows(1:20)], cases,
+    )
+    return draw(
+        (
+            data(bands) * mapping(:week, :lower, :upper) *
+                visual(Band; alpha = 0.3) +
+                data(counts) * mapping(:week, :cases) * visual(Scatter)
+        ) * mapping(; col = :place);
+        axis = (xlabel = "Week", ylabel = "Cases")
+    )
+end
+forecast_plot(rate, chain, cases)
 ```
+
+## Parameters that differ between groups
+
+In one place the counts can change much faster than in another.
+With `separate`, each place has a `σ` of its own.
+
+```@example formula
+own = effects(
+    @formula(log(cases) ~ 1 + place + (trend(week) | place)), rows(1:20);
+    levels = rows(1:24), separate = (; trend_place = :σ),
+    priors = (; trend_place = (; σ = Exponential(0.2)))
+)
+truth = (
+    fixed = [3.5, 0.0],
+    trend_place = (σ = [0.05, 0.4], z = randn(Xoshiro(1), 2, 24)),
+)
+cases = rand.(Xoshiro(2), Poisson.(own(truth)))
+chain = Wren.nuts(
+    Xoshiro(3), to_wren(own, cases; loglik = score), 300, 1;
+    adtype = AutoForwardDiff(), progress = false
+)
+forecast_plot(own, chain, cases)
+```
+
+The north hardly changes and its forecast stays narrow, while the south jumps and its forecast is wide.
+
+- Any parameter of the model works in the same way, and several at once, as in `separate = (; trend_place = (:σ, :φ))`.
+- With a formula, as in `separate = (; trend_place = (; σ = @formula(log(σ) ~ 1 + (1 | place))))`, the places inform each other.
+  The page "Settings that differ between groups" in the ComposableFormulas documentation compares the two.
 
 ## What a term does
 
 - `trend(week)` is one series, and `(trend(week) | place)` is one in each place, with the same parameters.
   The second needs a model with one draw at each step.
-  `separate = (; trend_place = :σ)` gives each place a `σ` of its own, and any other parameter of the model works in the same way.
-  With a formula, as in `separate = (; trend_place = (; σ = @formula(log(σ) ~ 1 + (1 | place))))`, the places inform each other.
 - Each series is taken around its own average over the steps with data, so the intercept is the average level.
 - The steps run from the first time to the last, at the smallest gap between two of them, and a step can have no row.
   Times are numbers or dates.

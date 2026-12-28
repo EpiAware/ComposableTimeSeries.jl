@@ -85,7 +85,7 @@ together(
 # ### Sudden changes
 #
 # `Changepoints` holds a value until it changes, once in each window of 14 steps.
-# It suits a series that really jumps, and `Spline` a smooth one.
+# It suits a series that jumps, and `Spline` a smooth one.
 # Each column of `delay` weighs the steps at which the change of one window can happen, so it has a `Dirichlet` prior.
 # A small `α` gives sudden changes, and a large one gradual changes.
 # `WhiteNoise` with a scale for each value makes some changes large and others close to nothing.
