@@ -446,11 +446,12 @@ _run(m::_Map{<:NoInverse}, x, history) = throw(
 )
 # Outside the domain of the inverse of a link the output is `NaN` and the log
 # Jacobian `-Inf`.
-_apply(f, x) = _in_domain(f, x) ? f(x) : oftype(float(x), NaN)
+_apply(f, x) =
+    _either(_in_domain(f, x), () -> f(x), () -> oftype(float(x), NaN))
 _in_domain(f, x) = true
 _in_domain(::Union{typeof(log), typeof(log2), typeof(log10)}, x) = x > 0
 _in_domain(::typeof(log1p), x) = x > -1
-_in_domain(::typeof(logit), x) = 0 < x < 1
+_in_domain(::typeof(logit), x) = (0 < x) & (x < 1)
 # A function of each step has no history to carry on from. ReverseDiff cannot
 # join an empty one to the series.
 _forward_resume(m::_Map, x, history) = (_run(m, x, history), history)
@@ -458,8 +459,10 @@ _forward_resume(m::_Map, x, history) = (_run(m, x, history), history)
 # The log Jacobian of the elementwise map at `x`.
 _logjac(m::_Map, x) = sum(t -> _elementwise_logjac(m.f, t), x)
 function _elementwise_logjac(f, x)
-    _in_domain(f, x) || return oftype(float(x), -Inf)
-    return _ladj(with_logabsdet_jacobian(f, x))
+    return _either(
+        _in_domain(f, x), () -> _ladj(with_logabsdet_jacobian(f, x)),
+        () -> oftype(float(x), -Inf)
+    )
 end
 _ladj((_, l)::Tuple) = l
 # What ChangesOfVariables gives for a function it does not know.

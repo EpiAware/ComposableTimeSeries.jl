@@ -465,7 +465,8 @@ end
 # is infinite. A recorded ReverseDiff tape would keep a branch for that.
 function _root_density(density, ξ)
     s = density(ξ)
-    s < 0 && throw(DomainError(ξ, "the spectral density is negative there"))
+    _fails(s < 0) &&
+        throw(DomainError(ξ, "the spectral density is negative there"))
     return sqrt(max(s, floatmin(_precision(s))))
 end
 

@@ -302,7 +302,7 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
 end
 
 # A log Jacobian of `-Inf` marks a value outside the range of a link.
-_check_range(lj) = lj == -Inf && throw(
+_check_range(lj) = _fails(lj == -Inf) && throw(
     DomainError(
         "the series", "a value is outside the range of the model's link"
     )
@@ -366,9 +366,17 @@ end
 # would be read as one scale per step.
 function _scale(block, θ, x)
     σ = noise_scale(block, θ)
-    σ isa Real || _vector_state(block) || _check_series_scale(σ, x)
+    σ isa Number || _vector_state(block) || _check_series_scale(σ, x)
     return _check_scale(σ)
 end
+# A number that Reactant traces, a `Number` and not a `Real`, has no value while
+# the program is compiled, so comparing it gives no `Bool`. A check of its value
+# is left out of the program, and a choice by its value works out both results.
+_fails(bad::Bool) = bad
+_fails(bad) = false
+_either(condition::Bool, yes, no) = condition ? yes() : no()
+_either(condition, yes, no) = ifelse(condition, yes(), no())
+
 _check_series_scale(σ, x) = throw(
     DimensionMismatch("the noise scale of this block is one number")
 )
@@ -382,7 +390,7 @@ function _check_series_scale(σ, x::AbstractMatrix)
     return nothing
 end
 function _check_scale(σ)
-    any(<(0), σ) &&
+    _fails(σ isa Number ? σ < 0 : any(<(0), σ)) &&
         throw(DomainError(σ, "a noise scale cannot be negative"))
     return σ
 end

@@ -1,4 +1,4 @@
-# The blocks inside a Wren model under Reactant, against Enzyme on its own.
+# Models under Reactant, on their own and in a Wren model, against Enzyme alone.
 #
 # This has its own environment and is not part of `Pkg.test`, as Reactant is
 # large. Run it from the repository root:
@@ -11,12 +11,15 @@
 using ADFixtures: Matern32Kernel
 using ADFixtures.Wren, ADFixtures.Wren.Dists
 using ADTypes: AutoEnzyme, AutoReactant
-using ComposableTimeSeries: Differencing, HSGP, chain, replicate, simulate
+using ComposableTimeSeries: AR, ARIMA, Differencing, HSGP, LocalTrend, Mean,
+    chain, link, observe, parameter_space, replicate, simulate
+using Distributions: logpdf
 using Enzyme: Enzyme
 using LinearAlgebra: I
 using Reactant: Reactant
 using StableRNGs: StableRNG
 using Test
+using TransformVariables: as, transform
 
 Reactant.set_default_backend(get(ENV, "REACTANT_BACKEND", "cpu"))
 
@@ -52,4 +55,43 @@ end
     traced_value, traced_gradient = lp_and_grad(traced, x)
     @test Float64(traced_value) ≈ value
     @test Array(traced_gradient) ≈ gradient
+end
+
+# A parameter that is one number is a traced number, with no value to check
+# while Reactant compiles.
+normal(θ) = Wren.Dists.Normal(0, θ.σ)
+poisson(λ, θ) = Wren.Dists.Poisson(λ)
+values(model, x) = transform(as(parameter_space(model)), x)
+path(x, model, ε) = sum(abs2, simulate(model, values(model, x), ε))
+density(x, model, y) = logpdf(model(values(model, x)), y)
+density_of(x, model, y) = logpdf(model(values(model, x); noise = normal), y)
+score(x, model, y, ε) = logpdf(model(values(model, x); latent = ε), y)
+
+@testset "Parameters of one number: $name" for (name, f, n, data...) in (
+        (
+            "simulate", path, 4, AR(3; stationary = true),
+            0.2 .* sin.(1:8),
+        ),
+        ("two states", path, 2, LocalTrend(), 0.2 .* sin.((1:2) .+ (1:8)')),
+        ("default noise", density, 4, ARIMA(1, 1, 1; mean = true), sin.(1:8)),
+        ("given noise", density_of, 2, AR(1), sin.(1:8)),
+        (
+            "a link", density, 3, link(chain(AR(1), Mean()), exp),
+            exp.(sin.(1:8)),
+        ),
+        (
+            "observations", score, 2, observe(link(AR(1), exp), poisson),
+            [1, 2, 3, 2, 1, 0], 0.2 .* sin.(1:6),
+        ),
+    )
+    x = 0.1 .* (1:n)
+    traced = Reactant.to_rarray(collect(x))
+    gradient(f, x) = Enzyme.gradient(Enzyme.Reverse, f, x)[1]
+    on_device(x) = Reactant.@allowscalar f(x, data...)
+    value = Reactant.@compile on_device(traced)
+    slope = Reactant.@compile gradient(on_device, traced)
+    @test Reactant.to_number(value(traced)) ≈ f(x, data...)
+    constants = map(Enzyme.Const, data)
+    @test Array(slope(on_device, traced)) ≈
+        Enzyme.gradient(Enzyme.Reverse, f, collect(x), constants...)[1]
 end

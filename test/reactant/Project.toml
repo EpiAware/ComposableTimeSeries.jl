@@ -2,11 +2,13 @@
 ADFixtures = "71cdd227-522c-4c4b-8399-c3f99276b11f"
 ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
 ComposableTimeSeries = "c9820dea-cbf3-45c8-b407-826debc66822"
+Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Reactant = "3c362404-f566-11ee-1572-e11a4b42c853"
 StableRNGs = "860ef19b-820b-49d6-a774-d7a799459cd3"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [sources]
 ADFixtures = {path = "../ADFixtures"}
@@ -14,9 +16,11 @@ ComposableTimeSeries = {path = "../.."}
 
 [compat]
 ADTypes = "1"
+Distributions = "0.25"
 Enzyme = "0.13.239"
 LinearAlgebra = "1"
 Reactant = "0.2"
 StableRNGs = "1"
 Test = "1"
+TransformVariables = "0.8"
 julia = "1.12"

@@ -29,7 +29,7 @@ parameter_space(::Mean) = (; μ = asℝ)
 nhistory(::Mean) = 0
 build(::Mean, θ) = (forward = _Shift(θ.μ), inverse = _Shift(-θ.μ))
 
-struct _Shift{T <: Real}
+struct _Shift{T <: Number}
     by::T
 end
 _run(s::_Shift, x, history) = x .+ s.by
