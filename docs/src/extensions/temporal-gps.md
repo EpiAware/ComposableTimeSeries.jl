@@ -3,7 +3,7 @@
 [`StateSpaceGP`](@ref ComposableTimeSeries.StateSpaceGP) is a Matérn Gaussian process in the state-space form of [TemporalGPs.jl](https://github.com/JuliaGaussianProcesses/TemporalGPs.jl).
 With normal noise the [Kalman filter](@ref extension-generalised-filters) scores a series exactly, so a sampler draws the kernel and noise parameters but not the path.
 For counts, use [`HSGP`](@ref extension-kernel-functions).
-[Set up](@ref setup) shows how to get the packages that this page loads.
+This page also uses TemporalGPs, KernelFunctions, GeneralisedFilters, InferenceAdapters, Wren, Distributions, ADTypes, ForwardDiff, AlgebraOfGraphics and CairoMakie.
 
 Here Wren fits a Gaussian process plus white noise to a series.
 
