@@ -324,7 +324,8 @@ end
 end
 
 # With an array of `Real` the numbers have no type that Enzyme knows, so it may
-# refuse, but it must not give a wrong gradient.
+# refuse, but it must not give a wrong gradient. Not a scenario of the registry,
+# where a refusal would count as broken: refusing is right here.
 @testitem "Enzyme is right or refuses for an array of any real number" tags =
     [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
     using ComposableTimeSeries: AR, forecast, innovations, simulate

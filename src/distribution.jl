@@ -77,6 +77,10 @@ its state over such a step.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an
 example.
 
+With Enzyme.jl, an array whose elements have no single type of number, such as
+`Vector{Real}`, needs `set_runtime_activity`, or converting with `Float64.(x)`
+before the gradient.
+
 In a Turing.jl model, `y ~ model(θ; length)` samples the series, as [the
 Bijectors page](@ref extension-bijectors) shows.
 
