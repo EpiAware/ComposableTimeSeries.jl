@@ -17,6 +17,11 @@ Its history is a tuple with one history per block, each as for that block.
 A block that starts from no past values, such as a link, can be left out, and
 the history of a single block that does can be given alone.
 
+The first block can be a sum from [`add`](@ref), as for a function of two
+curves, and its parameters keep the names of its blocks.
+Such a chain can be simulated, and observations of it scored with
+[`observe`](@ref), but a series from it has no density.
+
 # Arguments
 - `blocks`: the blocks, first to last.
 
@@ -36,10 +41,8 @@ function chain(blocks::AbstractBlock...)
     any(b -> nnoise(b) > 0, Base.tail(blocks)) && throw(
         ArgumentError("only the first block in a chain may have noise")
     )
-    any(b -> b isa Sum, blocks) && throw(
-        ArgumentError(
-            "a chain cannot hold a sum of blocks, which has no inverse"
-        )
+    any(b -> _inner_sum(b) !== nothing, Base.tail(blocks)) && throw(
+        ArgumentError("only the first block of a chain can be a sum of blocks")
     )
     any(_takes_covariates, Base.tail(blocks)) && throw(
         ArgumentError(
@@ -127,7 +130,7 @@ nnoise(c::Chain) = nnoise(first(c.blocks))
 noise_scale(c::Chain, θ) = noise_scale(first(c.blocks), θ)
 
 function build(c::Chain, θ)
-    ops = map(b -> build(b, θ), c.blocks)
+    ops = map(b -> _chain_operators(b, θ), c.blocks)
     return (
         forward = map(o -> o.forward, ops), inverse = map(o -> o.inverse, ops),
     )
@@ -152,14 +155,16 @@ function _history(c::Chain, x, history::Tuple)
     return map((b, h) -> _history(b, x, h), c.blocks, _histories(c, history))
 end
 
-function _first_operators(ops)
-    return (forward = first(ops.forward), inverse = first(ops.inverse))
+function _first_operators(c::Chain, ops)
+    forward, inverse = first(ops.forward), first(ops.inverse)
+    return first(c.blocks) isa Sum ? forward : (; forward, inverse)
 end
+_chain_operators(block, θ) = build(block, θ)
 
 function _simulate(c::Chain, θ, ε, input, history, operators)
     hs = _histories(c, history)
     y = _simulate(
-        first(c.blocks), θ, ε, input, first(hs), _first_operators(operators)
+        first(c.blocks), θ, ε, input, first(hs), _first_operators(c, operators)
     )
     rest = Base.tail(c.blocks)
     h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
@@ -170,7 +175,7 @@ end
 function _resume(c::Chain, θ, ε, input, history, operators)
     hs = _histories(c, history)
     y, h1 = _resume(
-        first(c.blocks), θ, ε, input, first(hs), _first_operators(operators)
+        first(c.blocks), θ, ε, input, first(hs), _first_operators(c, operators)
     )
     rest = Base.tail(c.blocks)
     h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
@@ -179,14 +184,30 @@ function _resume(c::Chain, θ, ε, input, history, operators)
 end
 
 function _innovations(c::Chain, θ, y, input, history, operators)
+    _check_inverse(c)
     hs = _histories(c, history)
     rest = Base.tail(c.blocks)
     h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
     x, lj = _inverse(Base.tail(operators.inverse), y, h)
     e, lj1 = _innovations(
-        first(c.blocks), θ, x, input, first(hs), _first_operators(operators)
+        first(c.blocks), θ, x, input, first(hs), _first_operators(c, operators)
     )
     return e, lj + lj1
+end
+
+# Checked first, as the blocks after the sum can have an inverse of their own to
+# ask for.
+function _check_inverse(c::Chain)
+    _inner_sum(c) === nothing || throw(
+        ArgumentError(
+            "a chain that starts with a sum of blocks has no inverse, so a " *
+                "series from it cannot be scored or forecast from: score " *
+                "observations of it with `observe`. If no block after the " *
+                "sum is a link, `add` a chain for each block in place of a " *
+                "chain of the sum, and bind a filter"
+        )
+    )
+    return nothing
 end
 
 # == add ==
@@ -242,6 +263,9 @@ function build(s::Sum, θ)
     _check_keys(θ, keys(s.blocks), "the parameter values")
     return map(build, s.blocks, θ[keys(s.blocks)])
 end
+
+# A chain stores the operators of all the blocks of a sum as one.
+_chain_operators(s::Sum, θ) = (forward = build(s, θ), inverse = nothing)
 
 # Checks only, so the selections below stay type stable.
 function _check_keys(nt, K, what)
@@ -325,7 +349,7 @@ simulate(replicate(AR(1), 2), (φ = [0.5], σ = 1.0), [1.0 0.0; 2.0 0.0])
 function replicate(block::AbstractBlock, n::Integer)
     n >= 1 || throw(ArgumentError("replicate needs at least one series"))
     block isa Replicate && throw(ArgumentError("replicate takes one series"))
-    block isa Sum && throw(
+    _inner_sum(block) === nothing || throw(
         ArgumentError(
             "replicate cannot hold a sum of blocks, which has no inverse"
         )

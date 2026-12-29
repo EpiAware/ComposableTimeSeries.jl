@@ -8,8 +8,9 @@ module ComposableTimeSeriesComposableFormulasExt
 
 using ComposableFormulas: ComposableFormulas, Parameter
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, Observed,
-    Sum, nnoise, parameter_space, replicate, simulate, _draw_size, _no_draws,
-    _PartialAutocorrelations, _default_prior, _support, _vector_state
+    nnoise, parameter_space, replicate, simulate, _draw_size, _inner_sum,
+    _no_draws, _PartialAutocorrelations, _default_prior, _support,
+    _vector_state
 using Distributions: LogNormal
 using TransformVariables: dimension, transform
 
@@ -57,7 +58,7 @@ function ComposableFormulas.read_term(
                 "`trend(week)`"
         )
     )
-    model isa Sum && throw(
+    _inner_sum(model) === nothing || throw(
         ArgumentError(
             "a sum of blocks cannot be one term of a formula: write each " *
                 "block as a term of its own"

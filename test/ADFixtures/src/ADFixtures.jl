@@ -1104,6 +1104,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 "chain(RandomWalk(), Changepoints)",
                 chain(RandomWalk(), Changepoints(10; every = 4)),
                 (; σ = positive), false,
+            ), (
+                "link(add(RandomWalk(), HSGP), softplus)",
+                link(
+                    add(
+                        walk = RandomWalk(),
+                        curve = HSGP(Matern32Kernel(); m = 4, n = 10)
+                    ), x -> log1p(exp(x))
+                ),
+                (walk = (; σ = positive), curve = (ℓ = positive, σ = 0.4)),
+                false,
             ),
         )
         history = model isa AR ? :stationary : nothing
