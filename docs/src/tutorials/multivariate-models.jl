@@ -2,6 +2,7 @@
 #
 # Vector autoregressions, seasonal vector ARIMA models and dynamic factor models describe several series together.
 # They are simulated, scored, fitted and forecast as in [Getting started](@ref getting-started).
+# [Set up](@ref setup) shows how to get the packages that this page loads.
 
 using ComposableTimeSeries: AR, VAR, VSARIMA, DynamicFactorModel, Differencing,
     chain, simulate, innovations
