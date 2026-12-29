@@ -1,5 +1,5 @@
 @testsnippet Formulas begin
-    using ComposableFormulas: effects, priors
+    using ComposableFormulas: predictor, priors
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, DummySeasonal, HSGP, IntegratedRandomWalk,
         LocalTrend, MA, RandomWalk, WhiteNoise, add, chain, simulate
@@ -16,8 +16,8 @@ end
 
 @testitem "A model is a term of a formula" setup = [Formulas] begin
     trend = RandomWalk()
-    R = effects(@formula(log(R) ~ 1 + trend(week)), weeks)
-    θ = (fixed = [0.2], trend = (; σ = 0.7, z))
+    R = predictor(@formula(log(R) ~ 1 + trend(week)), weeks)
+    θ = (intercept = 0.2, trend = (; σ = 0.7, z))
     @test (@inferred R(θ)) ≈ exp.(0.2 .+ centred(cumsum(0.7 .* z)))
     @test coefnames(R).trend == (; week = 1:6)
 
@@ -28,27 +28,27 @@ end
         y[t + 1] = 0.5 * y[t] + 0.7 * z[t]
     end
     f = @formula(mu ~ 0 + trend(week))
-    @test effects(f, weeks)((; trend = (; σ = 0.7, φ = [0.5], z))) ≈
+    @test predictor(f, weeks)((; trend = (; σ = 0.7, φ = [0.5], z))) ≈
         centred(cumsum(y[2:7]))
 
     # Partial autocorrelations r give φ₁ = r₁(1 - r₂) and φ₂ = r₂.
     trend = AR(2; stationary = true)
-    R = effects(@formula(mu ~ 0 + trend(week)), weeks)
+    R = predictor(@formula(mu ~ 0 + trend(week)), weeks)
     @test R((; trend = (; φ = [0.6, -0.3], σ = 0.7, z))) ≈
         centred(simulate(AR(2), (φ = [0.78, -0.3], σ = 0.7), z))
     @test priors(R).trend.φ == fill(Uniform(-1, 1), 2)
 
     trend = HSGP(Matern32Kernel(); m = 4, n = 6)
     θ = (ℓ = 2.0, σ = 1.3, β = z[1:4])
-    @test effects(@formula(mu ~ 0 + trend(week)), weeks)((; trend = θ)) ≈
+    @test predictor(@formula(mu ~ 0 + trend(week)), weeks)((; trend = θ)) ≈
         centred(simulate(trend, θ, nothing))
 
     f = @formula(mu ~ 0 + trend(week))
-    @test median(priors(effects(f, weeks)).trend.ℓ) ≈ 5
+    @test median(priors(predictor(f, weeks)).trend.ℓ) ≈ 5
 
     trend = LocalTrend()
     θ = (σ_level = 0.4, σ_slope = 0.2)
-    @test effects(@formula(mu ~ 0 + trend(week)), weeks)(
+    @test predictor(@formula(mu ~ 0 + trend(week)), weeks)(
         (; trend = (; θ..., z = many))
     ) ≈ centred(simulate(trend, θ, many))
 end
@@ -59,9 +59,9 @@ end
     trend = chain(RandomWalk(), Spline(6; every = 3))
     ε = z[1:5]
     path = centred(simulate(trend, (; σ = 0.7), ε))
-    R = effects(@formula(mu ~ 0 + trend(week)), weeks)
+    R = predictor(@formula(mu ~ 0 + trend(week)), weeks)
     @test R((; trend = (; σ = 0.7, z = ε))) ≈ path
-    each = effects(
+    each = predictor(
         @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week)
     )
     paths = each((; trend_age = (; σ = 0.7, z = many[:, 1:5])))
@@ -75,7 +75,7 @@ end
         (IntegratedRandomWalk(2), (; σ = 0.4)),
     )
     for (trend, θ) in models
-        all = effects(
+        all = predictor(
             @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week)
         )
         one(z) = simulate(
@@ -88,12 +88,12 @@ end
     # One group still has a row of its own.
     trend = RandomWalk()
     f = @formula(mu ~ 0 + (trend(week) | age))
-    children = effects(f, ages[1:2:end])
+    children = predictor(f, ages[1:2:end])
     @test children((; trend_age = (σ = 1.0, z = many[1:1, :]))) ≈
         centred(cumsum(z))
     trend = HSGP(Matern32Kernel(); m = 4, n = 6)
     β = [cos(i * j) for i in 1:2, j in 1:4]
-    paths = effects(
+    paths = predictor(
         @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week)
     )((; trend_age = (; ℓ = 2.0, σ = 1.0, β)))
     @test paths[2, :] ≈
@@ -102,7 +102,7 @@ end
 
 @testitem "Each group can have parameters of its own" setup =
     [Formulas] begin
-    apart(trend, names) = effects(
+    apart(trend, names) = predictor(
         @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week),
         separate = (; trend_age = names)
     )
@@ -136,11 +136,11 @@ end
     [Formulas] begin
     trend = RandomWalk()
     σ = @formula(log(σ) ~ 1 + (1 | age))
-    pooled = effects(
+    pooled = predictor(
         @formula(mu ~ 0 + (trend(week) | age)), ages; by = (:age, :week),
         separate = (; trend_age = (; σ))
     )
-    scale = (fixed = [-0.5], age = (σ = 0.3, z = [1.0, -2.0]))
+    scale = (intercept = -0.5, age = (σ = 0.3, z = [1.0, -2.0]))
     paths = pooled((; trend_age = (; σ = scale, z = many)))
     @test paths[1, :] ≈ centred(cumsum(exp(-0.2) .* z))
     @test paths[2, :] ≈ centred(cumsum(exp(-1.1) .* reverse(z)))
@@ -151,19 +151,19 @@ end
     trend = RandomWalk()
     f = @formula(mu ~ 0 + trend(week))
     θ = (; trend = (; σ = 1.0, z))
-    whole = effects(f, weeks)(θ)
+    whole = predictor(f, weeks)(θ)
     order = [6, 1, 2, 6, 4]
-    @test effects(f, weeks[order])(θ) == whole[order]
-    @test effects(effects(f, weeks), weeks[order])(θ) == whole[order]
+    @test predictor(f, weeks[order])(θ) == whole[order]
+    @test predictor(predictor(f, weeks), weeks[order])(θ) == whole[order]
     # The average is over the steps from the first row to the last, so that a
     # forecast, of the later steps in `levels`, does not move the past.
-    R = effects(f, weeks[[2, 4]]; levels = weeks)
+    R = predictor(f, weeks[[2, 4]]; levels = weeks)
     path = cumsum(z)
     @test R(θ) ≈ (path .- sum(path[2:4]) / 3)[[2, 4]]
-    @test effects(R, weeks)(θ) ≈ path .- sum(path[2:4]) / 3
+    @test predictor(R, weeks)(θ) ≈ path .- sum(path[2:4]) / 3
     dates = [(; week = Date(2026, 1, 30) + Week(i - 1)) for i in order]
-    @test effects(f, dates)(θ) == whole[order]
-    @test effects(f, [(; week = 0.1 * i) for i in 1:6])(θ) == whole
+    @test predictor(f, dates)(θ) == whole[order]
+    @test predictor(f, [(; week = 0.1 * i) for i in 1:6])(θ) == whole
 end
 
 @testitem "Steps to come leave the past as it was" setup = [Formulas] begin
@@ -179,14 +179,14 @@ end
     )
     for (trend, θ, draws) in models
         f = @formula(mu ~ 1 + (trend(week) | age))
-        alone = effects(f, past)
-        longer = effects(f, past; levels = all)
+        alone = predictor(f, past)
+        longer = predictor(f, past; levels = all)
         # An HSGP has weights in place of draws, the same for any steps.
         early = haskey(draws, :z) ? (; z = many[:, 1:4]) : draws
-        value = alone((fixed = [0.3], trend_age = (; θ..., early...)))
-        θs = (fixed = [0.3], trend_age = (; θ..., draws...))
+        value = alone((intercept = 0.3, trend_age = (; θ..., early...)))
+        θs = (intercept = 0.3, trend_age = (; θ..., draws...))
         @test longer(θs) ≈ value
-        @test effects(longer, all)(θs)[1:8] ≈ value
+        @test predictor(longer, all)(θs)[1:8] ≈ value
     end
 end
 
@@ -194,13 +194,13 @@ end
     [Formulas] begin
     using InferenceAdapters: logdensity, reconstruct_rows, to_logdensity
     trend = RandomWalk()
-    R = effects(
+    R = predictor(
         @formula(mu ~ 1 + trend(week)), weeks;
         priors = (; trend = (; σ = Uniform(0, 2)))
     )
     x = vcat(0.3, 0.7, z)
     @test (@inferred reconstruct_rows(R, x)) ==
-        R((fixed = [0.3], trend = (; σ = 0.7, z)))
+        R((intercept = 0.3, trend = (; σ = 0.7, z)))
     y = reconstruct_rows(R, x) .+ 0.1
     score(mu, y) = sum(logpdf.(Normal.(mu, 0.5), y))
     @test logdensity(to_logdensity(R, y; loglik = score), x) ≈
@@ -210,13 +210,13 @@ end
 
 @testitem "Terms that cannot work say why" setup = [Formulas] begin
     trend = RandomWalk()
-    @test_throws "names the parameter `φ`, and the model has `σ`" effects(
+    @test_throws "names the parameter `φ`, and the model has `σ`" predictor(
         @formula(mu ~ 0 + (trend(week) | age)), ages;
         separate = (; trend_age = :φ)
     )
     function term(model, table = weeks)
         trend = model
-        return effects(@formula(mu ~ 0 + trend(week)), table)
+        return predictor(@formula(mu ~ 0 + trend(week)), table)
     end
     @test_throws "a sum of blocks" term(add(a = AR(1), b = WhiteNoise()))
     @test_throws "needs an input" term(MA(1; noise = false))
@@ -227,14 +227,14 @@ end
         RandomWalk(), [(; week) for week in (1, 3, 6)]
     )
     R = term(RandomWalk())
-    @test_throws "from 1 to 6" effects(R, [(; week = 7)])
-    @test_throws "is 2.5 in row 1" effects(R, [(; week = 2.5)])
+    @test_throws "from 1 to 6" predictor(R, [(; week = 7)])
+    @test_throws "is 2.5 in row 1" predictor(R, [(; week = 2.5)])
     trend = LocalTrend()
-    @test_throws "2 draws at each step" effects(
+    @test_throws "2 draws at each step" predictor(
         @formula(mu ~ (trend(week) | age)), ages
     )
-    @test_throws "numbers or dates" effects(@formula(mu ~ trend(age)), ages)
-    @test_throws "takes one column" effects(
+    @test_throws "numbers or dates" predictor(@formula(mu ~ trend(age)), ages)
+    @test_throws "takes one column" predictor(
         @formula(mu ~ trend(week, 2)), weeks
     )
 end
@@ -245,8 +245,9 @@ end
     steps = Changepoints(6; every = 5)
     trend = chain(RandomWalk(), steps)
     f = @formula(mu ~ 1 + (trend(week) | age))
-    @test priors(effects(f, ages)).trend_age.delay == changepoint_timing(steps)
-    @test_throws "`delay`, which is a matrix" effects(
+    @test priors(predictor(f, ages)).trend_age.delay ==
+        changepoint_timing(steps)
+    @test_throws "`delay`, which is a matrix" predictor(
         f, ages; separate = (; trend_age = :delay)
     )
 end
@@ -261,7 +262,7 @@ end
     # The slope of this one is an ordinary parameter with the name of the
     # weights of an `HSGP`.
     smooth = ETS(:A, :A, :N)
-    E = effects(
+    E = predictor(
         @formula(
             mu ~ 1 + trend(week) + (curve(week) | age) + held(week) +
                 smooth(week)
@@ -274,7 +275,7 @@ end
             ]
         )
     )
-    walk = effects(@formula(mu ~ 1 + trend(week)), weeks)
+    walk = predictor(@formula(mu ~ 1 + trend(week)), weeks)
     @test_throws ["part of the model", "trend.z"] to_logdensity(
         walk, zeros(6); loglik = (μ, y) -> -sum(abs2, μ .- y), priors = false
     )

@@ -35,7 +35,7 @@ using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: MvNormal, Normal, Poisson, Exponential, InverseGamma,
     Uniform, logpdf, truncated
 using InferenceAdapters: InferenceAdapters, reconstruct_rows, to_wren
-using ComposableFormulas: effects
+using ComposableFormulas: predictor
 using StatsModels: @formula
 using Wren: Wren, @observe, @wren
 using StableRNGs: StableRNG
@@ -1223,7 +1223,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                     ),
                 ),
             )
-        R = effects(formula, weeks; separate)
+        R = predictor(formula, weeks; separate)
         rows = InferenceAdapters.parameter_rows(R)
         x = reduce(vcat, vec(collect(row.value)) for row in rows)
         scenario!(
@@ -1232,7 +1232,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     own = ARIMA(2, 1, 0; stationary = true)
-    R = effects(
+    R = predictor(
         @formula(log(R) ~ 1 + (own(week) | place)), weeks;
         separate = (; own_place = (:σ, :φ))
     )
