@@ -139,7 +139,8 @@ end
         fixed = x[1:1], trend = (σ = x[2], z = x[3:8]),
         curve_age = (ℓ = x[9], σ = x[10], β = reshape(x[11:16], 2, 3)),
     )
-    f(x) = sum(abs2, deepcopy(E)(θ(x)))
+    copied(E) = x -> sum(abs2, deepcopy(E)(θ(x)))
+    f = copied(E)
     x = 1 .+ 0.3 .* sin.(1:16)
     adtype = AutoEnzyme(;
         mode = Enzyme.set_runtime_activity(Enzyme.Reverse),
