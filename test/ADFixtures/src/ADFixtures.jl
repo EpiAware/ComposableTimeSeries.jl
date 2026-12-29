@@ -1079,8 +1079,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "BasicStructuralModel(12) Kalman, start that can hold missing",
         (x, y, cov, mean) -> _kalman_from(
             x, BasicStructuralModel(12), y, cov, mean
-        ), 0.2 .* randn(rng, 4), path, gappy(_diagonal(1.0, 13)),
-        gappy(0.1 .* randn(rng, 13))
+        ), 0.2 .* randn(rng, 4), path, gappy(_diagonal(1.0, 14)),
+        gappy(0.1 .* randn(rng, 14))
     )
     # Enzyme treats the coefficients as constants of the caller.
     scenario!(
