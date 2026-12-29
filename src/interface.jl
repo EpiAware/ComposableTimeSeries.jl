@@ -297,16 +297,19 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
     ops = operators === nothing ? build(block, θ) : operators
     h = _attach_history(block, history)
     e, lj = _innovations(block, θ, y, input, h, ops)
-    _check_range(lj)
-    return e
+    return _in_range(e, lj)
 end
 
 # A log Jacobian of `-Inf` marks a value outside the range of a link.
-_check_range(lj) = _fails(lj == -Inf) && throw(
-    DomainError(
-        "the series", "a value is outside the range of the model's link"
-    )
-)
+function _in_range(x, lj)
+    return _unless(lj == -Inf, x) do
+        throw(
+            DomainError(
+                "the series", "a value is outside the range of the model's link"
+            )
+        )
+    end
+end
 
 # The innovations and the log Jacobian of the map from the output to them.
 function _innovations(block, θ, y, input, history, operators)
@@ -370,10 +373,12 @@ function _scale(block, θ, x)
     return _check_scale(σ)
 end
 # A number that Reactant traces, a `Number` and not a `Real`, has no value while
-# the program is compiled, so comparing it gives no `Bool`. A check of its value
-# is left out of the program, and a choice by its value works out both results.
-_fails(bad::Bool) = bad
-_fails(bad) = false
+# the program is compiled, so comparing it gives no `Bool`. The program cannot
+# stop at a bad value and gives `NaN`, and a choice works out both results.
+_unless(stop, bad::Bool, x) = bad ? stop() : x
+_unless(stop, bad, x) = _nan_if(bad, x)
+_nan_if(bad, x) = _nan_if.(bad, x)
+_nan_if(bad, x::Number) = ifelse(bad, oftype(float(x), NaN), x)
 _either(condition::Bool, yes, no) = condition ? yes() : no()
 _either(condition, yes, no) = ifelse(condition, yes(), no())
 
@@ -390,9 +395,9 @@ function _check_series_scale(σ, x::AbstractMatrix)
     return nothing
 end
 function _check_scale(σ)
-    _fails(σ isa Number ? σ < 0 : any(<(0), σ)) &&
+    return _unless(σ isa Number ? σ < 0 : any(<(0), σ), σ) do
         throw(DomainError(σ, "a noise scale cannot be negative"))
-    return σ
+    end
 end
 
 _drive(::Nothing, ::Nothing) = throw(

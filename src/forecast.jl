@@ -304,8 +304,7 @@ end
 
 function _invert(inverse, y, history)
     x, lj = _inverse(inverse, y, history)
-    _check_range(lj)
-    return x
+    return _in_range(x, lj)
 end
 
 function _read_state(c::Chain, θ, y, input, history, operators)

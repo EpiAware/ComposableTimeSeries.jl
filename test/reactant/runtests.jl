@@ -12,7 +12,7 @@ using ADFixtures: Matern32Kernel
 using ADFixtures.Wren, ADFixtures.Wren.Dists
 using ADTypes: AutoEnzyme, AutoReactant
 using ComposableTimeSeries: AR, ARIMA, Differencing, HSGP, LocalTrend, Mean,
-    chain, link, observe, parameter_space, replicate, simulate
+    chain, innovations, link, observe, parameter_space, replicate, simulate
 using Distributions: logpdf
 using Enzyme: Enzyme
 using LinearAlgebra: I
@@ -94,4 +94,32 @@ score(x, model, y, ε) = logpdf(model(values(model, x); latent = ε), y)
     constants = map(Enzyme.Const, data)
     @test Array(slope(on_device, traced)) ≈
         Enzyme.gradient(Enzyme.Reverse, f, collect(x), constants...)[1]
+end
+
+# A program cannot stop at a bad value, so it gives `NaN` where a model that is
+# not compiled is an error.
+@testset "A bad value gives NaN" begin
+    ε = 0.2 .* sin.(1:8)
+    θ(σ) = (; φ = [0.5], σ)
+    one, linked = AR(1), link(AR(1), exp)
+    two = replicate(one, 2)
+    each(y) = sum(innovations(linked, θ(0.3), y))
+    @test_throws DomainError simulate(one, θ(-0.3), ε)
+    @test_throws DomainError simulate(two, θ([0.3, -0.3]), [ε ε]')
+    @test_throws DomainError each(ε)
+    @test logpdf(linked(θ(0.3)), ε) == -Inf
+    traced = Reactant.to_rarray
+    number = Reactant.ConcreteRNumber
+    @test all(
+        isnan, Array(
+            Reactant.@jit simulate(one, θ(number(-0.3)), traced(ε))
+        )
+    )
+    both = Reactant.@jit simulate(
+        two, θ(traced([0.3, -0.3])), traced([ε ε]')
+    )
+    @test all(isnan, Array(both))
+    @test isnan(Reactant.to_number(Reactant.@jit each(traced(ε))))
+    score(y) = logpdf(linked(θ(0.3)), y)
+    @test Reactant.to_number(Reactant.@jit score(traced(ε))) == -Inf
 end

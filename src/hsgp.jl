@@ -465,9 +465,10 @@ end
 # is infinite. A recorded ReverseDiff tape would keep a branch for that.
 function _root_density(density, ξ)
     s = density(ξ)
-    _fails(s < 0) &&
+    root = sqrt(max(s, floatmin(_precision(s))))
+    return _unless(s < 0, root) do
         throw(DomainError(ξ, "the spectral density is negative there"))
-    return sqrt(max(s, floatmin(_precision(s))))
+    end
 end
 
 # The weights of the harmonics 0 to `J` of the periodic kernel

@@ -107,8 +107,7 @@ end
 # the stationary distribution, at the parameter values `θ`.
 function _start_covariance(block, θ)
     P, exists = _stationary_start(block, θ)
-    _fails(!exists) && _no_stationary_start(block)
-    return P
+    return _unless(() -> _no_stationary_start(block), !exists, P)
 end
 
 function _no_stationary_start(block)

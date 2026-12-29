@@ -55,13 +55,14 @@ function _partials(t::_PartialAutocorrelations, y)
     φ = t.sign .* float.(y)
     r = similar(φ)
     for k in t.p:-1:1
-        r[k] = φ[k]
-        _fails(!(abs(r[k]) < 1)) && throw(
-            ArgumentError(
-                "the coefficients are outside the " *
-                    (t.sign == 1 ? "stationary" : "invertible") * " region"
+        r[k] = _unless(!(abs(φ[k]) < 1), φ[k]) do
+            throw(
+                ArgumentError(
+                    "the coefficients are outside the " *
+                        (t.sign == 1 ? "stationary" : "invertible") * " region"
+                )
             )
-        )
+        end
         head = φ[1:(k - 1)]
         φ = (head .+ r[k] .* reverse(head)) ./ (1 - r[k]^2)
     end
