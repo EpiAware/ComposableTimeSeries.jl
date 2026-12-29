@@ -413,6 +413,13 @@ struct _Map{F}
     f::F
 end
 _run(m::_Map, x, history) = (t -> _apply(m.f, t)).(x)
+_run(m::_Map{<:NoInverse}, x, history) = throw(
+    ArgumentError(
+        "the function `$(m.f.f)` of a link has no inverse, which the " *
+            "density of a series needs: give one with " *
+            "`InverseFunctions.setinverse(f, finv)`"
+    )
+)
 # Outside the domain of the inverse of a link the output is `NaN` and the log
 # Jacobian `-Inf`.
 _apply(f, x) = _in_domain(f, x) ? f(x) : oftype(float(x), NaN)
@@ -431,24 +438,29 @@ function _elementwise_logjac(f, x)
     return _ladj(with_logabsdet_jacobian(f, x))
 end
 _ladj((_, l)::Tuple) = l
-
-# Whether ChangesOfVariables has a log Jacobian for `f` beyond its fallback,
-# which returns `NoLogAbsDetJacobian`.
-function _has_logjac(f)
-    fallback = which(with_logabsdet_jacobian, Tuple{Any, Any})
-    found = which(with_logabsdet_jacobian, Tuple{typeof(f), Float64})
-    return found !== fallback
-end
+# What ChangesOfVariables gives for a function it does not know.
+_ladj(::NoLogAbsDetJacobian{F}) where {F} = throw(
+    ArgumentError(
+        "`$F` has no log Jacobian, which the density of a series with a link " *
+            "needs: add a method of " *
+            "`ChangesOfVariables.with_logabsdet_jacobian` for it"
+    )
+)
 
 @doc raw"""
     link(block, f)
 
 The output of `block` passed through `f` at each step.
 
-The inverse applies `InverseFunctions.inverse(f)`, and the log likelihood
-adds the log Jacobian of that inverse from
-`ChangesOfVariables.with_logabsdet_jacobian`, as `exp` and `log` have.
-`link` raises an error if `f` lacks either.
+Any function will do for a path that is simulated, or that observations are
+scored against, as with [`observe`](@ref).
+The density of the series itself needs the inverse of `f` from
+`InverseFunctions.inverse`, and the log Jacobian of that inverse from
+`ChangesOfVariables.with_logabsdet_jacobian`.
+`exp` and `log` have both.
+Give the inverse of another function with
+`InverseFunctions.setinverse(f, finv)`, and its log Jacobian with a method for
+`finv`.
 A series with a value that `f` cannot give, such as zero for `exp`, has a log
 density of `-Inf`.
 
@@ -469,20 +481,7 @@ simulate(link(RandomWalk(), exp), (; σ = 1.0), [0.0, 1.0])
  2.718281828459045
 ```
 """
-function link(block::AbstractBlock, f)
-    finv = inverse(f)
-    finv isa NoInverse && throw(
-        ArgumentError("link needs a function with an inverse, as `exp` has")
-    )
-    # Gradients cannot follow the method lookup.
-    nondifferentiable(() -> _has_logjac(finv))() || throw(
-        ArgumentError(
-            "link needs a ChangesOfVariables log Jacobian for the inverse " *
-                "of its function, as `log` has"
-        )
-    )
-    return chain(block, Link(f, finv))
-end
+link(block::AbstractBlock, f) = chain(block, Link(f, inverse(f)))
 
 parameter_space(::Link) = (;)
 nhistory(::Link) = 0

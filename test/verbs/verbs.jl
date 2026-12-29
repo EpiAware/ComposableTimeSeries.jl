@@ -165,8 +165,40 @@ end
     end
 end
 
-@testitem "Verbs throw clear errors" setup = [VerbLoops, NoJacobian] begin
-    @test_throws ArgumentError link(AR(1), x -> x^2 + 1)
+@testitem "A link needs an inverse only for a density" setup =
+    [VerbLoops, NoJacobian] begin
+    using ChangesOfVariables: ChangesOfVariables
+    using InverseFunctions: setinverse
+    θ, z = (φ = [0.6], σ = 0.4), randn(StableRNG(1), 8)
+    path = simulate(AR(1), θ, z)
+    # A floor on the path that is close to the identity well above it.
+    softplus(x) = log1p(exp(4x)) / 4
+    m = link(AR(1), softplus)
+    @test (@inferred simulate(m, θ, z)) ≈ softplus.(path)
+    counts = observe(m, (μ, θ) -> Poisson(μ))
+    y = fill(1, 8)
+    @test logpdf(counts(θ; latent = z), y) ≈
+        sum(logpdf.(Poisson.(softplus.(path)), y))
+    for f in (() -> innovations(m, θ, softplus.(path)), () -> logpdf(m(θ), y))
+        @test_throws ["softplus", "no inverse", "setinverse"] f()
+    end
+
+    # An inverse without its log Jacobian, and then with it.
+    unsoftplus(y) = log(expm1(4y)) / 4
+    inverted = link(AR(1), setinverse(softplus, unsoftplus))
+    series = softplus.(path)
+    @test simulate(inverted, θ, z) ≈ series
+    @test_throws "no log Jacobian" logpdf(inverted(θ), series)
+    @test_throws "no log Jacobian" logpdf(link(AR(1), Doubler())(θ), 2 .* path)
+    ChangesOfVariables.with_logabsdet_jacobian(::typeof(unsoftplus), y) =
+        (unsoftplus(y), -log(-expm1(-4y)))
+    slopes = @. exp(4path) / (1 + exp(4path))
+    @test logpdf(inverted(θ), series) ≈
+        logpdf(AR(1)(θ), path) - sum(log, slopes)
+    @test innovations(inverted, θ, series) ≈ 0.4 .* z
+end
+
+@testitem "Verbs throw clear errors" setup = [VerbLoops] begin
     @test_throws ArgumentError chain(add(a = AR(1)), AR(1; noise = false))
     s = add(level = RandomWalk(), cycle = AR(1))
     θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))
@@ -184,8 +216,6 @@ end
     )
     @test_throws ArgumentError replicate(r, 2)
     @test_throws ArgumentError replicate(s, 2)
-    # A function with an inverse but no log Jacobian is rejected by `link`.
-    @test_throws ArgumentError link(AR(1), Doubler())
     @test_throws ArgumentError chain(MA(1), AR(1))
     @test_throws ArgumentError parameter_space(
         chain(AR(1), AR(1; noise = false))

@@ -36,7 +36,7 @@ using Distributions: Distributions, ArrayLikeVariate, Beta, Continuous,
     Dirichlet, Distribution, Matrixvariate, Multivariate, Normal, ccdf,
     product_distribution, quantile
 using Random: AbstractRNG, default_rng
-using ChangesOfVariables: with_logabsdet_jacobian
+using ChangesOfVariables: NoLogAbsDetJacobian, with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
 using LinearAlgebra: Diagonal, I
 using LogExpFunctions: log1pexp, logit

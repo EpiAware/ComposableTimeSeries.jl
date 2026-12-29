@@ -517,3 +517,41 @@ end
     @test forecast(counts, y, 3, u) == quantile.(Poisson.(exp.(ahead)), u)
     @test_throws "no entry `fast`" simulate(both, θ, (; slow = nothing))
 end
+
+@testitem "The shortest length scale sets the size of an HSGP" setup =
+    [HSGPs] begin
+    using KernelFunctions: PeriodicKernel
+    count(b) = length(b.basis.frequencies)
+    n, shortest, σ = 60, 6, 1.0
+    L = 1.5 * (n - 1) / 2
+    for (kernel, rule) in (
+            (SqExponentialKernel(), 1.75), (Matern52Kernel(), 2.65),
+            (Matern32Kernel(), 3.42),
+        )
+        b = HSGP(kernel; n, shortest)
+        @test count(b) == ceil(Int, rule * L / shortest)
+        m = count(b)
+        # The covariance is close to that of the kernel at this length scale,
+        # and at longer ones.
+        for ℓ in (6.0, 9.0)
+            basis = reduce(
+                hcat,
+                simulate(b, (; ℓ, σ, β = float.(1:m .== j)), nothing) for
+                    j in 1:m
+            )
+            exact = [kernel(s / ℓ, t / ℓ) for s in 1:n, t in 1:n]
+            @test maximum(abs, basis * basis' .- exact) < 0.05
+        end
+        # Steps ahead need more.
+        @test count(HSGP(kernel; n, shortest, ahead = 60)) > m
+    end
+    season = HSGP(PeriodicKernel(); n, shortest = 0.5, period = 7)
+    @test count(season) == 2 * 4 + 1
+
+    kernel = Matern32Kernel()
+    @test_throws "`shortest`" HSGP(kernel; n)
+    @test_throws "not both" HSGP(kernel; n, m = 3, shortest)
+    @test_throws "has to be positive" HSGP(kernel; n, shortest = 0)
+    @test_throws "give an HSGP `m`" HSGP(ExponentialKernel(); n, shortest)
+    @test_throws "give an HSGP `m`" HSGP(ξ -> 1.0; n, shortest)
+end
