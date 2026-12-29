@@ -10,9 +10,9 @@ using ComposableFormulas: ComposableFormulas, Parameter
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, Observed,
     nnoise, parameter_space, replicate, simulate, _draw_size, _inner_sum,
     _model_prior, _no_draws, _PartialAutocorrelations, _default_prior,
-    _support, _vector_state
+    _durbin_levinson, _support, _vector_state
 using Distributions: LogNormal
-using TransformVariables: dimension, transform
+using TransformVariables: dimension
 
 # How a model reads a table: the column with the steps, all the steps, those
 # from the first to the last with data, and the groups with a series each.
@@ -235,10 +235,12 @@ end
 
 _path(s::SeriesNumbers{false}, θ) = _simulate(s, θ, get(θ, :z, s.n))
 function _path(s::SeriesNumbers{true, Own}, θ) where {Own}
-    paths = map(1:(s.groups)) do i
-        own = map(x -> _of_group(x, i), θ[Own])
-        _simulate(s, merge(θ, own), _group_draws(s, θ, i))
-    end
+    own(i) = map(x -> _of_group(x, i), θ[Own])
+    # Reactant has no `map` whose results are arrays.
+    paths = [
+        _simulate(s, merge(θ, own(i)), _group_draws(s, θ, i))
+            for i in 1:(s.groups)
+    ]
     return permutedims(reduce(hcat, paths))
 end
 _of_group(x::AbstractVector, i) = x[i]
@@ -257,7 +259,7 @@ function _coefficients(
     ) where {K}
     names = fieldnames(K)
     return merge(
-        θ, map((t, r) -> transform(t, atanh.(r)), s.space, θ[names])
+        θ, map((t, r) -> t.sign .* _durbin_levinson(r), s.space, θ[names])
     )
 end
 
