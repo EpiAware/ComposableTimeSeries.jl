@@ -12,7 +12,7 @@
 # - [GPU arrays](@ref extension-gpuarrays-core) run many series at once.
 #
 # Other packages need no extension, as below.
-# [Set up](@ref setup) shows how to get the packages that this page loads.
+# This page also uses Optim, Distributions, TransformVariables, ADTypes, ForwardDiff, AlgebraOfGraphics and CairoMakie.
 #
 # ## Maximum likelihood with Optim
 #

@@ -2,7 +2,7 @@
 
 A model with more noise terms than series, such as a sum of blocks, gets its likelihood from a filter.
 [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) provides the Kalman filter and smoother.
-[Set up](@ref setup) shows how to get the packages that this page loads.
+This page also uses GeneralisedFilters, Distributions, AlgebraOfGraphics and CairoMakie.
 
 Here a series is a random walk plus noise.
 A filter starts from the stationary distribution of the state.

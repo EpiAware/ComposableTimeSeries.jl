@@ -24,23 +24,13 @@ Build, fit and forecast time series models, such as ARIMA and exponential smooth
 ## Installation
 
 ComposableTimeSeries works on Julia 1.12, 1.13 and later.
-The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
-With Julia 1.13 or later:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
-Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
+Pkg.add("ComposableTimeSeries")
 ```
 
-With Julia 1.12, or to run the tutorials, clone the repository and use its docs environment, which has the packages that they load:
-
-```sh
-git clone https://github.com/EpiAware/ComposableTimeSeries.jl
-cd ComposableTimeSeries.jl
-julia --project=docs -e 'using Pkg; Pkg.instantiate()'
-julia --project=docs
-```
+The example below also uses Distributions, AlgebraOfGraphics and CairoMakie.
 
 ## Getting started
 
@@ -86,7 +76,7 @@ An optimiser or a sampler finds the values that make it large, as [Getting start
 
 ## Where to learn more
 
-- [Tutorials](https://composabletimeseries.epiaware.org/dev/tutorials/): how to set up, and where to start.
+- [Tutorials](https://composabletimeseries.epiaware.org/dev/tutorials/): where to start.
 - [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started): a first model, step by step.
 - [Composing models](https://composabletimeseries.epiaware.org/dev/tutorials/composing-models): building models from blocks with the verbs, and using one as a latent process.
 - [Multivariate models](https://composabletimeseries.epiaware.org/dev/tutorials/multivariate-models): several series that affect each other.

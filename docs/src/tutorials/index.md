@@ -2,19 +2,12 @@
 
 These pages build, simulate, fit and forecast time series models, for people who know some Julia.
 
-## [Set up](@id setup)
+Each page names the other packages that it uses, and you add them as you add this one:
 
-Each page names the packages it loads.
-The docs environment of the repository has them all, at versions that work together:
-
-```sh
-git clone https://github.com/EpiAware/ComposableTimeSeries.jl
-cd ComposableTimeSeries.jl
-julia --project=docs -e 'using Pkg; Pkg.instantiate()'
-julia --project=docs
+```julia
+using Pkg
+Pkg.add("ComposableTimeSeries")
 ```
-
-The [Turing page](@ref extension-bijectors) has an environment of its own, so use `docs/environments/turing` in place of `docs` for that one.
 
 ## Where to start
 
