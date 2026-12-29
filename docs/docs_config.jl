@@ -197,6 +197,9 @@ const INDEX_REWRITES = Pair{String, String}[
     "https://composabletimeseries.epiaware.org/dev/lib/public" => "lib/public.md",
     "https://composabletimeseries.epiaware.org/dev/developer/" =>
         "@ref developer-overview",
+    # Last, as the addresses above start with this one.
+    "https://composabletimeseries.epiaware.org/dev/tutorials/" =>
+        "@ref tutorials",
 ]
 
 # Whether README ```julia blocks become runnable `@example readme` blocks on

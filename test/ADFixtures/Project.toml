@@ -30,13 +30,13 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
-ComposableFormulas = {rev = "3d40f8582b569016200e3a8529dde69dfe2df63d", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
+ComposableFormulas = {rev = "ed05bd6768d4dab212d4ecd8acdd0fa99ad7b26b", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
 ComposedDistributions = {rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "50dd8aceaec2e9a1fd80be0920699bbb970940a7", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 EpiAwareADTools = {rev = "4eb299bccca1b96082b67c0f47968eb772e5c699", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-InferenceAdapters = {rev = "6a7a55670a5fa1e20171b0e11e71ac56a98911ac", url = "https://github.com/EpiAware/DistributionsInference.jl"}
+InferenceAdapters = {rev = "66be0afce9cda569c9fe9ca9f3c156f8b89a4913", url = "https://github.com/EpiAware/DistributionsInference.jl"}
 
 [compat]
 ADTypes = "1"
