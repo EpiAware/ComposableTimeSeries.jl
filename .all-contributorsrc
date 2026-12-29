@@ -1,0 +1,23 @@
+{
+  "projectName": "ComposableTimeSeries.jl",
+  "projectOwner": "EpiAware",
+  "repoType": "github",
+  "repoHost": "https://github.com",
+  "files": [
+    "README.md"
+  ],
+  "imageSize": 100,
+  "commit": false,
+  "contributorsPerLine": 7,
+  "contributors": [
+    {
+      "login": "seabbs",
+      "name": "Sam Abbott",
+      "avatar_url": "https://avatars.githubusercontent.com/u/20317649?v=4",
+      "profile": "https://github.com/seabbs",
+      "contributions": [
+        "code"
+      ]
+    }
+  ]
+}
