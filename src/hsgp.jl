@@ -213,6 +213,8 @@ positive, and the weights `β`, a vector of `m` real values.
 # Arguments
 - `density`: a function from a frequency to the spectral density there, or a
   `kernel` from KernelFunctions.jl with unit length scale and variance.
+  A function can capture numbers, or a struct of them, but Enzyme.jl refuses
+  one that captures a constant vector.
 
 # Keyword Arguments
 - `n`: the number of steps.

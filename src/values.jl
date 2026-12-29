@@ -60,6 +60,7 @@ end
 # The parameters of each block in a sum are a named tuple of their own.
 _inner_sum(model) = nothing
 _inner_sum(s::Sum) = s
+_inner_sum(c::Chain) = _inner_sum(first(c.blocks))
 _inner_sum(m::Union{Replicate, Regression, Loaded, Observed}) =
     _inner_sum(m.block)
 _check_sum(::Nothing, θ, ε) = nothing

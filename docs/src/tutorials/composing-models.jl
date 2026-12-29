@@ -196,6 +196,7 @@ together(
 # ## `link`
 #
 # `link` passes each output through a function, here `exp` for a positive series.
+# The block can be a sum, as in `link(add(; trend, season), exp)`.
 
 growth = RandomWalk()
 stacked(
