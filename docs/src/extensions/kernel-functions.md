@@ -2,7 +2,7 @@
 
 [`HSGP`](@ref ComposableTimeSeries.HSGP) is a smooth latent path from a kernel of [KernelFunctions.jl](https://github.com/JuliaGaussianProcesses/KernelFunctions.jl).
 It suits counts and other noise that is not normal; for normal noise, [`StateSpaceGP`](@ref extension-temporal-gps) is exact.
-[Set up](@ref setup) shows how to get the packages that this page loads.
+This page also uses KernelFunctions, ComposableRecurrences, GeneralisedFilters, TemporalGPs, InferenceAdapters, Wren, Distributions, ADTypes, ForwardDiff, AlgebraOfGraphics and CairoMakie.
 
 The length scale `ℓ`, in steps, sets how fast the path changes.
 
