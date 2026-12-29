@@ -60,8 +60,9 @@ call.
   need not be whole.
   Knots that are closer together let the curve change faster there.
   The curve starts at the first step and ends at the last one, unless the first
-  or last of `knots` lies beyond it: the curve then starts or ends there, and
-  the steps show the part of it that they cover.
+  of `knots` is before that or the last is after it.
+  The curve then starts or ends there, and the steps show the part of it that
+  they cover.
 - `degree`: the degree of the curve between knots, 3 for a cubic.
 
 # Examples
@@ -117,20 +118,14 @@ end
 function _knots(n, degree, knots::Tuple)
     issorted(knots; lt = <=) ||
         throw(ArgumentError("the knots have to increase"))
-    stop = _stop(n, degree)
-    inner = filter(k -> 1 < k < stop, knots)
-    before, after = filter(<(1), knots), filter(>(stop), knots)
-    length(before) <= 1 && length(after) <= 1 &&
-        length(before) + length(inner) + length(after) == length(knots) ||
-        throw(
-        ArgumentError(
-            "at most one knot can be before step 1 and one after the last " *
-                "step, and none at them, as the curve starts and ends there"
-        )
-    )
+    start, stop, inner = 1.0, _stop(n, degree), knots
+    if !isempty(inner) && first(inner) <= start
+        start, inner = first(inner), Base.tail(inner)
+    end
+    if !isempty(inner) && last(inner) >= stop
+        stop, inner = last(inner), Base.front(inner)
+    end
     ends = degree + 1
-    start = isempty(before) ? 1.0 : only(before)
-    stop = isempty(after) ? stop : only(after)
     return _Knots(n, degree, [fill(start, ends); inner...; fill(stop, ends)])
 end
 

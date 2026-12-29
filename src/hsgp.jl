@@ -238,6 +238,8 @@ positive, and the weights `β`, a vector of `m` real values.
   number or a fraction such as `1461 // 4`.
   It has a constant and two basis functions for each harmonic, and `shortest`
   gives ``1.86 / \ell`` harmonics.
+  Below an ``\ell`` of 0.05 the size of each harmonic is approximate, to about
+  1%, as the curve needs far more of them there.
 
 # Examples
 
@@ -273,24 +275,35 @@ function HSGP(
         shortest::Union{Real, Nothing} = nothing, ahead::Integer = 0,
         c::Real = 3 // 2
     )
-    n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
-    ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
-    c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
-    N = Int(n + ahead)
-    L = float(c) * (N - 1) / 2
     if _in_gradient(c)
         shortest === nothing || throw(
             ArgumentError("an HSGP with a fitted `c` needs `m`, not `shortest`")
         )
+        N, L = _extent(n, ahead, c)
         k = _basis_size(ℓ -> 0, m, nothing)
         return _HSGP(density, k, n, ahead, _Grid{false}(k, N, L))
     end
-    k = _basis_size(ℓ -> ceil(Int, _advised(density) * L / ℓ), m, shortest)
-    grid = _Grid{true}(k, N, L)
+    per_length = shortest === nothing ? 0.0 : _advised(density)
+    grid = _fixed_grid(per_length, n, m, shortest, ahead, c)
     # A density that captures values can hold a real number, and `_settle` says
     # why such a block keeps the grid alone. It looks up its basis on each call.
     basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
-    return _HSGP(density, k, n, ahead, basis)
+    return _HSGP(density, grid.m, n, ahead, basis)
+end
+# The steps and the half width of the basis.
+function _extent(n, ahead, c)
+    n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
+    ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
+    c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
+    N = Int(n + ahead)
+    return N, float(c) * (N - 1) / 2
+end
+# Everything about a basis that depends on no parameter, which the Mooncake
+# extension marks as constant.
+function _fixed_grid(per_length, n, m, shortest, ahead, c)
+    N, L = _extent(n, ahead, c)
+    k = _basis_size(ℓ -> ceil(Int, per_length * L / ℓ), m, shortest)
+    return _Grid{true}(k, N, L)
 end
 
 # The number of basis functions: `m`, or what `rule` gives for the shortest
@@ -457,14 +470,20 @@ end
 # The weights of the harmonics 0 to `J` of the periodic kernel
 # `exp(-sin(π τ / P)^2 / 2ℓ^2)`. It is the sum of `w_j^2 cos(2π j τ / P)`, with
 # `w_0^2 = exp(-a) I_0(a)`, `w_j^2 = 2 exp(-a) I_j(a)` and `a = 1 / 4ℓ^2`.
-# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, which
-# is accurate from any start well above `J`. `I_0(a) + 2 Σ_j I_j(a) = exp(a)`
-# gives the first weight.
+# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, and
+# `I_0(a) + 2 Σ_j I_j(a) = exp(a)` gives the first weight. The recursion starts
+# from close estimates of the ratio and of the sum of the orders from there on,
+# which matter only for an `ℓ` below about 0.05. It starts at an order that does
+# not depend on `ℓ`, as a compiled ReverseDiff tape replays the same steps.
 function _harmonic_weights(J, ℓ)
     a = inv(4 * ℓ^2)
-    r, tail = zero(a), zero(a)
+    N = max(2J + 20, 80)
+    r = 2a / (2N - 1 + sqrt((2N + 1)^2 + 4a^2))
+    # The orders fall off like a normal density with variance `a`, and this is
+    # an estimate of its tail.
+    tail = 4a / (2N - 1 + sqrt((2N - 1)^2 + 32a / π))
     roots = Vector{typeof(a)}(undef, J)
-    for j in (2J + 20):-1:1
+    for j in (N - 1):-1:1
         r = inv(2j / a + r)
         tail = r * (1 + tail)
         j <= J && (roots[j] = sqrt(r))

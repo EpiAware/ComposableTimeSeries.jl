@@ -78,6 +78,45 @@ end
     @test_throws "has to be positive" HSGP(PeriodicKernel(); m, n, period = 0)
 end
 
+@testitem "The weights of a periodic HSGP hold for any length scale" setup =
+    [HSGPs] begin
+    # The same recursion from far above, in high precision.
+    function exact(J, ℓ)
+        a = inv(4 * ℓ^2)
+        r, tail, ratios = zero(a), zero(a), fill(zero(a), J)
+        for j in 2000:-1:1
+            r = inv(2j / a + r)
+            tail = r * (1 + tail)
+            j <= J && (ratios[j] = r)
+        end
+        return sqrt.([1; 2 .* cumprod(ratios)] ./ (1 + 2tail))
+    end
+    weights = ComposableTimeSeries._harmonic_weights
+    slope(f, ℓ) = ForwardDiff.derivative(f, ℓ)
+    @test eltype(weights(3, 0.5f0)) == Float32
+    for J in (1, 3, 10, 40), ℓ in (0.05, 0.1, 0.3, 1.0, 10.0, 1000.0)
+        @test weights(J, ℓ) ≈ exact(J, big(ℓ)) rtol = 1.0e-10
+        @test slope(ℓ -> weights(J, ℓ), ℓ) ≈
+            slope(ℓ -> exact(J, ℓ), big(ℓ)) rtol = 1.0e-8
+    end
+    # Shorter ones, which a sampler can try, are close, and the weights fall
+    # smoothly towards zero.
+    for J in (1, 3, 10)
+        for ℓ in (0.01, 0.02, 0.03)
+            @test weights(J, ℓ) ≈ exact(J, big(ℓ)) rtol = 0.02
+        end
+        logs = -12:0.05:-3
+        path = stack(x -> weights(J, exp(x)), logs)
+        @test all(isfinite, path) && all(>(0), diff(path; dims = 2))
+        slopes = stack(x -> slope(x -> log.(weights(J, exp(x))), x), logs)
+        @test all(x -> 0 < x < 1, slopes)
+        @test maximum(abs, diff(slopes; dims = 2)) < 0.1
+        # At a tiny `ℓ` each weight but the first is `(8ℓ^2 / π)^(1 / 4)`.
+        @test weights(J, 1.0e-6)[2:end] ≈ fill((8.0e-12 / π)^(1 / 4), J) rtol =
+            1.0e-3
+    end
+end
+
 @testitem "HSGP takes a spectral density" setup = [HSGPs] begin
     # Matérn 3/2 over angular frequency, with k(τ) = ∫ S(ω) exp(iωτ) dω.
     angular(ω) = 2 * 3^(3 / 2) / (π * (3 + ω^2)^2)

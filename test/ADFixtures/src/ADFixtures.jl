@@ -87,6 +87,15 @@ function _hsgp_density(x, rest...)
     return sum(abs2, simulate(block, θ, nothing))
 end
 
+# A spectral density that holds a number that is not differentiated.
+function _hsgp_scaled(x, widths)
+    w = only(widths)
+    gp = HSGP(
+        ξ -> w * sqrt(2π) * exp(-2 * (π * w * ξ)^2); m = 12, n = 50
+    )
+    return _simulate(x, gp, nothing)
+end
+
 # A boundary factor among the values differentiated, `1 + exp(x[1])`.
 function _hsgp_boundary(x)
     gp = HSGP(Matern32Kernel(); m = 12, n = 50, c = 1 + exp(x[1]))
@@ -654,6 +663,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             nothing
         ),
         hsgp_x
+    )
+    scenario!(
+        "HSGP with a constant in its density built inside", _hsgp_scaled,
+        hsgp_x, [1.5]
     )
     scenario!(
         "chain(HSGP, Differencing(1)) with a fitted boundary", _hsgp_boundary,

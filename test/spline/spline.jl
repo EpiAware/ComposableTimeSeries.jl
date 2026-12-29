@@ -68,6 +68,24 @@ end
         )
         @test curve(part, c[1:K]) ≈ curve(whole, c[1:K])[3:11]
     end
+    # Knots at the first and last steps, and others beyond them.
+    c = randn(StableRNG(1), 15)
+    for degree in 0:3
+        knots = [0, 1, 8, 15, 20, 21, 22, 24]
+        # With degree 0 a curve ends at the step after its last.
+        n = degree == 0 ? 24 : 25
+        longer = Spline(n; knots = knots .+ 1, degree)
+        K = ComposableTimeSeries._input_steps(longer, n)
+        part = Spline(20; knots, degree)
+        @test ComposableTimeSeries._input_steps(part, 20) == K
+        @test curve(part, c[1:K]) ≈ curve(longer, c[1:K])[2:21]
+        # A knot at an end is where the curve starts or ends already.
+        stop = degree == 0 ? 21 : 20
+        @test Spline(20; knots = [1, 8, stop], degree).basis.values ==
+            Spline(20; knots = [8], degree).basis.values
+    end
+    @test sprint(show, Spline(9; knots = [0, 1, 4, 9, 10])) ==
+        "Spline(9; knots = [0.0, 1.0, 4.0, 9.0, 10.0])"
     b = Spline(9; knots = [-1, 3, 12])
     @test Spline(9; knots = [-1, 3, 12]).basis === b.basis
     @test sprint(show, b) == "Spline(9; knots = [-1.0, 3.0, 12.0])"
@@ -118,9 +136,6 @@ end
     @test_throws "at least one step" Spline(9; every = 0)
     @test_throws "cannot be negative" Spline(9; every = 3, degree = -1)
     @test_throws "have to increase" Spline(9; knots = [4, 4])
-    @test_throws "none at them" Spline(9; knots = [1])
-    @test_throws "none at them" Spline(9; knots = [9])
-    @test_throws "at most one knot" Spline(9; knots = [-1, 0, 4])
     model, θ = chain(RandomWalk(), Spline(9; every = 4)), (; σ = 1.0)
     @test_throws "has 5 coefficients" simulate(model, θ, ones(9))
     @test_throws "covers 9 steps, and not 10" rand(model(θ; length = 10))
