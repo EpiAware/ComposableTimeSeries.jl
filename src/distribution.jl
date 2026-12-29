@@ -414,6 +414,10 @@ _no_draws(r::Regression, n) = _no_draws(r.block, n)
 _no_draws(r::Replicate, n) = _no_draws(r.block, n)
 _no_draws(l::Loaded, n) = _no_draws(l.block, n)
 
+function _draws(rng, c::Chain{<:Tuple{Sum, Vararg}}, θ, noise, n)
+    steps = _input_steps(Base.tail(c.blocks), n)
+    return _draws(rng, first(c.blocks), θ, noise, steps)
+end
 function _draws(rng, s::Sum, θ, noise, n)
     return map(
         (b, t) -> _draws(rng, b, t, nothing, n), s.blocks, θ[keys(s.blocks)]

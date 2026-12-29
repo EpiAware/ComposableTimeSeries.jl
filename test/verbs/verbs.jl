@@ -165,9 +165,86 @@ end
     end
 end
 
-@testitem "Verbs throw clear errors" setup = [VerbLoops, NoJacobian] begin
-    @test_throws ArgumentError link(AR(1), x -> x^2 + 1)
-    @test_throws ArgumentError chain(add(a = AR(1)), AR(1; noise = false))
+@testitem "A link needs an inverse only for a density" setup =
+    [VerbLoops, NoJacobian] begin
+    using ChangesOfVariables: ChangesOfVariables
+    using InverseFunctions: setinverse
+    θ, z = (φ = [0.6], σ = 0.4), randn(StableRNG(1), 8)
+    path = simulate(AR(1), θ, z)
+    # A floor on the path that is close to the identity well above it.
+    softplus(x) = log1p(exp(4x)) / 4
+    m = link(AR(1), softplus)
+    @test (@inferred simulate(m, θ, z)) ≈ softplus.(path)
+    counts = observe(m, (μ, θ) -> Poisson(μ))
+    y = fill(1, 8)
+    @test logpdf(counts(θ; latent = z), y) ≈
+        sum(logpdf.(Poisson.(softplus.(path)), y))
+    for f in (() -> innovations(m, θ, softplus.(path)), () -> logpdf(m(θ), y))
+        @test_throws ["softplus", "no inverse", "setinverse"] f()
+    end
+
+    # An inverse without its log Jacobian, and then with it.
+    unsoftplus(y) = log(expm1(4y)) / 4
+    inverted = link(AR(1), setinverse(softplus, unsoftplus))
+    series = softplus.(path)
+    @test simulate(inverted, θ, z) ≈ series
+    @test_throws "no log Jacobian" logpdf(inverted(θ), series)
+    @test_throws "no log Jacobian" logpdf(link(AR(1), Doubler())(θ), 2 .* path)
+    ChangesOfVariables.with_logabsdet_jacobian(::typeof(unsoftplus), y) =
+        (unsoftplus(y), -log(-expm1(-4y)))
+    slopes = @. exp(4path) / (1 + exp(4path))
+    @test logpdf(inverted(θ), series) ≈
+        logpdf(AR(1)(θ), path) - sum(log, slopes)
+    @test innovations(inverted, θ, series) ≈ 0.4 .* z
+end
+
+@testitem "A chain can start with a sum" setup = [VerbLoops] begin
+    using ComposableTimeSeries: Differencing, Spline, forecast
+    using Random: Xoshiro
+    both = add(level = RandomWalk(), cycle = AR(1))
+    θ = (level = (; σ = 0.5), cycle = (φ = [0.6], σ = 0.4))
+    z = (level = randn(StableRNG(1), 8), cycle = randn(StableRNG(2), 8))
+    softplus(x) = log1p(exp(x))
+    m = link(both, softplus)
+    path = softplus.(simulate(both, θ, z))
+    @test (@inferred simulate(m, θ, z)) ≈ path
+    @test keys(parameter_space(m)) == (:level, :cycle)
+    history = (level = [1.0], cycle = [-2.0])
+    @test simulate(m, θ, z; history) ≈
+        softplus.(simulate(both, θ, z; history))
+    @test rand(Xoshiro(1), m(θ; length = 8)) ≈
+        softplus.(rand(Xoshiro(1), both(θ; length = 8)))
+    # A draw for each coefficient of a curve and not for each step.
+    curve = chain(both, Spline(20; every = 5))
+    @test length(rand(Xoshiro(1), curve(θ; length = 20))) == 20
+    @test simulate(chain(both, Differencing(1)), θ, z) ≈
+        cumsum(simulate(both, θ, z))
+
+    counts = observe(m, (μ, θ) -> Poisson(μ))
+    y = fill(1, 8)
+    @test logpdf(counts(θ; latent = z), y) ≈ sum(logpdf.(Poisson.(path), y))
+    # Steps ahead carry on from the draws.
+    ahead = (level = [0.3, -0.2], cycle = [1.0, 0.5])
+    u = [0.4, 0.8]
+    longer = simulate(m, θ, map(vcat, z, ahead))
+    @test forecast(counts(θ; latent = z), y, ahead, u) ==
+        quantile.(Poisson.(longer[9:10]), u)
+
+    # Without its inverse the series has no density, whatever follows the sum.
+    for model in (m, link(both, exp)), f in (
+                () -> logpdf(model(θ), path), () -> innovations(model, θ, path),
+                () -> forecast(model(θ), path, ahead),
+            )
+        @test_throws ["starts with a sum", "`observe`"] f()
+    end
+    @test_throws "no value for `cycle`" simulate(m, θ[(:level,)], z)
+    @test_throws "cannot hold a sum" replicate(m, 2)
+end
+
+@testitem "Verbs throw clear errors" setup = [VerbLoops] begin
+    @test_throws "first block of a chain" chain(
+        AR(1), add(a = AR(1; noise = false))
+    )
     s = add(level = RandomWalk(), cycle = AR(1))
     θs = (level = (; σ = 1.0), cycle = (φ = [0.5], σ = 1.0))
     @test_throws ArgumentError simulate(s, θs, (; level = [1.0]))
@@ -184,8 +261,6 @@ end
     )
     @test_throws ArgumentError replicate(r, 2)
     @test_throws ArgumentError replicate(s, 2)
-    # A function with an inverse but no log Jacobian is rejected by `link`.
-    @test_throws ArgumentError link(AR(1), Doubler())
     @test_throws ArgumentError chain(MA(1), AR(1))
     @test_throws ArgumentError parameter_space(
         chain(AR(1), AR(1; noise = false))

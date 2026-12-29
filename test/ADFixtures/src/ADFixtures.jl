@@ -87,6 +87,15 @@ function _hsgp_density(x, rest...)
     return sum(abs2, simulate(block, θ, nothing))
 end
 
+# A spectral density that holds a number that is not differentiated.
+function _hsgp_scaled(x, widths)
+    w = only(widths)
+    gp = HSGP(
+        ξ -> w * sqrt(2π) * exp(-2 * (π * w * ξ)^2); m = 12, n = 50
+    )
+    return _simulate(x, gp, nothing)
+end
+
 # A boundary factor among the values differentiated, `1 + exp(x[1])`.
 function _hsgp_boundary(x)
     gp = HSGP(Matern32Kernel(); m = 12, n = 50, c = 1 + exp(x[1]))
@@ -656,6 +665,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         hsgp_x
     )
     scenario!(
+        "HSGP with a constant in its density built inside", _hsgp_scaled,
+        hsgp_x, [1.5]
+    )
+    scenario!(
         "chain(HSGP, Differencing(1)) with a fitted boundary", _hsgp_boundary,
         vcat(-0.5, hsgp_x)
     )
@@ -1093,6 +1106,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 "chain(RandomWalk(), Changepoints)",
                 chain(RandomWalk(), Changepoints(10; every = 4)),
                 (; σ = positive), false,
+            ), (
+                "link(add(RandomWalk(), HSGP), softplus)",
+                link(
+                    add(
+                        walk = RandomWalk(),
+                        curve = HSGP(Matern32Kernel(); m = 4, n = 10)
+                    ), x -> log1p(exp(x))
+                ),
+                (walk = (; σ = positive), curve = (ℓ = positive, σ = 0.4)),
+                false,
             ),
         )
         history = model isa AR ? :stationary : nothing

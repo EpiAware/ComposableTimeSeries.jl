@@ -11,10 +11,10 @@ model as a part of a larger one, which draws its parameters and its path.
 module ComposableTimeSeriesDistributionsInferenceExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
-    BoundModel, Observed, Replicate, Sum, nnoise, noise_scale,
-    parameter_space, simulate, _PartialAutocorrelations, _default_prior,
-    _draw_size, _durbin_levinson, _no_draws, _partials, _stationary_start,
-    _support
+    BoundModel, Chain, Observed, Regression, Replicate, Sum, nnoise,
+    noise_scale, parameter_space, simulate, _PartialAutocorrelations,
+    _default_prior, _draw_size, _durbin_levinson, _input_steps, _no_draws,
+    _partials, _stationary_start, _support
 using Distributions: Distribution, Normal, UnivariateDistribution, mean,
     median, product_distribution
 using DistributionsInference: DistributionsInference
@@ -22,6 +22,10 @@ using EpiAwareADTools: psd_sqrt
 using FillArrays: Fill
 using TransformVariables: dimension
 import DistributionsInference: model_priors, parameter_rows, reconstruct_rows
+
+# A chain that starts with a sum has the parameters, draws and history of that
+# sum, so its methods below pass on to it.
+const _SumFirst = Chain{<:Tuple{Sum, Vararg}}
 
 # The prior for one parameter or element, if any.
 _prior(::Nothing, k) = nothing
@@ -131,7 +135,8 @@ function _own_rows!(out, name, model, θ, t, priors)
     return out
 end
 _part(s::Sum, k) = s.blocks[k]
-_part(o::Observed, k) = _part(o.block, k)
+_part(c::_SumFirst, k) = _part(first(c.blocks), k)
+_part(m::Union{Observed, Regression}, k) = _part(m.block, k)
 
 # Whether each parameter is estimated, as a type, with the shape of `θ`: a
 # prior covers a whole parameter, so an array is estimated or fixed as one.
@@ -283,6 +288,8 @@ function _path(
     return Path{stationary, centred}(model, leaves, Int(length))
 end
 _check_steps(s::Sum, leaves) = map(_check_steps, s.blocks, leaves)
+_check_steps(c::_SumFirst, leaves) =
+    _check_steps(first(c.blocks), leaves)
 function _check_steps(model, leaves)
     haskey(leaves, :z) || throw(
         ArgumentError(
@@ -309,6 +316,18 @@ function _leaves(s::Sum, priors, history, n, free, name)
         start = get(starts, k, nothing)
         _leaves(b, get(priors, k, (;)), start, n, free, "$name$k.")
     end
+end
+function _leaves(c::_SumFirst, priors, history, n, free, name)
+    rest = Base.tail(c.blocks)
+    all(b -> isempty(parameter_space(b)), rest) || throw(
+        ArgumentError(
+            "a part cannot have a block with parameters after a sum of blocks"
+        )
+    )
+    steps = _input_steps(rest, n)
+    return _leaves(
+        first(c.blocks), priors, history, steps, steps - (n - free), name
+    )
 end
 # `free` steps of the `n` have a draw.
 function _leaves(model, priors, history, n, free, name)
@@ -444,6 +463,8 @@ function _own_leaves!(out, name, s::Sum, leaves)
     end
     return out
 end
+_own_leaves!(out, name, c::_SumFirst, leaves) =
+    _own_leaves!(out, name, first(c.blocks), leaves)
 function _own_leaves!(out, name, model, leaves)
     for (k, l) in pairs(leaves)
         l isa Leaf && l.fixed === nothing || continue
@@ -482,6 +503,7 @@ function reconstruct_rows(
     )
 end
 _standardised(s::Sum, θ) = map(_standardised, s.blocks, θ)
+_standardised(c::_SumFirst, θ) = _standardised(first(c.blocks), θ)
 _standardised(model, θ) =
     merge(θ, (; z = θ.z ./ noise_scale(model, _parameters(model, θ))))
 # The row of the steps has the standard normal prior of the draws, which this
@@ -493,6 +515,7 @@ function DistributionsInference.extra_logprior(
     return _steps_logpdf(p.model, θ)
 end
 _steps_logpdf(s::Sum, θ) = sum(map(_steps_logpdf, s.blocks, θ))
+_steps_logpdf(c::_SumFirst, θ) = _steps_logpdf(first(c.blocks), θ)
 function _steps_logpdf(model, θ)
     σ = noise_scale(model, _parameters(model, θ))
     return (sum(abs2, θ.z) - sum(abs2, θ.z ./ σ)) / 2 -
@@ -527,10 +550,14 @@ _shaped(::Nothing, v::Real, ::Tuple{}) = v
 _parameters(model, θ) =
     Base.structdiff(θ, (z = nothing, history = nothing))
 _parameters(s::Sum, θ) = map(_parameters, s.blocks, θ)
+_parameters(c::_SumFirst, θ) = _parameters(first(c.blocks), θ)
 _path_history(model, θ) = get(θ, :history, nothing)
 _path_history(s::Sum, θ) = map(_path_history, s.blocks, θ)
+_path_history(c::_SumFirst, θ) = _path_history(first(c.blocks), θ)
 _path_z(model, θ, n) = haskey(θ, :z) ? _from_zero(θ.z) : n
 _path_z(s::Sum, θ, n) = map((b, t) -> _path_z(b, t, n), s.blocks, θ)
+_path_z(c::_SumFirst, θ, n) =
+    _path_z(first(c.blocks), θ, _input_steps(Base.tail(c.blocks), n))
 # The first values of an autoregression from their joint stationary
 # distribution, and the rest after them.
 function _stationary_path(model, θ, z)

@@ -327,6 +327,9 @@ end
             (
                 add(walk = RandomWalk(), curve = gp), (walk = σ, curve),
                 Symbol.(["walk.z", "curve.β"]),
+            ), (
+                link(add(walk = RandomWalk(), curve = gp), x -> log1p(exp(x))),
+                (walk = σ, curve), Symbol.(["walk.z", "curve.β"]),
             ),
         )
         path = part(model; length = 5, priors)
@@ -359,4 +362,49 @@ end
     both = observe(add(a = gp, b = gp), (μ, θ) -> Poisson(exp(μ)))
     fit = both((a = θ, b = θ); priors = (; b = (; β = Normal())))
     @test model_priors(fit) == Symbol.("b.", weights)
+    # The same when a link follows the sum.
+    both = observe(link(add(a = gp, b = gp), exp), (μ, θ) -> Poisson(μ))
+    fit = both((a = θ, b = θ); priors = (; b = (; β = Normal())))
+    @test model_priors(fit) == Symbol.("b.", weights)
+end
+
+@testitem "A function of a sum is a part of a larger model" setup =
+    [Parts] begin
+    using ComposableTimeSeries: link
+    using DistributionsInference: extra_logprior
+    softplus(x) = log1p(exp(x))
+    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    both = add(walk = RandomWalk(), curve = gp)
+    priors = (walk = (; σ = Exponential(1)), curve = (ℓ = 2.0, σ = 0.4))
+    x = [0.7; z; 0.3; -0.2; 1.1]
+    inner = part(both; length = 5, priors)
+    whole = part(link(both, softplus); length = 5, priors)
+    @test names(whole) == names(inner)
+    @test (@inferred reconstruct_rows(whole, x)) ≈
+        softplus.(reconstruct_rows(inner, x))
+
+    # The steps themselves, a start and a spline after the sum.
+    walks = add(a = RandomWalk(), b = RandomWalk())
+    options = (
+        priors = (a = (; σ = Exponential(1)), b = (; σ = 2)),
+        history = (a = [Normal()], b = [3.0]), centred = true,
+    )
+    x = [0.7; 1.5; z; reverse(z)]
+    inner = part(walks; length = 5, options...)
+    whole = part(link(walks, softplus); length = 5, options...)
+    @test reconstruct_rows(whole, x) ≈ softplus.(reconstruct_rows(inner, x))
+    @test extra_logprior(whole, nothing, x, nothing) ≈
+        extra_logprior(inner, nothing, x, nothing)
+    curve = Spline(9; knots = [5])
+    bent = part(chain(walks, curve); length = 9, options.priors)
+    x = [0.7; z; reverse(z)]
+    @test reconstruct_rows(bent, x) ≈ simulate(
+        curve, (;), nothing;
+        input = reconstruct_rows(
+            part(walks; length = 5, options.priors), x
+        )
+    )
+    @test_throws "after a sum" part(
+        chain(walks, AR(1; noise = false)); length = 5, options.priors
+    )
 end

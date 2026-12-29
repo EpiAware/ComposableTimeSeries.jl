@@ -12,6 +12,7 @@
 # - [GPU arrays](@ref extension-gpuarrays-core) run many series at once.
 #
 # Other packages need no extension, as below.
+# [Set up](@ref setup) shows how to get the packages that this page loads.
 #
 # ## Maximum likelihood with Optim
 #

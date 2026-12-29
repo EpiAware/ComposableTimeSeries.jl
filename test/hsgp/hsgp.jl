@@ -78,6 +78,45 @@ end
     @test_throws "has to be positive" HSGP(PeriodicKernel(); m, n, period = 0)
 end
 
+@testitem "The weights of a periodic HSGP hold for any length scale" setup =
+    [HSGPs] begin
+    # The same recursion from far above, in high precision.
+    function exact(J, ℓ)
+        a = inv(4 * ℓ^2)
+        r, tail, ratios = zero(a), zero(a), fill(zero(a), J)
+        for j in 2000:-1:1
+            r = inv(2j / a + r)
+            tail = r * (1 + tail)
+            j <= J && (ratios[j] = r)
+        end
+        return sqrt.([1; 2 .* cumprod(ratios)] ./ (1 + 2tail))
+    end
+    weights = ComposableTimeSeries._harmonic_weights
+    slope(f, ℓ) = ForwardDiff.derivative(f, ℓ)
+    @test eltype(weights(3, 0.5f0)) == Float32
+    for J in (1, 3, 10, 40), ℓ in (0.05, 0.1, 0.3, 1.0, 10.0, 1000.0)
+        @test weights(J, ℓ) ≈ exact(J, big(ℓ)) rtol = 1.0e-10
+        @test slope(ℓ -> weights(J, ℓ), ℓ) ≈
+            slope(ℓ -> exact(J, ℓ), big(ℓ)) rtol = 1.0e-8
+    end
+    # Shorter ones, which a sampler can try, are close, and the weights fall
+    # smoothly towards zero.
+    for J in (1, 3, 10)
+        for ℓ in (0.01, 0.02, 0.03)
+            @test weights(J, ℓ) ≈ exact(J, big(ℓ)) rtol = 0.02
+        end
+        logs = -12:0.05:-3
+        path = stack(x -> weights(J, exp(x)), logs)
+        @test all(isfinite, path) && all(>(0), diff(path; dims = 2))
+        slopes = stack(x -> slope(x -> log.(weights(J, exp(x))), x), logs)
+        @test all(x -> 0 < x < 1, slopes)
+        @test maximum(abs, diff(slopes; dims = 2)) < 0.1
+        # At a tiny `ℓ` each weight but the first is `(8ℓ^2 / π)^(1 / 4)`.
+        @test weights(J, 1.0e-6)[2:end] ≈ fill((8.0e-12 / π)^(1 / 4), J) rtol =
+            1.0e-3
+    end
+end
+
 @testitem "HSGP takes a spectral density" setup = [HSGPs] begin
     # Matérn 3/2 over angular frequency, with k(τ) = ∫ S(ω) exp(iωτ) dω.
     angular(ω) = 2 * 3^(3 / 2) / (π * (3 + ω^2)^2)
@@ -516,4 +555,42 @@ end
     ahead = simulate(add(slow = longer, fast = walk), θ, nothing)[10:12]
     @test forecast(counts, y, 3, u) == quantile.(Poisson.(exp.(ahead)), u)
     @test_throws "no entry `fast`" simulate(both, θ, (; slow = nothing))
+end
+
+@testitem "The shortest length scale sets the size of an HSGP" setup =
+    [HSGPs] begin
+    using KernelFunctions: PeriodicKernel
+    count(b) = length(b.basis.frequencies)
+    n, shortest, σ = 60, 6, 1.0
+    L = 1.5 * (n - 1) / 2
+    for (kernel, rule) in (
+            (SqExponentialKernel(), 1.75), (Matern52Kernel(), 2.65),
+            (Matern32Kernel(), 3.42),
+        )
+        b = HSGP(kernel; n, shortest)
+        @test count(b) == ceil(Int, rule * L / shortest)
+        m = count(b)
+        # The covariance is close to that of the kernel at this length scale,
+        # and at longer ones.
+        for ℓ in (6.0, 9.0)
+            basis = reduce(
+                hcat,
+                simulate(b, (; ℓ, σ, β = float.(1:m .== j)), nothing) for
+                    j in 1:m
+            )
+            exact = [kernel(s / ℓ, t / ℓ) for s in 1:n, t in 1:n]
+            @test maximum(abs, basis * basis' .- exact) < 0.05
+        end
+        # Steps ahead need more.
+        @test count(HSGP(kernel; n, shortest, ahead = 60)) > m
+    end
+    season = HSGP(PeriodicKernel(); n, shortest = 0.5, period = 7)
+    @test count(season) == 2 * 4 + 1
+
+    kernel = Matern32Kernel()
+    @test_throws "`shortest`" HSGP(kernel; n)
+    @test_throws "not both" HSGP(kernel; n, m = 3, shortest)
+    @test_throws "has to be positive" HSGP(kernel; n, shortest = 0)
+    @test_throws "give an HSGP `m`" HSGP(ExponentialKernel(); n, shortest)
+    @test_throws "give an HSGP `m`" HSGP(ξ -> 1.0; n, shortest)
 end

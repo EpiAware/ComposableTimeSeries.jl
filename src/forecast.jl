@@ -309,13 +309,14 @@ function _invert(inverse, y, history)
 end
 
 function _read_state(c::Chain, θ, y, input, history, operators)
+    _check_inverse(c)
     hs = _histories(c, history)
     rest = Base.tail(c.blocks)
     h = map((b, hk) -> _history(b, y, hk), rest, Base.tail(hs))
     (; forward, inverse) = operators
     x, hr = _read_histories(Base.tail(forward), Base.tail(inverse), y, h)
     h1 = _read_state(
-        first(c.blocks), θ, x, input, first(hs), _first_operators(operators)
+        first(c.blocks), θ, x, input, first(hs), _first_operators(c, operators)
     )
     return (h1, hr...)
 end

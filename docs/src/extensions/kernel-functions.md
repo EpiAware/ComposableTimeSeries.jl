@@ -2,6 +2,7 @@
 
 [`HSGP`](@ref ComposableTimeSeries.HSGP) is a smooth latent path from a kernel of [KernelFunctions.jl](https://github.com/JuliaGaussianProcesses/KernelFunctions.jl).
 It suits counts and other noise that is not normal; for normal noise, [`StateSpaceGP`](@ref extension-temporal-gps) is exact.
+[Set up](@ref setup) shows how to get the packages that this page loads.
 
 The length scale `ℓ`, in steps, sets how fast the path changes.
 
@@ -22,6 +23,9 @@ draw(
         visual(Lines)
 )
 ```
+
+`m` is the number of basis functions that make up the path, and short length scales need more of them.
+Give `shortest` in its place, the shortest length scale to allow for, and the published rule for the kernel sets the number: `HSGP(Matern32Kernel(); shortest = 8, n = 100)` has 32.
 
 `PeriodicKernel()` gives a path that repeats itself after `period` steps, for a season.
 Added to another block, it leaves the trend to that one.

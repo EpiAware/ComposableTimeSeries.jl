@@ -7,7 +7,7 @@ ComposableTimeSeries.HSGP) blocks.
 module ComposableTimeSeriesKernelFunctionsExt
 
 using ComposableTimeSeries: ComposableTimeSeries, HSGP, _HSGP, _Harmonics,
-    _harmonic_weights, _precision, _store
+    _basis_size, _harmonic_weights, _precision, _store
 using KernelFunctions: KernelFunctions, SqExponentialKernel,
     ExponentialKernel, Matern32Kernel, Matern52Kernel, PeriodicKernel
 
@@ -33,6 +33,10 @@ _constant(ξ, c) = _precision(ξ)(c)
 struct _KernelDensity{K} end
 ComposableTimeSeries._root_density(::_KernelDensity{K}, ξ) where {K} =
     _root(K, ξ)
+# The rules of Riutort-Mayol et al. (2023).
+ComposableTimeSeries._advised(::_KernelDensity{SqExponentialKernel}) = 1.75
+ComposableTimeSeries._advised(::_KernelDensity{Matern52Kernel}) = 2.65
+ComposableTimeSeries._advised(::_KernelDensity{Matern32Kernel}) = 3.42
 Base.show(io::IO, ::_KernelDensity{K}) where {K} = print(io, nameof(K), "()")
 
 for K in (
@@ -44,8 +48,9 @@ for K in (
 end
 
 function ComposableTimeSeries.HSGP(
-        kernel::PeriodicKernel; m::Integer, n::Integer,
-        period::Union{Integer, Rational}, ahead::Integer = 0
+        kernel::PeriodicKernel; n::Integer,
+        period::Union{Integer, Rational}, m::Union{Integer, Nothing} = nothing,
+        shortest::Union{Real, Nothing} = nothing, ahead::Integer = 0
     )
     kernel.r == [1] || throw(
         ArgumentError(
@@ -53,12 +58,13 @@ function ComposableTimeSeries.HSGP(
                 "parameter"
         )
     )
-    m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
     n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
     ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
     period > 0 || throw(ArgumentError("the period has to be positive"))
-    basis = _store(_Harmonics(m, n + ahead, period))
-    return _HSGP(_KernelDensity{PeriodicKernel}(), m, n, ahead, basis)
+    # Half of the 3.72 harmonics they advise, as `ℓ` is half of theirs.
+    k = _basis_size(ℓ -> 2ceil(Int, 1.86 / ℓ) + 1, m, shortest)
+    basis = _store(_Harmonics(k, n + ahead, period))
+    return _HSGP(_KernelDensity{PeriodicKernel}(), k, n, ahead, basis)
 end
 # `harmonics` is a row for several series, which can each have their own `ℓ`.
 function ComposableTimeSeries._scales(

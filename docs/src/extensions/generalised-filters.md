@@ -2,6 +2,7 @@
 
 A model with more noise terms than series, such as a sum of blocks, gets its likelihood from a filter.
 [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) provides the Kalman filter and smoother.
+[Set up](@ref setup) shows how to get the packages that this page loads.
 
 Here a series is a random walk plus noise.
 A filter starts from the stationary distribution of the state.
@@ -86,3 +87,11 @@ A scale that is not finite is ignored on a step with nothing observed, so one wo
 A [`forecast`](@ref ComposableTimeSeries.forecast) needs a scale for each step of the series and each step ahead.
 
 [`linear_gaussian`](@ref ComposableTimeSeries.linear_gaussian) gives the GeneralisedFilters model itself, for its other algorithms.
+
+## Public API
+
+The extension's docstrings render here.
+
+```@autodocs
+Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesGeneralisedFiltersExt)]
+```

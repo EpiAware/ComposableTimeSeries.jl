@@ -12,7 +12,7 @@
 
 Build, fit and forecast time series models, such as ARIMA and exponential smoothing, from small blocks that also work inside a larger model.
 
-## Why ComposableTimeSeries.jl?
+## Why ComposableTimeSeries?
 
 - Autoregression, moving averages, differencing, trends, seasonality and covariates are small blocks, and a few verbs combine them into new models.
 - ARIMA, SARIMA, ARIMAX, exponential smoothing, structural, vector autoregressive, INGARCH and GARCH models are built from blocks, and each can be simulated and scored.
@@ -24,8 +24,8 @@ Build, fit and forecast time series models, such as ARIMA and exponential smooth
 ## Installation
 
 ComposableTimeSeries works on Julia 1.12, 1.13 and later.
-On Julia 1.13 or later, install it from GitHub.
 The example below also uses Distributions, and AlgebraOfGraphics and CairoMakie for the plot.
+With Julia 1.13 or later:
 
 ```julia
 using Pkg
@@ -33,7 +33,7 @@ Pkg.add(url = "https://github.com/EpiAware/ComposableTimeSeries.jl")
 Pkg.add(["Distributions", "AlgebraOfGraphics", "CairoMakie"])
 ```
 
-On Julia 1.12, clone the repository and use its docs environment, which has the packages the examples use:
+With Julia 1.12, or to run the tutorials, clone the repository and use its docs environment, which has the packages that they load:
 
 ```sh
 git clone https://github.com/EpiAware/ComposableTimeSeries.jl
@@ -44,7 +44,8 @@ julia --project=docs
 
 ## Getting started
 
-Draw three monthly series from a seasonal ARIMA model, plot them and score one:
+Give a seasonal ARIMA model its parameter values, and it is a distribution over monthly series.
+Draw three from it and plot them:
 
 ```julia
 using ComposableTimeSeries
@@ -65,9 +66,16 @@ draw(
 )
 ```
 
+Each series repeats a yearly pattern of its own, which grows over the years.
+
+Score the first series:
+
 ```julia
 logpdf(d, paths[1])
 ```
+
+This is the log likelihood of the parameter values, about -105.5.
+An optimiser or a sampler finds the values that make it large, as [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started) shows.
 
 ## Related packages
 
@@ -78,6 +86,7 @@ logpdf(d, paths[1])
 
 ## Where to learn more
 
+- [Tutorials](https://composabletimeseries.epiaware.org/dev/tutorials/): how to set up, and where to start.
 - [Getting started](https://composabletimeseries.epiaware.org/dev/tutorials/getting-started): a first model, step by step.
 - [Composing models](https://composabletimeseries.epiaware.org/dev/tutorials/composing-models): building models from blocks with the verbs, and using one as a latent process.
 - [Multivariate models](https://composabletimeseries.epiaware.org/dev/tutorials/multivariate-models): several series that affect each other.

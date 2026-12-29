@@ -136,9 +136,10 @@ function _adapt(to, basis::_Basis)
 end
 
 @doc raw"""
-    HSGP(density; m, n, ahead = 0, c = 3 // 2)
-    HSGP(kernel; m, n, ahead = 0, c = 3 // 2)
-    HSGP(PeriodicKernel(); m, n, period, ahead = 0)
+    HSGP(kernel; n, shortest, ahead = 0, c = 3 // 2)
+    HSGP(kernel; n, m, ahead = 0, c = 3 // 2)
+    HSGP(PeriodicKernel(); n, shortest, period, ahead = 0)
+    HSGP(density; n, m, ahead = 0, c = 3 // 2)
 
 A Gaussian process over `n` steps in the Hilbert space approximation of
 Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
@@ -212,22 +213,35 @@ positive, and the weights `β`, a vector of `m` real values.
 # Arguments
 - `density`: a function from a frequency to the spectral density there, or a
   `kernel` from KernelFunctions.jl with unit length scale and variance.
+  A function can capture numbers, or a struct of them, but Enzyme.jl refuses
+  one that captures a constant vector.
 
 # Keyword Arguments
-- `m`: the number of basis functions.
-  Short length scales need more, and so does a larger `n + ahead`: Riutort-Mayol
-  et al. advise at least ``1.75 L / \ell`` for a squared exponential kernel and
-  ``3.42 L / \ell`` for a Matérn 3/2.
 - `n`: the number of steps.
+- `shortest`: the shortest length scale `ℓ` to allow for, such as a low quantile
+  of its prior.
+  It sets the number of basis functions, by the rule of Riutort-Mayol et al. for
+  each kernel: ``1.75 L / \ell`` for a squared exponential, ``2.65 L / \ell``
+  for a Matérn 5/2 and ``3.42 L / \ell`` for a Matérn 3/2.
+  They give none for a Matérn 1/2 or a density of your own, which need `m`.
+- `m`: the number of basis functions, in place of `shortest`.
+  More of them allow for shorter length scales, and take longer to fit.
 - `ahead`: the most steps to forecast after them.
 - `c`: the boundary factor; the basis covers ``c`` times the half range of
   the steps.
   A float such as `1.5` is treated as a value that may be fitted, and costs more
   when the block is built inside a model, so write `3 // 2` for a fixed one.
+  A fitted `c` needs `m`.
+  Long length scales need a larger one: Riutort-Mayol et al. advise at least
+  1.2, and at least ``3.2 \ell / S`` for a squared exponential kernel,
+  ``4.1 \ell / S`` for a Matérn 5/2 and ``4.5 \ell / S`` for a Matérn 3/2, where
+  ``S = (N - 1) / 2``.
 - `period`: the steps after which a periodic kernel repeats itself, a whole
   number or a fraction such as `1461 // 4`.
-  It has a constant and two basis functions for each harmonic, so an odd `m` of
-  about ``4 / \ell`` or more covers it.
+  It has a constant and two basis functions for each harmonic, and `shortest`
+  gives ``1.86 / \ell`` harmonics.
+  Below an ``\ell`` of 0.05 the size of each harmonic is approximate, to about
+  1%, as the curve needs far more of them there.
 
 # Examples
 
@@ -259,22 +273,68 @@ true
 ```
 """
 function HSGP(
-        density; m::Integer, n::Integer, ahead::Integer = 0, c::Real = 3 // 2
+        density; n::Integer, m::Union{Integer, Nothing} = nothing,
+        shortest::Union{Real, Nothing} = nothing, ahead::Integer = 0,
+        c::Real = 3 // 2
     )
-    m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
+    if _in_gradient(c)
+        shortest === nothing || throw(
+            ArgumentError("an HSGP with a fitted `c` needs `m`, not `shortest`")
+        )
+        N, L = _extent(n, ahead, c)
+        k = _basis_size(ℓ -> 0, m, nothing)
+        return _HSGP(density, k, n, ahead, _Grid{false}(k, N, L))
+    end
+    per_length = shortest === nothing ? 0.0 : _advised(density)
+    grid = _fixed_grid(per_length, n, m, shortest, ahead, c)
+    # A density that captures values can hold a real number, and `_settle` says
+    # why such a block keeps the grid alone. It looks up its basis on each call.
+    basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
+    return _HSGP(density, grid.m, n, ahead, basis)
+end
+# The steps and the half width of the basis.
+function _extent(n, ahead, c)
     n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
     ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
     c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
     N = Int(n + ahead)
-    L = float(c) * (N - 1) / 2
-    _in_gradient(c) &&
-        return _HSGP(density, m, n, ahead, _Grid{false}(Int(m), N, L))
-    grid = _Grid{true}(Int(m), N, L)
-    # A density that captures values can hold a real number, and `_settle` says
-    # why such a block keeps the grid alone. It looks up its basis on each call.
-    basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
-    return _HSGP(density, m, n, ahead, basis)
+    return N, float(c) * (N - 1) / 2
 end
+# Everything about a basis that depends on no parameter, which the Mooncake
+# extension marks as constant.
+function _fixed_grid(per_length, n, m, shortest, ahead, c)
+    N, L = _extent(n, ahead, c)
+    k = _basis_size(ℓ -> ceil(Int, per_length * L / ℓ), m, shortest)
+    return _Grid{true}(k, N, L)
+end
+
+# The number of basis functions: `m`, or what `rule` gives for the shortest
+# length scale.
+_basis_size(rule, ::Nothing, ::Nothing) = throw(
+    ArgumentError(
+        "an HSGP needs `shortest`, the shortest length scale to allow for, " *
+            "or `m`, the number of basis functions"
+    )
+)
+_basis_size(rule, m::Integer, shortest::Real) =
+    throw(ArgumentError("an HSGP takes `shortest` or `m`, not both"))
+function _basis_size(rule, m::Integer, ::Nothing)
+    m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
+    return Int(m)
+end
+function _basis_size(rule, ::Nothing, shortest::Real)
+    shortest > 0 || throw(
+        ArgumentError("the shortest length scale has to be positive")
+    )
+    return rule(shortest)
+end
+# The basis functions for each length scale in the half width.
+_advised(density) = throw(
+    ArgumentError(
+        "there is no published rule for the number of basis functions of " *
+            "this density: give an HSGP `m` in place of `shortest`"
+    )
+)
 _HSGP(density, m, n, ahead, basis) =
     _HSGP(density, Int(m), Int(n), Int(ahead), nothing, basis)
 
@@ -412,14 +472,20 @@ end
 # The weights of the harmonics 0 to `J` of the periodic kernel
 # `exp(-sin(π τ / P)^2 / 2ℓ^2)`. It is the sum of `w_j^2 cos(2π j τ / P)`, with
 # `w_0^2 = exp(-a) I_0(a)`, `w_j^2 = 2 exp(-a) I_j(a)` and `a = 1 / 4ℓ^2`.
-# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, which
-# is accurate from any start well above `J`. `I_0(a) + 2 Σ_j I_j(a) = exp(a)`
-# gives the first weight.
+# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, and
+# `I_0(a) + 2 Σ_j I_j(a) = exp(a)` gives the first weight. The recursion starts
+# from close estimates of the ratio and of the sum of the orders from there on,
+# which matter only for an `ℓ` below about 0.05. It starts at an order that does
+# not depend on `ℓ`, as a compiled ReverseDiff tape replays the same steps.
 function _harmonic_weights(J, ℓ)
     a = inv(4 * ℓ^2)
-    r, tail = zero(a), zero(a)
+    N = max(2J + 20, 80)
+    r = 2a / (2N - 1 + sqrt((2N + 1)^2 + 4a^2))
+    # The orders fall off like a normal density with variance `a`, and this is
+    # an estimate of its tail.
+    tail = 4a / (2N - 1 + sqrt((2N - 1)^2 + 32a / π))
     roots = Vector{typeof(a)}(undef, J)
-    for j in (2J + 20):-1:1
+    for j in (N - 1):-1:1
         r = inv(2j / a + r)
         tail = r * (1 + tail)
         j <= J && (roots[j] = sqrt(r))
