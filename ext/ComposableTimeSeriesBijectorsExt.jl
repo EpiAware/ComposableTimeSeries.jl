@@ -12,7 +12,7 @@ using Bijectors: Bijectors
 using Bijectors.VectorBijectors: TypedIdentity, from_vec, optic_vec, to_vec
 using ChangesOfVariables: ChangesOfVariables, with_logabsdet_jacobian
 using ComposableTimeSeries: BoundModel, Chain, Link, Loaded, Observed,
-    Regression, Replicate, Sum, blocks
+    Regression, Replicate, Sum, _ladj, blocks
 using Distributions: ArrayLikeVariate
 using InverseFunctions: InverseFunctions, inverse
 
@@ -24,7 +24,7 @@ end
 InverseFunctions.inverse(e::_Elementwise) = _Elementwise(inverse(e.f))
 function ChangesOfVariables.with_logabsdet_jacobian(e::_Elementwise, x)
     pairs = map(v -> with_logabsdet_jacobian(e.f, v), x)
-    return map(first, pairs), sum(last, pairs)
+    return map(first, pairs), sum(_ladj, pairs)
 end
 
 # The map from a series to the values before the links at the end of its

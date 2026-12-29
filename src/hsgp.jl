@@ -136,9 +136,10 @@ function _adapt(to, basis::_Basis)
 end
 
 @doc raw"""
-    HSGP(density; m, n, ahead = 0, c = 3 // 2)
-    HSGP(kernel; m, n, ahead = 0, c = 3 // 2)
-    HSGP(PeriodicKernel(); m, n, period, ahead = 0)
+    HSGP(kernel; n, shortest, ahead = 0, c = 3 // 2)
+    HSGP(kernel; n, m, ahead = 0, c = 3 // 2)
+    HSGP(PeriodicKernel(); n, shortest, period, ahead = 0)
+    HSGP(density; n, m, ahead = 0, c = 3 // 2)
 
 A Gaussian process over `n` steps in the Hilbert space approximation of
 Riutort-Mayol et al. (2023): `m` basis functions of the Laplacian on
@@ -214,20 +215,29 @@ positive, and the weights `β`, a vector of `m` real values.
   `kernel` from KernelFunctions.jl with unit length scale and variance.
 
 # Keyword Arguments
-- `m`: the number of basis functions.
-  Short length scales need more, and so does a larger `n + ahead`: Riutort-Mayol
-  et al. advise at least ``1.75 L / \ell`` for a squared exponential kernel and
-  ``3.42 L / \ell`` for a Matérn 3/2.
 - `n`: the number of steps.
+- `shortest`: the shortest length scale `ℓ` to allow for, such as a low quantile
+  of its prior.
+  It sets the number of basis functions, by the rule of Riutort-Mayol et al. for
+  each kernel: ``1.75 L / \ell`` for a squared exponential, ``2.65 L / \ell``
+  for a Matérn 5/2 and ``3.42 L / \ell`` for a Matérn 3/2.
+  They give none for a Matérn 1/2 or a density of your own, which need `m`.
+- `m`: the number of basis functions, in place of `shortest`.
+  More of them allow for shorter length scales, and take longer to fit.
 - `ahead`: the most steps to forecast after them.
 - `c`: the boundary factor; the basis covers ``c`` times the half range of
   the steps.
   A float such as `1.5` is treated as a value that may be fitted, and costs more
   when the block is built inside a model, so write `3 // 2` for a fixed one.
+  A fitted `c` needs `m`.
+  Long length scales need a larger one: Riutort-Mayol et al. advise at least
+  1.2, and at least ``3.2 \ell / S`` for a squared exponential kernel,
+  ``4.1 \ell / S`` for a Matérn 5/2 and ``4.5 \ell / S`` for a Matérn 3/2, where
+  ``S = (N - 1) / 2``.
 - `period`: the steps after which a periodic kernel repeats itself, a whole
   number or a fraction such as `1461 // 4`.
-  It has a constant and two basis functions for each harmonic, so an odd `m` of
-  about ``4 / \ell`` or more covers it.
+  It has a constant and two basis functions for each harmonic, and `shortest`
+  gives ``1.86 / \ell`` harmonics.
 
 # Examples
 
@@ -259,22 +269,57 @@ true
 ```
 """
 function HSGP(
-        density; m::Integer, n::Integer, ahead::Integer = 0, c::Real = 3 // 2
+        density; n::Integer, m::Union{Integer, Nothing} = nothing,
+        shortest::Union{Real, Nothing} = nothing, ahead::Integer = 0,
+        c::Real = 3 // 2
     )
-    m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
     n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
     ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
     c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
     N = Int(n + ahead)
     L = float(c) * (N - 1) / 2
-    _in_gradient(c) &&
-        return _HSGP(density, m, n, ahead, _Grid{false}(Int(m), N, L))
-    grid = _Grid{true}(Int(m), N, L)
+    if _in_gradient(c)
+        shortest === nothing || throw(
+            ArgumentError("an HSGP with a fitted `c` needs `m`, not `shortest`")
+        )
+        k = _basis_size(ℓ -> 0, m, nothing)
+        return _HSGP(density, k, n, ahead, _Grid{false}(k, N, L))
+    end
+    k = _basis_size(ℓ -> ceil(Int, _advised(density) * L / ℓ), m, shortest)
+    grid = _Grid{true}(k, N, L)
     # A density that captures values can hold a real number, and `_settle` says
     # why such a block keeps the grid alone. It looks up its basis on each call.
     basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
-    return _HSGP(density, m, n, ahead, basis)
+    return _HSGP(density, k, n, ahead, basis)
 end
+
+# The number of basis functions: `m`, or what `rule` gives for the shortest
+# length scale.
+_basis_size(rule, ::Nothing, ::Nothing) = throw(
+    ArgumentError(
+        "an HSGP needs `shortest`, the shortest length scale to allow for, " *
+            "or `m`, the number of basis functions"
+    )
+)
+_basis_size(rule, m::Integer, shortest::Real) =
+    throw(ArgumentError("an HSGP takes `shortest` or `m`, not both"))
+function _basis_size(rule, m::Integer, ::Nothing)
+    m >= 1 || throw(ArgumentError("an HSGP needs at least one basis function"))
+    return Int(m)
+end
+function _basis_size(rule, ::Nothing, shortest::Real)
+    shortest > 0 || throw(
+        ArgumentError("the shortest length scale has to be positive")
+    )
+    return rule(shortest)
+end
+# The basis functions for each length scale in the half width.
+_advised(density) = throw(
+    ArgumentError(
+        "there is no published rule for the number of basis functions of " *
+            "this density: give an HSGP `m` in place of `shortest`"
+    )
+)
 _HSGP(density, m, n, ahead, basis) =
     _HSGP(density, Int(m), Int(n), Int(ahead), nothing, basis)
 
