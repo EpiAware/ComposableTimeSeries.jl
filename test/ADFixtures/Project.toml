@@ -30,7 +30,7 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
-ComposableFormulas = {rev = "ed05bd6768d4dab212d4ecd8acdd0fa99ad7b26b", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
+ComposableFormulas = {rev = "f6e6582518f63b9310ea8897d58f921acd40c0e9", url = "https://github.com/EpiAware/ComposableFormulas.jl"}
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
 ComposableTimeSeries = {path = "../.."}
 ComposedDistributions = {rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
