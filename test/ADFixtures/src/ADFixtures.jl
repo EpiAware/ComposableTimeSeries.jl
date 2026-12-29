@@ -1049,7 +1049,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # Arrays that can hold `missing`, as a column of a data frame can, and hold
     # none. Enzyme copies one with a wrong derivative when it cannot see that
-    # the array is short, so none of these is.
+    # the array is short, so none of these is. Preparation would use `zero` of
+    # the array, which is of another type.
     gappy(x) = convert(Array{Union{Missing, Float64}}, x)
     long = AR(6)
     past, drive = gappy(randn(rng, 6)), gappy(randn(rng, 20))
@@ -1057,30 +1058,31 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scenario!(
         "AR(6) log likelihood, history and input that can hold missing",
         (x, y, u, h) -> _loglik_given(x, long, y, u, h), 0.2 .* randn(rng, 7),
-        path, drive, past
+        path, drive, past; prepare = true
     )
     scenario!(
         "AR(6) simulate, draws and history that can hold missing",
         (x, ε, h) -> _simulate_from(x, long, ε, h), 0.2 .* randn(rng, 7),
-        drive, past
+        drive, past; prepare = true
     )
     scenario!(
         "AR(6) forecast, series and history that can hold missing",
         (x, y, ε, h) -> _forecast_from(x, long, y, ε, h), 0.2 .* randn(rng, 7),
-        drive, zeros(4), past
+        drive, zeros(4), past; prepare = true
     )
     scenario!(
         "observe(link(AR(6), exp), Poisson), draws that can hold missing",
         (x, k, ε) -> _observed_loglik(
             x, observe(link(long, exp), _poisson), k, ε
-        ), 0.2 .* randn(rng, 7), Float64.(rand(rng, 0:4, 20)), drive
+        ), 0.2 .* randn(rng, 7), Float64.(rand(rng, 0:4, 20)), drive;
+        prepare = true
     )
     scenario!(
         "BasicStructuralModel(12) Kalman, start that can hold missing",
         (x, y, cov, mean) -> _kalman_from(
             x, BasicStructuralModel(12), y, cov, mean
         ), 0.2 .* randn(rng, 4), path, gappy(_diagonal(1.0, 14)),
-        gappy(0.1 .* randn(rng, 14))
+        gappy(0.1 .* randn(rng, 14)); prepare = true
     )
     # Enzyme treats the coefficients as constants of the caller.
     scenario!(
