@@ -67,7 +67,7 @@ function _scalar_statespace(T, σ)
     Z = [i == 1 ? 1 : 0 for i in 1:m]
     return (T = T, R = R, Q = _noise_covariance(_check_scale(σ)), Z = Z)
 end
-_noise_covariance(σ::Real) = fill(σ^2, 1, 1)
+_noise_covariance(σ::Number) = fill(σ^2, 1, 1)
 _noise_covariance(σ::AbstractVector) = reshape(σ .^ 2, 1, 1, length(σ))
 
 # The covariances of independent noise terms on the diagonal, for every step
@@ -107,8 +107,7 @@ end
 # the stationary distribution, at the parameter values `θ`.
 function _start_covariance(block, θ)
     P, exists = _stationary_start(block, θ)
-    exists || _no_stationary_start(block)
-    return P
+    return _unless(() -> _no_stationary_start(block), !exists, P)
 end
 
 function _no_stationary_start(block)
@@ -130,7 +129,8 @@ function _stationary_start(block, θ)
 end
 function _stationary_start(s::Sum, θ)
     starts = map(_stationary_start, s.blocks, θ[keys(s.blocks)])
-    return _blockdiag(map(first, values(starts))...), all(map(last, starts))
+    return _blockdiag(map(first, values(starts))...),
+        reduce(&, map(last, values(starts)))
 end
 
 _can_be_stationary(block) = false
@@ -145,6 +145,6 @@ function _stationary_covariance(T, V)
         P = P + A * P * permutedims(A)
         A = A * A
     end
-    exists = all(a -> abs(a) < 1.0e-8, A) || any(isnan, T) || any(isnan, V)
+    exists = all(a -> abs(a) < 1.0e-8, A) | any(isnan, T) | any(isnan, V)
     return P, exists
 end

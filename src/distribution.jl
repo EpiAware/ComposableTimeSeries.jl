@@ -95,6 +95,8 @@ Bijectors page](@ref extension-bijectors) shows.
   step, a Distributions.jl distribution or any object with
   `DensityInterface.logdensityof` and `rand(rng, dist, dims...)` methods.
   By default it is normal with scale `σ`, independent across series.
+  A gradient with ForwardDiff.jl is `NaN` for a `σ` below about `1e-154` when
+  `σ` itself is the variable; use its log, as `parameter_space` does.
 - `filter`, `cov`, `mean`: a filter and the initial state, for a model
   without an inverse.
 - `priors`: priors for fitting with InferenceAdapters.jl, a named
@@ -259,20 +261,21 @@ end
     )
 end
 
-# Only a filter scores a series with steps that were not observed.
-const _MissingOrReal = Union{Missing, Real}
+# Only a filter scores a series with steps that were not observed. The numbers
+# that Reactant traces, each a `Number` and not a `Real`, come here too.
+const _MissingOrNumber = Union{Missing, Number}
 @inline function Distributions.logpdf(
-        d::BoundModel{Multivariate}, y::AbstractVector{<:_MissingOrReal}
+        d::BoundModel{Multivariate}, y::AbstractVector{<:_MissingOrNumber}
     )
-    return _logpdf_missing(d, y)
+    return _logpdf_maybe_missing(d, y)
 end
 @inline function Distributions.logpdf(
-        d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:_MissingOrReal}
+        d::BoundModel{Matrixvariate}, y::AbstractMatrix{<:_MissingOrNumber}
     )
-    return _logpdf_missing(d, y)
+    return _logpdf_maybe_missing(d, y)
 end
-@inline function _logpdf_missing(d, y)
-    d.filter === nothing && throw(
+@inline function _logpdf_maybe_missing(d, y)
+    d.filter === nothing && Missing <: eltype(y) && throw(
         ArgumentError(
             "a series with missing values needs a filter: " *
                 "model(θ; filter = KalmanFilter())"
@@ -306,7 +309,7 @@ function _logpdf(
     )
     ℓ = _noise_density(model, θ, noise, e) + lj
     # A value outside the range of a link has no density.
-    return lj == -Inf ? oftype(ℓ, -Inf) : ℓ
+    return _either(lj == -Inf, () -> oftype(ℓ, -Inf), () -> ℓ)
 end
 
 function _logpdf(
@@ -441,10 +444,10 @@ function _noise_density(model, θ, ::Nothing, e)
     q = _sum_squares(e, σ)
     return -(q + length(e) * log(2 * oftype(q, π))) / 2 - _sum_log(σ, e)
 end
-_sum_log(σ::Real, e) = length(e) * log(_above_zero(σ))
+_sum_log(σ::Number, e) = length(e) * log(_above_zero(σ))
 _sum_log(σ, e) = size(e, 2) * sum(s -> log(_above_zero(s)), σ)
 # The GPUArraysCore extension has methods of these for device arrays.
-_sum_squares(e, σ::Real) = _over_squared(sum(abs2, e), σ)
+_sum_squares(e, σ::Number) = _over_squared(sum(abs2, e), σ)
 function _sum_squares(e, σ)
     s = _above_zero.(σ)
     return sum(abs2, e ./ s)

@@ -40,13 +40,13 @@ end
 # Noise that changes over time has no stationary distribution. The state has no
 # memory, so what it starts from is never read.
 function _stationary_start(::WhiteNoise, θ)
-    σ = θ.σ isa Real ? θ.σ : zero(eltype(θ.σ))
+    σ = θ.σ isa Number ? θ.σ : zero(eltype(θ.σ))
     return fill(σ^2, 1, 1), true
 end
 
 # A scale per step fits one series only: with several, a vector has one scale
 # per series.
 function _noise(b::WhiteNoise, θ, ε::AbstractVector)
-    θ.σ isa Real || _check_steps(θ.σ, ε, "draws")
+    θ.σ isa Number || _check_steps(θ.σ, ε, "draws")
     return _check_scale(θ.σ) .* ε
 end
