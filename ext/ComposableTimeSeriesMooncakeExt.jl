@@ -1,20 +1,22 @@
 @doc raw"""
     ComposableTimeSeriesMooncakeExt
 
-Marks the stored basis of an [`HSGP`](@ref ComposableTimeSeries.HSGP) as
-constant for Mooncake.jl, so that a gradient does no work for it.
+Marks the stored basis of an [`HSGP`](@ref ComposableTimeSeries.HSGP), and the
+making of it, as constant for Mooncake.jl, so that a gradient does no work for
+either.
 """
 module ComposableTimeSeriesMooncakeExt
 
 using ComposableTimeSeries: _Basis, _Grid, _Harmonics, _Knots, _basis_for,
-    _combine, _frequencies, _in_gradient, _path, _spline_basis, _store, _sum,
-    _summed, _table, _values
+    _combine, _fixed_grid, _frequencies, _in_gradient, _path, _spline_basis,
+    _store, _sum, _summed, _table, _values
 using LinearAlgebra: dot, mul!
 using Mooncake: Mooncake, @foldable, @is_primitive, @zero_derivative, CoDual,
     Dual, IEEEFloat, MinimalCtx, NoRData, NoTangent, primal, tangent,
     zero_fcodual
 
 @foldable Mooncake.tangent_type(::Type{<:_Basis}) = NoTangent
+@foldable Mooncake.tangent_type(::Type{<:_Grid{true}}) = NoTangent
 @is_primitive MinimalCtx Tuple{typeof(_in_gradient), AbstractFloat}
 function Mooncake.frule!!(
         ::Dual{typeof(_in_gradient)}, ::Dual{<:AbstractFloat}
@@ -29,6 +31,8 @@ end
 @zero_derivative MinimalCtx Tuple{
     typeof(_store), Union{_Grid{true}, _Harmonics, _Knots},
 }
+# A boundary that Mooncake can follow is a float, and never comes here.
+@zero_derivative MinimalCtx Tuple{typeof(_fixed_grid), Vararg}
 @zero_derivative MinimalCtx Tuple{typeof(_spline_basis), Int, Int, Int}
 @zero_derivative MinimalCtx Tuple{typeof(_frequencies), Type, _Basis, Any}
 @zero_derivative MinimalCtx Tuple{typeof(_sum), _Basis, Any}

@@ -273,24 +273,35 @@ function HSGP(
         shortest::Union{Real, Nothing} = nothing, ahead::Integer = 0,
         c::Real = 3 // 2
     )
-    n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
-    ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
-    c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
-    N = Int(n + ahead)
-    L = float(c) * (N - 1) / 2
     if _in_gradient(c)
         shortest === nothing || throw(
             ArgumentError("an HSGP with a fitted `c` needs `m`, not `shortest`")
         )
+        N, L = _extent(n, ahead, c)
         k = _basis_size(ℓ -> 0, m, nothing)
         return _HSGP(density, k, n, ahead, _Grid{false}(k, N, L))
     end
-    k = _basis_size(ℓ -> ceil(Int, _advised(density) * L / ℓ), m, shortest)
-    grid = _Grid{true}(k, N, L)
+    per_length = shortest === nothing ? 0.0 : _advised(density)
+    grid = _fixed_grid(per_length, n, m, shortest, ahead, c)
     # A density that captures values can hold a real number, and `_settle` says
     # why such a block keeps the grid alone. It looks up its basis on each call.
     basis = Base.issingletontype(typeof(density)) ? _store(grid) : grid
-    return _HSGP(density, k, n, ahead, basis)
+    return _HSGP(density, grid.m, n, ahead, basis)
+end
+# The steps and the half width of the basis.
+function _extent(n, ahead, c)
+    n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
+    ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
+    c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
+    N = Int(n + ahead)
+    return N, float(c) * (N - 1) / 2
+end
+# Everything about a basis that depends on no parameter, which the Mooncake
+# extension marks as constant.
+function _fixed_grid(per_length, n, m, shortest, ahead, c)
+    N, L = _extent(n, ahead, c)
+    k = _basis_size(ℓ -> ceil(Int, per_length * L / ℓ), m, shortest)
+    return _Grid{true}(k, N, L)
 end
 
 # The number of basis functions: `m`, or what `rule` gives for the shortest

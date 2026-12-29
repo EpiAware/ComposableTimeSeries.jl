@@ -655,6 +655,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         ),
         hsgp_x
     )
+    # Its density holds a number that is not fitted.
+    scenario!(
+        "HSGP with a constant in its density built inside",
+        (x, w) -> _simulate(
+            x, HSGP(
+                ξ -> w[1] * sqrt(2π) * exp(-2 * (π * w[1] * ξ)^2); m = 12,
+                n = T
+            ), nothing
+        ),
+        hsgp_x, [1.5]
+    )
     scenario!(
         "chain(HSGP, Differencing(1)) with a fitted boundary", _hsgp_boundary,
         vcat(-0.5, hsgp_x)
