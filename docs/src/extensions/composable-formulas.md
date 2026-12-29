@@ -1,6 +1,6 @@
 # [Series in a formula using ComposableFormulas](@id extension-composable-formulas)
 
-[ComposableFormulas.jl](https://github.com/EpiAware/ComposableFormulas.jl) turns a formula over a table into effects for each row.
+[ComposableFormulas.jl](https://github.com/EpiAware/ComposableFormulas.jl) turns a formula over a table into a number for each row.
 With it loaded, any model of one series can be a term of the formula.
 StatsModels gives `@formula`.
 [Set up](@ref setup) shows how to get the packages that this page loads.
@@ -10,7 +10,7 @@ Here weekly counts in two places follow a random walk each, around an average le
 The weeks to forecast go in `levels`, so that each walk covers them too.
 
 ```@example formula
-using ComposableFormulas: effects
+using ComposableFormulas: predictor
 using ComposableTimeSeries: RandomWalk
 using Distributions: Exponential, Poisson, logpdf
 using InferenceAdapters: from_inference, to_wren
@@ -22,7 +22,7 @@ using Random: Xoshiro
 
 trend = RandomWalk()
 rows(weeks) = [(; week, place) for week in weeks for place in ("north", "south")]
-rate = effects(
+rate = predictor(
     @formula(log(cases) ~ 1 + place + (trend(week) | place)), rows(1:20);
     levels = rows(1:24),
     priors = (; trend_place = (; σ = Exponential(0.2)))
@@ -34,7 +34,7 @@ The parameters of the term, `trend_place`, are those of the model and the standa
 
 ```@example formula
 truth = (
-    fixed = [3.0, 0.7],
+    intercept = 3.0, coef = [0.7],
     trend_place = (σ = 0.2, z = randn(Xoshiro(1), 2, 24)),
 )
 cases = rand.(Xoshiro(2), Poisson.(rate(truth)))
@@ -46,7 +46,7 @@ chain = Wren.nuts(
 nothing # hide
 ```
 
-`effects(rate, table)` gives the same effects for other rows, here all 24 weeks.
+`predictor(rate, table)` gives the same prediction for other rows, here all 24 weeks.
 The bands hold 90% of the draws of the expected cases, and the points are the counts.
 
 ```@example formula
@@ -56,7 +56,7 @@ using Statistics: quantile
 every = rows(1:24)
 function forecast_plot(rate, chain, cases)
     draws = reduce(
-        hcat, from_inference(effects(rate, every), chain; each = true)
+        hcat, from_inference(predictor(rate, every), chain; each = true)
     )
     bands = (
         week = [row.week for row in every], place = [row.place for row in every],
@@ -85,13 +85,13 @@ Counts can change much faster in the south than in the north.
 With `separate`, each place has a `σ` of its own.
 
 ```@example formula
-own = effects(
+own = predictor(
     @formula(log(cases) ~ 1 + place + (trend(week) | place)), rows(1:20);
     levels = rows(1:24), separate = (; trend_place = :σ),
     priors = (; trend_place = (; σ = Exponential(0.2)))
 )
 truth = (
-    fixed = [3.5, 0.0],
+    intercept = 3.5, coef = [0.0],
     trend_place = (σ = [0.05, 0.4], z = randn(Xoshiro(1), 2, 24)),
 )
 cases = rand.(Xoshiro(2), Poisson.(own(truth)))
