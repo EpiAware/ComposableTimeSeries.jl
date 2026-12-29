@@ -111,6 +111,7 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 # - The Kalman filter, and `statespace` for a sum of blocks.
 #
 # A compiled program cannot stop at a bad value, so a negative noise scale or a series outside the range of a link gives `NaN` in place of an error.
+# The gradients that Reactant gives for `atanh` and `acosh` are wrong, with no error, so do not use a function that calls them, such as the inverse of a `tanh` link.
 # To read one parameter from an array, write `Reactant.@allowscalar x[1]`.
 
 # ## Many series across threads
