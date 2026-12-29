@@ -5,6 +5,7 @@ An [`observe`](@ref ComposableTimeSeries.observe) model scores a series held on 
 
 Here a GARCH model, in which the variance of each step follows the past ones, scores a series on the device for a grid of values of `α`.
 JLArrays stands in for a GPU, so the page runs without one.
+[Set up](@ref setup) shows how to get the packages that this page loads.
 
 ```@example gpu
 using ComposableTimeSeries: GARCH, build, observe

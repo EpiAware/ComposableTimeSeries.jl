@@ -2,13 +2,8 @@
 
 [ComposableFormulas.jl](https://github.com/EpiAware/ComposableFormulas.jl) turns a formula over a table into effects for each row.
 With it loaded, any model of one series can be a term of the formula.
-Install it from GitHub, with StatsModels for `@formula`:
-
-```julia
-using Pkg
-Pkg.add(url = "https://github.com/EpiAware/ComposableFormulas.jl")
-Pkg.add("StatsModels")
-```
+StatsModels gives `@formula`.
+[Set up](@ref setup) shows how to get the packages that this page loads.
 
 Make the model first, then call it on the column that holds the time.
 Here weekly counts in two places follow a random walk each, around an average level that differs between the places.
