@@ -6,6 +6,8 @@
 #   julia --project=test/reactant -e 'using Pkg; Pkg.instantiate()'
 #   julia --project=test/reactant test/reactant/runtests.jl
 #
+# `scenarios.jl` beside this file runs the scenarios of the AD tests.
+#
 # Set `REACTANT_BACKEND=gpu` to run on a GPU in place of the CPU.
 
 using ADFixtures: Matern32Kernel
