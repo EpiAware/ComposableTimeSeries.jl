@@ -4,6 +4,7 @@
 # An operator moved to a device runs there, and an executor spreads the work across threads.
 # JLArrays stands in for a GPU, so the page runs without one.
 # On a GPU, load its array package, such as CUDA, and use its array type, such as `CuArray`, in place of `JLArray`.
+# [Set up](@ref setup) shows how to get the packages that this page loads.
 
 using ComposableTimeSeries
 using ComposableTimeSeries: build, parameter_space, replicate, simulate

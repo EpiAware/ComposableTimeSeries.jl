@@ -2,6 +2,7 @@
 #
 # In a [Turing.jl](https://turinglang.org) model, `x ~ model(θ; length)` samples a series as a latent process.
 # Turing loads [Bijectors.jl](https://github.com/TuringLang/Bijectors.jl), which maps the series to the scale that the sampler moves on.
+# [Set up](@ref setup) shows how to get the packages, which for this page are in `docs/environments/turing`.
 #
 # Here the expected number of cases each day is a positive random walk, and the reported cases are Poisson around it.
 # The walk starts from 1, and `scale` sets the number of cases there.
