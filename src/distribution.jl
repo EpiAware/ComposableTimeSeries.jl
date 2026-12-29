@@ -97,11 +97,11 @@ Bijectors page](@ref extension-bijectors) shows.
   By default it is normal with scale `σ`, independent across series.
 - `filter`, `cov`, `mean`: a filter and the initial state, for a model
   without an inverse.
-- `priors`: priors for fitting with DistributionsInference.jl, a named
+- `priors`: priors for fitting with InferenceAdapters.jl, a named
   tuple with some of the keys of `θ`: a distribution for a scalar, and a
   distribution or an array of them for an array.
   Parameters without a prior are held fixed.
-  [The DistributionsInference page](@ref extension-distributions-inference)
+  [The InferenceAdapters page](@ref extension-inference-adapters)
   has an example.
 
 # Examples

@@ -1,27 +1,31 @@
 @doc raw"""
-    ComposableTimeSeriesDistributionsInferenceExt
+    ComposableTimeSeriesInferenceAdaptersExt
 
-The DistributionsInference.jl fit protocol for models with parameter
+The InferenceAdapters.jl fit protocol for models with parameter
 values: one row per scalar parameter, with the priors given when the model
 is bound, so `to_logdensity` gives a LogDensityProblems.jl
 object.
 `to_wren(model; length, priors)` and `to_turing(model; length, priors)` give a
 model as a part of a larger one, which draws its parameters and its path.
 """
-module ComposableTimeSeriesDistributionsInferenceExt
+module ComposableTimeSeriesInferenceAdaptersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
-    BoundModel, Chain, Replicate, Sum, nnoise, noise_scale, parameter_space,
-    simulate, _PartialAutocorrelations, _default_prior, _draw_size,
-    _durbin_levinson, _input_steps, _no_draws, _partials, _stationary_start,
-    _support
+    BoundModel, Chain, Observed, Regression, Replicate, Sum, nnoise,
+    noise_scale, parameter_space, simulate, _PartialAutocorrelations,
+    _default_prior, _draw_size, _durbin_levinson, _input_steps, _model_prior,
+    _no_draws, _partials, _stationary_start, _support
 using Distributions: Distribution, Normal, UnivariateDistribution, mean,
     median, product_distribution
-using DistributionsInference: DistributionsInference
+using InferenceAdapters: InferenceAdapters
 using EpiAwareADTools: psd_sqrt
 using FillArrays: Fill
 using TransformVariables: dimension
-import DistributionsInference: parameter_rows, reconstruct_rows
+import InferenceAdapters: model_priors, parameter_rows, reconstruct_rows
+
+# A chain that starts with a sum has the parameters, draws and history of that
+# sum, so its methods below pass on to it.
+const _SumFirst = Chain{<:Tuple{Sum, Vararg}}
 
 # The prior for one parameter or element, if any.
 _prior(::Nothing, k) = nothing
@@ -108,6 +112,31 @@ _row(name, value, prior, support) =
 function parameter_rows(d::BoundModel)
     return _rows!(Any[], "", d.θ, parameter_space(d.model), d.priors)
 end
+
+# The estimated parameters that take their prior from their block, such as the
+# weights of an `HSGP`.
+function model_priors(d::BoundModel)
+    rows = _own_rows!(
+        Any[], "", d.model, d.θ, parameter_space(d.model), d.priors
+    )
+    return Symbol[row.name for row in rows]
+end
+function _own_rows!(out, name, model, θ, t, priors)
+    for k in keys(θ)
+        prior = _prior(priors, k)
+        if θ[k] isa NamedTuple
+            _own_rows!(
+                out, "$name$k.", _part(model, k), θ[k], getproperty(t, k), prior
+            )
+        elseif prior !== nothing && _default_prior(model, k) !== nothing
+            _rows!(out, "$name$k", θ[k], getproperty(t, k), prior)
+        end
+    end
+    return out
+end
+_part(s::Sum, k) = s.blocks[k]
+_part(c::_SumFirst, k) = _part(first(c.blocks), k)
+_part(m::Union{Observed, Regression}, k) = _part(m.block, k)
 
 # Whether each parameter is estimated, as a type, with the shape of `θ`: a
 # prior covers a whole parameter, so an array is estimated or fixed as one.
@@ -239,14 +268,10 @@ A path starts at a fixed value, and has one step fewer than its length:
 part = to_wren(RandomWalk(); length = 60, priors = (; σ = Exponential(0.2)))
 ```
 """
-DistributionsInference.to_wren(model::AbstractBlock; kwargs...) =
-    DistributionsInference.to_wren(_path(model; kwargs...))
-DistributionsInference.to_turing(model::AbstractBlock; kwargs...) =
-    DistributionsInference.to_turing(_path(model; kwargs...))
-
-# A chain that starts with a sum has the parameters, draws and history of that
-# sum, so its methods below pass on to it.
-const _SumFirst = Chain{<:Tuple{Sum, Vararg}}
+InferenceAdapters.to_wren(model::AbstractBlock; kwargs...) =
+    InferenceAdapters.to_wren(_path(model; kwargs...))
+InferenceAdapters.to_turing(model::AbstractBlock; kwargs...) =
+    InferenceAdapters.to_turing(_path(model; kwargs...))
 
 function _path(
         model; length::Integer, priors = (;), history = nothing,
@@ -430,6 +455,24 @@ function _leaf_rows!(out, name, l::Leaf)
         out, _row(chop(name), _centre(l.prior, l.size), prior, l.support)
     )
 end
+# The steps of a path as well.
+model_priors(p::Path) = _own_leaves!(Symbol[], "", p.model, p.leaves)
+function _own_leaves!(out, name, s::Sum, leaves)
+    foreach(keys(leaves)) do k
+        _own_leaves!(out, "$name$k.", s.blocks[k], leaves[k])
+    end
+    return out
+end
+_own_leaves!(out, name, c::_SumFirst, leaves) =
+    _own_leaves!(out, name, first(c.blocks), leaves)
+function _own_leaves!(out, name, model, leaves)
+    for (k, l) in pairs(leaves)
+        l isa Leaf && l.fixed === nothing || continue
+        _model_prior(model, k) && push!(out, Symbol(name, k))
+    end
+    return out
+end
+
 # The prior of every element together, and a value to start from. One
 # distribution is shared by the elements, and an array has one for each.
 _joint(prior, size) = isempty(size) ? prior : _joint_array(prior, prod(size))
@@ -464,7 +507,7 @@ _standardised(model, θ) =
     merge(θ, (; z = θ.z ./ noise_scale(model, _parameters(model, θ))))
 # The row of the steps has the standard normal prior of the draws, which this
 # replaces with their own density.
-function DistributionsInference.extra_logprior(
+function InferenceAdapters.extra_logprior(
         p::Path{<:Any, true}, path, x, state
     )
     θ, _ = _read(p.leaves, x, firstindex(x))

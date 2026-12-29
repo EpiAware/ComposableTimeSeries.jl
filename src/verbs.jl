@@ -100,6 +100,9 @@ _join() = ()
 _default_prior(model, k) =
     something(map(b -> _own_prior(b, k), blocks(model))..., Some(nothing))
 _own_prior(block, k) = nothing
+# Whether the prior of the parameter `k` of a path is part of the model: that of
+# the draws of its noise, `z`, and any that a block gives.
+_model_prior(model, k) = k === :z || _default_prior(model, k) !== nothing
 _join(first, rest...) = (first..., _join(rest...)...)
 
 # Whether a block reads covariates from its input, directly or through the
@@ -582,6 +585,7 @@ function observe(block::AbstractBlock, obs; parameter_space::NamedTuple = (;))
     return _settle(Observed(block, obs, parameter_space))
 end
 
+_default_prior(o::Observed, k) = _default_prior(o.block, k)
 function parameter_space(o::Observed)
     return _merge(
         (ComposableTimeSeries.parameter_space(o.block), o.parameter_space),

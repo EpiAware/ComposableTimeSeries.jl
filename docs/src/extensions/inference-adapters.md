@@ -1,6 +1,6 @@
-# [Fit with priors using DistributionsInference](@id extension-distributions-inference)
+# [Fit with priors using InferenceAdapters](@id extension-inference-adapters)
 
-Give a model priors, and [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit.
+Give a model priors, and [InferenceAdapters.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit.
 [Set up](@ref setup) shows how to get the packages that this page loads.
 
 Here an autoregression of order 2 is fitted to 400 steps with Wren.
@@ -10,7 +10,7 @@ With `stationary = true` the priors are on the partial autocorrelations, which l
 ```@example di
 using ComposableTimeSeries
 using Distributions: Exponential, Uniform
-using DistributionsInference: to_wren, from_inference
+using InferenceAdapters: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff
@@ -123,5 +123,5 @@ In Turing, `walk ~ to_submodel(growth)` does the same, with `growth = to_turing(
 The extension's docstrings render here.
 
 ```@autodocs
-Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesDistributionsInferenceExt)]
+Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesInferenceAdaptersExt)]
 ```

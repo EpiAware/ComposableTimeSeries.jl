@@ -53,7 +53,7 @@ Here Wren fits Poisson counts, and the band is a 90% interval for their mean.
 
 ```@example hsgp
 using Distributions: Exponential, InverseGamma, Normal, Poisson
-using DistributionsInference: to_wren, from_inference
+using InferenceAdapters: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff

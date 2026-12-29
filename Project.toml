@@ -25,15 +25,15 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [sources]
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
-EpiAwareADTools = {rev = "47c66224f70e08388ffecfef80064b6e1c9517c5", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwareADTools = {rev = "4eb299bccca1b96082b67c0f47968eb772e5c699", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [weakdeps]
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 ComposableFormulas = "a3e041cd-1912-4d1f-8f0b-838257b18f18"
-DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 EnzymeCore = "f151be2c-9106-41f4-ab19-57ee4f262869"
 GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
 GeneralisedFilters = "3ef92589-7ab8-43f9-b5b9-a3a0c86ecbb7"
+InferenceAdapters = "5e8eedcd-c207-4489-816b-82c33c576628"
 KernelFunctions = "ec8451be-7e33-11e9-00cf-bbf324bd1392"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
@@ -42,10 +42,10 @@ TemporalGPs = "e155a3c4-0841-43e1-8b83-a0e4f03cc18f"
 [extensions]
 ComposableTimeSeriesBijectorsExt = "Bijectors"
 ComposableTimeSeriesComposableFormulasExt = "ComposableFormulas"
-ComposableTimeSeriesDistributionsInferenceExt = "DistributionsInference"
 ComposableTimeSeriesEnzymeCoreExt = "EnzymeCore"
 ComposableTimeSeriesGPUArraysCoreExt = "GPUArraysCore"
 ComposableTimeSeriesGeneralisedFiltersExt = ["GeneralisedFilters", "StaticArrays"]
+ComposableTimeSeriesInferenceAdaptersExt = "InferenceAdapters"
 ComposableTimeSeriesKernelFunctionsExt = "KernelFunctions"
 ComposableTimeSeriesMooncakeExt = "Mooncake"
 ComposableTimeSeriesTemporalGPsExt = ["KernelFunctions", "TemporalGPs"]
@@ -58,13 +58,13 @@ ComposableFormulas = "0.1"
 ComposableRecurrences = "0.3"
 DensityInterface = "0.4, 1"
 Distributions = "0.25"
-DistributionsInference = "0.2"
 DocStringExtensions = "0.9.5"
 EnzymeCore = "0.8"
 EpiAwareADTools = "0.2.5"
 FillArrays = "1"
 GPUArraysCore = "0.2"
 GeneralisedFilters = "0.5"
+InferenceAdapters = "0.1"
 InverseFunctions = "0.1"
 KernelFunctions = "0.10, 0.11"
 LinearAlgebra = "1"

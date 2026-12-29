@@ -82,7 +82,7 @@ An optimiser or a sampler finds the values that make it large, as [Getting start
 - [ComposableRecurrences.jl](https://github.com/EpiAware/ComposableRecurrences.jl) provides the recurrence and convolution operators that blocks run on.
 - [EpiAwareADTools.jl](https://github.com/EpiAware/EpiAwareADTools.jl) provides the differentiable matrix square root that filtered forecasts use.
 - [GeneralisedFilters.jl](https://github.com/TuringLang/SSMProblems.jl) gives the Kalman filter and smoother for models without an inverse, such as structural models.
-- [DistributionsInference.jl](https://github.com/EpiAware/DistributionsInference.jl) turns a model with priors into a log density for fitting.
+- [InferenceAdapters.jl](https://github.com/EpiAware/DistributionsInference.jl) turns a model with priors into a log density for fitting.
 
 ## Where to learn more
 
@@ -92,7 +92,7 @@ An optimiser or a sampler finds the values that make it large, as [Getting start
 - [Multivariate models](https://composabletimeseries.epiaware.org/dev/tutorials/multivariate-models): several series that affect each other.
 - [GPUs and threads](https://composabletimeseries.epiaware.org/dev/tutorials/gpus-and-threads): many series at once on GPU arrays and across CPU threads.
 - [Using other packages](https://composabletimeseries.epiaware.org/dev/tutorials/using-other-packages): filtering and fitting with other packages.
-  - [DistributionsInference](https://composabletimeseries.epiaware.org/dev/extensions/distributions-inference): fit a model with priors.
+  - [InferenceAdapters](https://composabletimeseries.epiaware.org/dev/extensions/inference-adapters): fit a model with priors.
   - [Turing and Bijectors](https://composabletimeseries.epiaware.org/dev/extensions/bijectors): sample a series inside a Turing model.
   - [GeneralisedFilters](https://composabletimeseries.epiaware.org/dev/extensions/generalised-filters): the Kalman filter and smoother.
   - [KernelFunctions](https://composabletimeseries.epiaware.org/dev/extensions/kernel-functions): Gaussian processes for counts.
@@ -101,6 +101,25 @@ An optimiser or a sampler finds the values that make it large, as [Getting start
   - [GPU arrays](https://composabletimeseries.epiaware.org/dev/extensions/gpuarrays-core): observation models on a GPU.
 - [API reference](https://composabletimeseries.epiaware.org/dev/lib/public): every model, block and verb.
 - [Developer documentation](https://composabletimeseries.epiaware.org/dev/developer/): how to contribute.
+
+## Contributors
+
+Thanks to everyone who has contributed.
+
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/seabbs"><img src="https://avatars.githubusercontent.com/u/20317649?v=4" width="100px;" alt="Sam Abbott"/><br /><sub><b>Sam Abbott</b></sub></a><br /><a href="https://github.com/EpiAware/ComposableTimeSeries.jl/commits?author=seabbs" title="code">💻</a></td>
+    </tr>
+  </tbody>
+</table>
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+
+<!-- ALL-CONTRIBUTORS-LIST:END -->
 
 <!-- standard-sections:start -->
 <!-- MANAGED by EpiAwarePackageTools.scaffold — do not edit between the

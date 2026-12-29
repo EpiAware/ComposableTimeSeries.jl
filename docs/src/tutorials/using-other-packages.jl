@@ -3,7 +3,7 @@
 # A model with parameter values is a distribution with a log density, which other packages filter and fit.
 # Each of these has a page with an example.
 #
-# - [DistributionsInference](@ref extension-distributions-inference) fits a model with priors, through Wren or Turing.
+# - [InferenceAdapters](@ref extension-inference-adapters) fits a model with priors, through Wren or Turing.
 # - [Bijectors](@ref extension-bijectors) lets a Turing model sample a series as a latent process.
 # - [GeneralisedFilters](@ref extension-generalised-filters) gives the Kalman filter and smoother.
 # - [KernelFunctions](@ref extension-kernel-functions) gives the kernels of a Gaussian process for counts.

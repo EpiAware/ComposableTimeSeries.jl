@@ -147,7 +147,7 @@ end
 end
 
 @testitem "HSGP counts score through Wren" setup = [HSGPs] begin
-    using DistributionsInference: DistributionsInference as DI,
+    using InferenceAdapters: InferenceAdapters as DI,
         to_logdensity, to_wren
     using Wren: Wren
 
@@ -276,7 +276,7 @@ end
 end
 
 @testitem "Replicated HSGPs have a row of weights each" setup = [HSGPs] begin
-    using DistributionsInference: DistributionsInference as DI,
+    using InferenceAdapters: InferenceAdapters as DI,
         to_logdensity
     using TransformVariables: as, dimension
 

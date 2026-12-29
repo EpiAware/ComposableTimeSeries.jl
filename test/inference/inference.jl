@@ -1,7 +1,7 @@
-@testitem "Bound models follow the DistributionsInference fit protocol" begin
+@testitem "Bound models follow the InferenceAdapters fit protocol" begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Cycle, add, WhiteNoise
-    using DistributionsInference: DistributionsInference as DI,
+    using InferenceAdapters: InferenceAdapters as DI,
         parameter_rows, reconstruct_rows, to_logdensity
     using Distributions: Normal, Exponential, Beta, logpdf
     using GeneralisedFilters: KalmanFilter
@@ -69,7 +69,7 @@ end
 
 @testitem "Priors that would be ignored are errors" begin
     using ComposableTimeSeries: AR, MA, RandomWalk, add, observe
-    using DistributionsInference: parameter_rows, reconstruct_rows
+    using InferenceAdapters: parameter_rows, reconstruct_rows
     using Distributions: Exponential, Normal, Uniform, truncated
 
     θ = (φ = [0.5, 0.1], σ = 1.0)
@@ -113,7 +113,7 @@ end
 @testitem "Priors on stationary and invertible coefficients" begin
     using ComposableTimeSeries: AR, ARIMA, ARIMAX, MA, SARIMA, parameter_space,
         simulate
-    using DistributionsInference: from_inference, parameter_rows,
+    using InferenceAdapters: from_inference, parameter_rows,
         reconstruct_rows, to_logdensity, to_wren
     using Distributions: Beta, Exponential, Normal, Uniform, logpdf, truncated
     using ForwardDiff: ForwardDiff
@@ -206,7 +206,7 @@ end
     using ComposableTimeSeries
     using ComposableTimeSeries: Cycle, HSGP, INGARCH, StateSpaceGP, VAR,
         observe, replicate
-    using DistributionsInference: default_prior, parameter_rows
+    using InferenceAdapters: default_prior, parameter_rows
     using Distributions: Distribution, Poisson, insupport
     using KernelFunctions: Matern32Kernel
     using TemporalGPs: TemporalGPs

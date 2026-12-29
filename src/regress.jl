@@ -59,6 +59,7 @@ function regress(block::AbstractBlock, covariates::Covariates)
     return Regression(block, covariates)
 end
 
+_own_prior(r::Regression, k) = _default_prior(r.block, k)
 function parameter_space(r::Regression)
     return _merge(
         (parameter_space(r.block), parameter_space(r.covariates)),
