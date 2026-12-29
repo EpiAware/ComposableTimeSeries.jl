@@ -87,3 +87,11 @@ A scale that is not finite is ignored on a step with nothing observed, so one wo
 A [`forecast`](@ref ComposableTimeSeries.forecast) needs a scale for each step of the series and each step ahead.
 
 [`linear_gaussian`](@ref ComposableTimeSeries.linear_gaussian) gives the GeneralisedFilters model itself, for its other algorithms.
+
+## Public API
+
+The extension's docstrings render here.
+
+```@autodocs
+Modules = [Base.get_extension(ComposableTimeSeries, :ComposableTimeSeriesGeneralisedFiltersExt)]
+```

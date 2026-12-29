@@ -192,7 +192,7 @@ end
 
 @testitem "A formula with a series is fitted like any other" setup =
     [Formulas] begin
-    using DistributionsInference: logdensity, reconstruct_rows, to_logdensity
+    using InferenceAdapters: logdensity, reconstruct_rows, to_logdensity
     trend = RandomWalk()
     R = effects(
         @formula(mu ~ 1 + trend(week)), weeks;
@@ -248,5 +248,34 @@ end
     @test priors(effects(f, ages)).trend_age.delay == changepoint_timing(steps)
     @test_throws "`delay`, which is a matrix" effects(
         f, ages; separate = (; trend_age = :delay)
+    )
+end
+
+@testitem "A formula says which priors of a series are its own" setup =
+    [Formulas] begin
+    using ComposableTimeSeries: Changepoints
+    using InferenceAdapters: model_priors, to_logdensity
+    trend = RandomWalk()
+    curve = HSGP(Matern32Kernel(); m = 3, n = 6)
+    held = chain(RandomWalk(), Changepoints(6; every = 5))
+    # The slope of this one is an ordinary parameter with the name of the
+    # weights of an `HSGP`.
+    smooth = ETS(:A, :A, :N)
+    E = effects(
+        @formula(
+            mu ~ 1 + trend(week) + (curve(week) | age) + held(week) +
+                smooth(week)
+        ), ages
+    )
+    @test Set(model_priors(E)) == Set(
+        Symbol.(
+            [
+                "trend.z", "curve_age.β", "held.delay", "held.z", "smooth.z",
+            ]
+        )
+    )
+    walk = effects(@formula(mu ~ 1 + trend(week)), weeks)
+    @test_throws ["part of the model", "trend.z"] to_logdensity(
+        walk, zeros(6); loglik = (μ, y) -> -sum(abs2, μ .- y), priors = false
     )
 end

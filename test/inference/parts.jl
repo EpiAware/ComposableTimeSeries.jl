@@ -4,7 +4,7 @@
         Spline, add, chain, simulate
     using Distributions: Exponential, LogNormal, MvNormal, Normal, Uniform,
         logpdf, product_distribution
-    using DistributionsInference: parameter_rows, reconstruct_rows, to_turing,
+    using InferenceAdapters: parameter_rows, reconstruct_rows, to_turing,
         to_wren
     using KernelFunctions: Matern32Kernel
     using StableRNGs: StableRNG
@@ -37,7 +37,7 @@ end
 end
 
 @testitem "A path can draw its steps with their scale" setup = [Parts] begin
-    using DistributionsInference: extra_logprior
+    using InferenceAdapters: extra_logprior
     # On top of the prior of the row, which is that of standard draws.
     extra(steps, σ) =
         sum(logpdf.(Normal.(0, σ), steps)) - sum(logpdf.(Normal(), steps))
@@ -310,10 +310,68 @@ end
     )
 end
 
+@testitem "A likelihood alone cannot place the steps of a path" setup =
+    [Parts] begin
+    using ComposableTimeSeries: Changepoints, link, observe
+    using Distributions: Poisson
+    using InferenceAdapters: logdensity, model_priors, to_logdensity
+    σ = (; σ = Exponential(1))
+    gp = HSGP(Matern32Kernel(); m = 3, n = 5)
+    curve = (ℓ = Exponential(1), σ = 0.4)
+    held = chain(RandomWalk(), Changepoints(5; every = 2))
+    for (model, priors, own) in (
+            (RandomWalk(), σ, [:z]),
+            (ARIMA(1, 1, 0), (φ = Uniform(-1, 1), σ = 1), [:z]),
+            (gp, curve, [:β]),
+            (held, σ, [:delay, :z]),
+            (
+                add(walk = RandomWalk(), curve = gp), (walk = σ, curve),
+                Symbol.(["walk.z", "curve.β"]),
+            ), (
+                link(add(walk = RandomWalk(), curve = gp), x -> log1p(exp(x))),
+                (walk = σ, curve), Symbol.(["walk.z", "curve.β"]),
+            ),
+        )
+        path = part(model; length = 5, priors)
+        @test model_priors(path) == own
+        @test_throws ["part of the model", string(own[end])] to_logdensity(
+            path, ones(5); loglik = (x, y) -> -sum(abs2, x .- y), priors = false
+        )
+    end
+    @test model_priors(
+        part(RandomWalk(); length = 5, priors = σ, centred = true)
+    ) == [:z]
+
+    # A model with values and priors, which gives a series its density.
+    y = [0.3, 0.1, 0.8, 0.4]
+    φ = (φ = Uniform(-1, 1), σ = Exponential(1))
+    ar = AR(1)((φ = [0.5], σ = 1.0); priors = φ)
+    @test isempty(model_priors(ar))
+    x = [0.2, 0.7]
+    @test logdensity(to_logdensity(ar, [y]; priors = false), x) ≈
+        logpdf(AR(1)((φ = [0.2], σ = 0.7)), y)
+    weights = [Symbol("β[$i]") for i in 1:3]
+    θ = (ℓ = 2.0, σ = 0.4, β = zeros(3))
+    counts = observe(link(gp, exp), (μ, θ) -> Poisson(μ))
+    fit = counts(θ; priors = (ℓ = Exponential(1), β = Normal()))
+    @test model_priors(fit) == weights
+    @test_throws "part of the model" to_logdensity(
+        fit, [[1, 0, 2, 1, 0]]; priors = false
+    )
+    @test isempty(model_priors(counts(θ; priors = (; ℓ = Exponential(1)))))
+    both = observe(add(a = gp, b = gp), (μ, θ) -> Poisson(exp(μ)))
+    fit = both((a = θ, b = θ); priors = (; b = (; β = Normal())))
+    @test model_priors(fit) == Symbol.("b.", weights)
+    # The same when a link follows the sum.
+    both = observe(link(add(a = gp, b = gp), exp), (μ, θ) -> Poisson(μ))
+    fit = both((a = θ, b = θ); priors = (; b = (; β = Normal())))
+    @test model_priors(fit) == Symbol.("b.", weights)
+end
+
 @testitem "A function of a sum is a part of a larger model" setup =
     [Parts] begin
     using ComposableTimeSeries: link
-    using DistributionsInference: extra_logprior
+    using InferenceAdapters: extra_logprior
     softplus(x) = log1p(exp(x))
     gp = HSGP(Matern32Kernel(); m = 3, n = 5)
     both = add(walk = RandomWalk(), curve = gp)

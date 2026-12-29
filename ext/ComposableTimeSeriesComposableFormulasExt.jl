@@ -9,8 +9,8 @@ module ComposableTimeSeriesComposableFormulasExt
 using ComposableFormulas: ComposableFormulas, Parameter
 using ComposableTimeSeries: ComposableTimeSeries, AbstractBlock, Observed,
     nnoise, parameter_space, replicate, simulate, _draw_size, _inner_sum,
-    _no_draws, _PartialAutocorrelations, _default_prior, _support,
-    _vector_state
+    _model_prior, _no_draws, _PartialAutocorrelations, _default_prior,
+    _support, _vector_state
 using Distributions: LogNormal
 using TransformVariables: dimension, transform
 
@@ -159,6 +159,8 @@ function _draws(model, n, S)
 end
 
 ComposableFormulas.parameters(s::SeriesTerm) = s.parameters
+ComposableFormulas.model_priors(s::SeriesTerm) =
+    filter(k -> _model_prior(s.model, k), keys(s.parameters))
 ComposableFormulas.labels(s::SeriesTerm) = s.group === nothing ?
     NamedTuple{(s.column,)}((s.steps,)) :
     NamedTuple{(s.column, s.group)}((s.steps, s.levels))

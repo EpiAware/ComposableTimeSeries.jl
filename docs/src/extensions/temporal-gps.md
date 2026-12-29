@@ -13,7 +13,7 @@ using KernelFunctions: Matern32Kernel
 using TemporalGPs: TemporalGPs
 using GeneralisedFilters: GeneralisedFilters, KalmanFilter
 using Distributions: Exponential, InverseGamma
-using DistributionsInference: to_wren, from_inference
+using InferenceAdapters: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff

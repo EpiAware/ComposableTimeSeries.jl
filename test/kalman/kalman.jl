@@ -192,7 +192,7 @@ end
     using ComposableTimeSeries: VAR, forecast
     using ADTypes: AutoForwardDiff
     using Distributions: Exponential
-    using DistributionsInference: from_inference, to_wren
+    using InferenceAdapters: from_inference, to_wren
     using ForwardDiff: ForwardDiff
     using Wren: Wren
 

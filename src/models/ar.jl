@@ -15,7 +15,7 @@ With `stationary = true`, `φ` is mapped from unconstrained values through
 partial autocorrelations (Monahan 1984), so every value gives a stationary
 autoregression; the conditional likelihood does not need this, so the
 default leaves `φ` unbounded.
-With DistributionsInference.jl, a prior on `φ` is then one on each partial
+With InferenceAdapters.jl, a prior on `φ` is then one on each partial
 autocorrelation, in ``(-1, 1)``; the ``k``th is the last coefficient of the
 autoregression of order ``k``.
 Values of `φ` outside that region give an explosive path without an error.

@@ -2,7 +2,7 @@
     using ComposableTimeSeries: ARIMA, INGARCH, LocalLevelModel, observe,
         simulate, parameter_space
     using ADTypes: AutoForwardDiff
-    using DistributionsInference: DistributionsInference as DI,
+    using InferenceAdapters: InferenceAdapters as DI,
         from_inference, to_logdensity, to_turing, to_wren
     using Distributions: Exponential, Normal, Poisson, logpdf
     using GeneralisedFilters: KalmanFilter
@@ -66,7 +66,7 @@ end
     @test θ.irregular.σ ≈ σε rtol = 1.0e-3
 end
 
-@testitem "DistributionsInference fits recover the parameters" setup = [
+@testitem "InferenceAdapters fits recover the parameters" setup = [
     Fitting,
 ] begin
     priors = (σ = Exponential(1), φ = Normal(0, 1))
@@ -109,8 +109,9 @@ end
     end
     @test score(host(turing)) ≈ DI.logdensity(prob, [0.4, 0.7])
     wren = to_wren(d, [y])
-    values = Wren.VarNamedTuple(
-        Dict(Wren.@vn(θ) => NamedTuple{(:σ, Symbol("φ[1]"))}((0.4, 0.7)))
-    )
+    values = Wren.@vnt begin
+        θ.σ := 0.4
+        θ.var"φ[1]" := 0.7
+    end
     @test Wren.logjoint(wren, values) ≈ DI.logdensity(prob, [0.4, 0.7])
 end
