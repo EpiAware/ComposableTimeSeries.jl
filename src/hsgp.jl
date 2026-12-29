@@ -412,14 +412,20 @@ end
 # The weights of the harmonics 0 to `J` of the periodic kernel
 # `exp(-sin(π τ / P)^2 / 2ℓ^2)`. It is the sum of `w_j^2 cos(2π j τ / P)`, with
 # `w_0^2 = exp(-a) I_0(a)`, `w_j^2 = 2 exp(-a) I_j(a)` and `a = 1 / 4ℓ^2`.
-# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, which
-# is accurate from any start well above `J`. `I_0(a) + 2 Σ_j I_j(a) = exp(a)`
-# gives the first weight.
+# The ratio `r_j = I_j(a) / I_{j - 1}(a)` is `1 / (2j / a + r_{j + 1})`, and
+# `I_0(a) + 2 Σ_j I_j(a) = exp(a)` gives the first weight. The recursion starts
+# from close estimates of the ratio and of the sum of the orders from there on,
+# which matter only for an `ℓ` below about 0.05. It starts at an order that does
+# not depend on `ℓ`, as a compiled ReverseDiff tape replays the same steps.
 function _harmonic_weights(J, ℓ)
     a = inv(4 * ℓ^2)
-    r, tail = zero(a), zero(a)
+    N = max(2J + 20, 80)
+    r = 2a / (2N - 1 + sqrt((2N + 1)^2 + 4a^2))
+    # The orders fall off like a normal density with variance `a`, and this is
+    # an estimate of its tail.
+    tail = 4a / (2N - 1 + sqrt((2N - 1)^2 + 32a / π))
     roots = Vector{typeof(a)}(undef, J)
-    for j in (2J + 20):-1:1
+    for j in (N - 1):-1:1
         r = inv(2j / a + r)
         tail = r * (1 + tail)
         j <= J && (roots[j] = sqrt(r))
