@@ -95,6 +95,8 @@ Bijectors page](@ref extension-bijectors) shows.
   step, a Distributions.jl distribution or any object with
   `DensityInterface.logdensityof` and `rand(rng, dist, dims...)` methods.
   By default it is normal with scale `σ`, independent across series.
+  A gradient with ForwardDiff.jl is `NaN` for a `σ` below about `1e-154` when
+  `σ` itself is the variable; use its log, as `parameter_space` does.
 - `filter`, `cov`, `mean`: a filter and the initial state, for a model
   without an inverse.
 - `priors`: priors for fitting with InferenceAdapters.jl, a named

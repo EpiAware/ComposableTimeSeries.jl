@@ -122,21 +122,21 @@ end
     end
 end
 
-# Turing copies the effects of a formula on each gradient.
-@testitem "Enzyme differentiates a copy of the effects of a formula" tags =
+# Turing copies the predictor of a formula on each gradient.
+@testitem "Enzyme differentiates a copy of the predictor of a formula" tags =
     [:ad, :enzyme, :enzyme_reverse] begin
     using ComposableTimeSeries: HSGP, RandomWalk
-    using ADFixtures: AutoEnzyme, AutoForwardDiff, Matern32Kernel, effects,
-        @formula
+    using ADFixtures: AutoEnzyme, AutoForwardDiff, Matern32Kernel,
+        predictor, @formula
     using DifferentiationInterface: gradient
     using Enzyme: Enzyme
     trend, curve = RandomWalk(), HSGP(Matern32Kernel(); m = 3, n = 6)
     rows = [(; week, age) for week in 1:6 for age in (:child, :adult)]
-    E = effects(
+    E = predictor(
         @formula(mu ~ 1 + trend(week) + (curve(week) | age)), rows
     )
     θ(x) = (
-        fixed = x[1:1], trend = (σ = x[2], z = x[3:8]),
+        intercept = x[1], trend = (σ = x[2], z = x[3:8]),
         curve_age = (ℓ = x[9], σ = x[10], β = reshape(x[11:16], 2, 3)),
     )
     copied(E) = x -> sum(abs2, deepcopy(E)(θ(x)))
