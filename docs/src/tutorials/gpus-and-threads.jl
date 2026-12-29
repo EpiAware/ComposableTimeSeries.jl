@@ -88,6 +88,7 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 #
 # [Reactant](https://github.com/EnzymeAD/Reactant.jl) compiles a function and its Enzyme gradient into one program for a CPU or a GPU.
 # The operators need no `adapt`, and compiling takes seconds to a minute for each model.
+# Use Reactant 0.2.329 or later: in earlier versions some gradients had the wrong sign, with no error.
 #
 # ```julia
 # using Reactant, Enzyme
@@ -98,7 +99,7 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 # compiled(ConcreteRNumber(0.7), Reactant.to_rarray(host))
 # ```
 #
-# These work, in value and in gradient:
+# These work on a CPU, in value and in gradient:
 #
 # - `simulate`, and `logpdf` with the default noise, for the autoregressive, moving average, exponential smoothing, vector and seasonal models.
 # - `simulate` for structural models, Gaussian processes, splines and changepoints.
@@ -111,9 +112,6 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 # - The Kalman filter, and `statespace` for a sum of blocks.
 #
 # A compiled program cannot stop at a bad value, so a negative noise scale or a series outside the range of a link gives `NaN` in place of an error.
-# In a compiled program, the gradient of `atanh` has the wrong sign and that of `acosh` is wrong, with the right value and no error.
-# This reaches any function that calls them, such as the inverse of a `tanh` link.
-# In place of `atanh(x)`, write `(log1p(x) - log1p(-x)) / 2`, and in place of `acosh(x)`, `log(x + sqrt(x^2 - 1))`: with these the gradients are right, as checked with Reactant 0.2.328.
 # To read one parameter from an array, write `Reactant.@allowscalar x[1]`.
 
 # ## Many series across threads
