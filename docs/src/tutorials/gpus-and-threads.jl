@@ -113,6 +113,7 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 # A compiled program cannot stop at a bad value, so a negative noise scale or a series outside the range of a link gives `NaN` in place of an error.
 # The gradients that Reactant gives for `atanh` and `acosh` are wrong, with no error, so do not use a function that calls them, such as the inverse of a `tanh` link.
 # In place of `atanh(x)`, write `(log1p(x) - log1p(-x)) / 2`, whose gradient is right.
+# No replacement for `acosh` has been checked.
 # To read one parameter from an array, write `Reactant.@allowscalar x[1]`.
 
 # ## Many series across threads
