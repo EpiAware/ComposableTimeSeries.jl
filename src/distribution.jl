@@ -249,8 +249,8 @@ _nseries(s::Sum) = _nseries(first(s.blocks))
     )
     _check_scored(d.n, y)
     return _logpdf(
-        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
-        d.operators, d.latent, d.cov, d.mean
+        d.filter, d.model, d.θ, _plain(y, "series"), d.noise, d.input,
+        d.history, d.operators, d.latent, d.cov, d.mean
     )
 end
 @inline function Distributions.logpdf(
@@ -258,8 +258,8 @@ end
     )
     _check_scored(d.n, y)
     return _logpdf(
-        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
-        d.operators, d.latent, d.cov, d.mean
+        d.filter, d.model, d.θ, _plain(y, "series"), d.noise, d.input,
+        d.history, d.operators, d.latent, d.cov, d.mean
     )
 end
 

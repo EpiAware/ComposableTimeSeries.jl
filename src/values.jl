@@ -81,20 +81,23 @@ _draws_of(ε, k) = ()
 _draws_of(::Nothing, k) = nothing
 _draws_of(ε::NamedTuple, k) = get(ε, k, ())
 
-# == arrays that can hold `missing` ==
+# == arrays without one type of number ==
 
-# Enzyme copies an array of `Union{Missing, Float64}` with a wrong derivative
-# and no error, whether or not a value is missing. Such an array from the user
-# becomes one of plain numbers here, and `convert` is the one way to do it that
-# is right on every backend: a comprehension or a broadcast is not.
+# Enzyme copies an array of `Union{Missing, Float64}` or of `Real` with a wrong
+# derivative and no error, whatever it holds. Such an array from the user
+# becomes one with a single type of number here. `convert` to an `Array` is
+# never wrong on any backend, where a comprehension or a broadcast can fail.
 _plain(x, name) = x
 _plain(x::Union{Tuple, NamedTuple}, name) = map(v -> _plain(v, name), x)
 @inline function _plain(x::AbstractArray{T}, name) where {T}
-    T isa Union || return x
-    S = nonmissingtype(T)
-    S <: Number && isconcretetype(S) || _not_numbers(T, name)
+    isconcretetype(T) && return x
     any(ismissing, x) && _has_gap(name)
-    return convert(Array{S}, x)
+    S = nonmissingtype(T)
+    isconcretetype(S) && S <: Number && return convert(Array{S}, x)
+    # The numbers can be those of a backend, such as dual numbers.
+    P = mapreduce(typeof, promote_type, x; init = Bool)
+    P <: Number && isconcretetype(P) || _not_numbers(P, name)
+    return convert(Array{P}, x)
 end
 @noinline _has_gap(name) = throw(
     ArgumentError(
@@ -102,10 +105,9 @@ end
             "scores can have one"
     )
 )
-@noinline _not_numbers(T, name) = throw(
+@noinline _not_numbers(P, name) = throw(
     ArgumentError(
-        "there are elements of type `$T` in the $name. Give it one type of " *
-            "number"
+        "the elements of the $name have no common type of number, but `$P`"
     )
 )
 

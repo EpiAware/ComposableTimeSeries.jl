@@ -243,7 +243,7 @@ end
     end
 end
 
-@testitem "An array that can hold missing needs every value" begin
+@testitem "An array without one type of number is read as numbers" begin
     using ComposableTimeSeries: AR, LocalLevelModel, RandomWalk, forecast,
         innovations, link, observe, simulate
     using Distributions: Poisson, logpdf
@@ -276,12 +276,14 @@ end
     )
     @testset "$name" for (name, (f, x)) in calls
         @test f(gappy(x)) == f(x)
+        @test f(convert(Array{Real}, x)) == f(x)
         gap = gappy(x)
         gap[1] = missing
         @test_throws "a missing value in the $name" f(gap)
-        @test_throws "Give it one type of number" f(
-            convert(Array{Union{Nothing, eltype(x)}}, x)
-        )
+        none = convert(Array{Union{Nothing, eltype(x)}}, x)
+        @test f(none) == f(x)
+        none[1] = nothing
+        @test_throws "have no common type of number" f(none)
     end
 end
 
