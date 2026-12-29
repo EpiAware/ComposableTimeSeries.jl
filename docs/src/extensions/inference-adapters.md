@@ -1,7 +1,7 @@
 # [Fit with priors using InferenceAdapters](@id extension-inference-adapters)
 
 Give a model priors, and [InferenceAdapters.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit.
-[Set up](@ref setup) shows how to get the packages that this page loads.
+This page also uses InferenceAdapters, Wren, Distributions, ADTypes, ForwardDiff, AlgebraOfGraphics and CairoMakie.
 
 Here an autoregression of order 2 is fitted to 400 steps with Wren.
 With `stationary = true` the priors are on the partial autocorrelations, which lie in (-1, 1).
