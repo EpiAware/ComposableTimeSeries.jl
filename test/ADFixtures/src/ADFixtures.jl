@@ -1460,21 +1460,6 @@ const _REACTANT_BROKEN = (
         "DynamicFactorModel(4, 2) Kalman log likelihood",
         "LocalLevelModel Kalman log likelihood, all fitted",
     ),
-    "ComposableFormulas.jl takes no traced number as a parameter" => (
-        "RandomWalk() in a formula",
-        "RandomWalk() for each group of a formula",
-        "RandomWalk() for each group of a formula, σ from another",
-        "ARIMA(2, 1, 0; stationary = true) in a formula",
-        "ARIMA(2, 1, 0; stationary = true) for each group of a formula",
-        "ARIMA(2, 1, 0; stationary = true) for each group of a formula, σ " *
-            "from another",
-        "ETS(:A, :A, :N) in a formula",
-        "ETS(:A, :A, :N) for each group of a formula",
-        "ETS(:A, :A, :N) for each group of a formula, σ from another",
-        "HSGP in a formula",
-        "HSGP for each group of a formula",
-        "HSGP for each group of a formula, σ from another",
-    ),
     "Reactant cannot index or reverse some arrays with no elements" => (
         "link(ARIMA(1,0,0), exp) log likelihood",
         "replicate(ARIMA(1,1,0), 3) log likelihood",
@@ -1485,7 +1470,6 @@ const _REACTANT_BROKEN = (
     ),
     "Reactant has no `map` whose results are arrays" => (
         "replicate(HSGP(PeriodicKernel()), 2) with a length scale each",
-        "ARIMA(2, 1, 0; stationary = true) with values for each group",
     ),
     "the density captures the traced vector itself" => (
         "HSGP with a parameter in its density",
