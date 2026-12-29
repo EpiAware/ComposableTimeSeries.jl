@@ -14,7 +14,7 @@ dimension(t::_PartialAutocorrelations) = t.p
 function _durbin_levinson(r)
     φ = r[1:min(1, end)]
     for k in 2:length(r)
-        φ = vcat(φ .- r[k] .* reverse(φ), r[k])
+        φ = vcat(φ .- r[k] .* reverse(φ), r[k:k])
     end
     return φ
 end
