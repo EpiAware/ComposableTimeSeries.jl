@@ -1,4 +1,5 @@
-# The scenarios of the AD tests under Reactant, against Enzyme alone.
+# The scenarios of the AD tests with Enzyme under Reactant, against Enzyme on its
+# own.
 #
 #   julia --project=test/reactant test/reactant/scenarios.jl [NAME...]
 #

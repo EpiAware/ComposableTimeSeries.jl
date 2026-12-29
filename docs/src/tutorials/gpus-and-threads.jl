@@ -52,7 +52,7 @@ logpdf(model(θ; operators), y)
 # ## Gradients on a device
 #
 # On a CUDA GPU, use ForwardDiff for a few parameters and Mooncake for many.
-# Enzyme fails on CUDA arrays for most models.
+# Enzyme cannot take a plain number, such as a noise scale, beside a CUDA array.
 #
 # ForwardDiff runs with dual numbers on the device.
 # Here the operators are rebuilt and moved for each parameter value.
@@ -88,7 +88,6 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 #
 # [Reactant](https://github.com/EnzymeAD/Reactant.jl) compiles a function and its Enzyme gradient into one program for a CPU or a GPU.
 # The operators need no `adapt`, and compiling takes seconds to a minute for each model.
-# Use Reactant 0.2.329 or later: in earlier versions some gradients had the wrong sign, with no error.
 #
 # ```julia
 # using Reactant, Enzyme
@@ -99,7 +98,7 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 # compiled(ConcreteRNumber(0.7), Reactant.to_rarray(host))
 # ```
 #
-# These work on a CPU, in value and in gradient:
+# These work on a CPU, in value and with Enzyme under Reactant for the gradient:
 #
 # - `simulate`, and `logpdf` with the default noise, for the autoregressive, moving average, exponential smoothing, vector and seasonal models.
 # - `simulate` for structural models, Gaussian processes, splines and changepoints.
