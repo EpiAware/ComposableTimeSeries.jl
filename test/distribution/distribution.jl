@@ -266,7 +266,7 @@ end
 end
 
 @testitem "The density holds at a tiny noise scale" begin
-    using ComposableTimeSeries: WhiteNoise
+    using ComposableTimeSeries: WhiteNoise, replicate
     using Distributions: Normal, logpdf
     using ForwardDiff: ForwardDiff
     residuals = ([0.5, -1.2, 0.3], zeros(3))
@@ -285,4 +285,12 @@ end
     @test white(1.0e-200, ones(3)) == -Inf
     @test white(0.0, ones(3)) == -Inf
     @test isfinite(white(0.0, zeros(3)))
+    # The square of the scale rounds to zero at these log scales.
+    two(σ, y) = logpdf(replicate(WhiteNoise(), 2)((; σ = [σ, 1.0])), y)
+    for x in (-400.0, -600.0)
+        @test ForwardDiff.derivative(x -> white(exp(x), zeros(3)), x) ≈ -3
+        @test ForwardDiff.derivative(x -> two(exp(x), zeros(2, 3)), x) ≈ -3
+    end
+    @test two(0.0, ones(2, 3)) == -Inf
+    @test isfinite(two(0.0, zeros(2, 3)))
 end

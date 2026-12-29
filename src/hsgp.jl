@@ -275,7 +275,7 @@ true
 function HSGP(
         density; n::Integer, m::Union{Integer, Nothing} = nothing,
         shortest::Union{Real, Nothing} = nothing, ahead::Integer = 0,
-        c::Real = 3 // 2
+        c::Number = 3 // 2
     )
     if _in_gradient(c)
         shortest === nothing || throw(
@@ -296,9 +296,11 @@ end
 function _extent(n, ahead, c)
     n >= 2 || throw(ArgumentError("an HSGP needs at least two steps"))
     ahead >= 0 || throw(ArgumentError("`ahead` cannot be negative"))
-    c > 1 || throw(ArgumentError("the boundary factor `c` must exceed 1"))
+    factor = _unless(!(c > 1), c) do
+        throw(ArgumentError("the boundary factor `c` must exceed 1"))
+    end
     N = Int(n + ahead)
-    return N, float(c) * (N - 1) / 2
+    return N, float(factor) * (N - 1) / 2
 end
 # Everything about a basis that depends on no parameter, which the Mooncake
 # extension marks as constant.
