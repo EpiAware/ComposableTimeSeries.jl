@@ -2,7 +2,7 @@
 #
 # Verbs build models from blocks, and most return a block, so they nest.
 # Each section shows what one verb does to a series.
-# [Set up](@ref setup) shows how to get the packages that this page loads.
+# This page also uses ComposableRecurrences, Distributions, TransformVariables, AlgebraOfGraphics and CairoMakie.
 
 # ```@raw html
 # <details><summary>Packages and plotting helpers</summary>
