@@ -5,9 +5,9 @@
 # With names, only the scenarios that contain one of them run. All of them take
 # about 40 minutes.
 #
-# `ADFixtures.backend_broken_scenarios()["Reactant"]` lists those that do not
-# run, each with the cause. They have to stop with an error, so that Reactant
-# never gives a wrong number and one that starts to work is noticed.
+# `ADFixtures.reactant_broken_scenarios()` lists those that do not run, each
+# with the cause. They have to stop with an error, so that no scenario gives a
+# wrong number and one that starts to work is noticed.
 
 using ADFixtures: ADFixtures
 using ComposableTimeSeries
@@ -29,7 +29,7 @@ function run_scenario(s)
     return Reactant.to_number(value(traced)), Array(slope(f, traced))
 end
 
-const BROKEN = ADFixtures.backend_broken_scenarios()["Reactant"]
+const BROKEN = ADFixtures.reactant_broken_scenarios()
 const SCENARIOS = ADFixtures.scenarios()
 selected(s) = isempty(ARGS) || any(a -> occursin(a, s.name), ARGS)
 

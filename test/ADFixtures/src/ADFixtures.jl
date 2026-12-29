@@ -43,7 +43,8 @@ using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
 
 export scenarios, backends, broken_scenario_names,
-    backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios,
+    reactant_broken_scenarios
 
 _diagonal(v, n) = [i == j ? v : 0.0 for i in 1:n, j in 1:n]
 
@@ -1380,13 +1381,8 @@ broken_scenario_names() = Dict{String, String}()
 Per-backend broken scenarios, as `backend => Dict(scenario => reason)`, for
 example `Dict("Enzyme reverse" => Dict("AR" => "needs runtime activity"))`.
 """
-backend_broken_scenarios() = Dict(
-    "Reactant" => Dict(
-        name => why for (why, names) in _REACTANT_BROKEN for name in names
-    ),
-)
+backend_broken_scenarios() = Dict{String, Dict{String, String}}()
 
-# What Reactant refuses, for `test/reactant/scenarios.jl`, by cause.
 const _REACTANT_BROKEN = (
     "Distributions.jl takes no traced number as a parameter" => (
         "AR(2) log likelihood",
@@ -1475,6 +1471,14 @@ const _REACTANT_BROKEN = (
         "HSGP with a parameter in its density",
         "chain(HSGP, Differencing(1)) with a parameter in its density",
     ),
+)
+
+@doc raw"""
+Scenarios that stop with an error when Reactant compiles them, as
+`name => reason`, for `test/reactant/scenarios.jl`.
+"""
+reactant_broken_scenarios() = Dict(
+    name => why for (why, names) in _REACTANT_BROKEN for name in names
 )
 
 @doc raw"""
