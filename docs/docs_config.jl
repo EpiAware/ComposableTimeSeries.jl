@@ -184,8 +184,8 @@ const INDEX_REWRITES = Pair{String, String}[
         "@ref extension-bijectors",
     "https://composabletimeseries.epiaware.org/dev/extensions/composable-formulas" =>
         "@ref extension-composable-formulas",
-    "https://composabletimeseries.epiaware.org/dev/extensions/distributions-inference" =>
-        "@ref extension-distributions-inference",
+    "https://composabletimeseries.epiaware.org/dev/extensions/inference-adapters" =>
+        "@ref extension-inference-adapters",
     "https://composabletimeseries.epiaware.org/dev/extensions/generalised-filters" =>
         "@ref extension-generalised-filters",
     "https://composabletimeseries.epiaware.org/dev/extensions/gpuarrays-core" =>

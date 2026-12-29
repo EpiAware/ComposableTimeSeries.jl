@@ -122,6 +122,32 @@ end
     end
 end
 
+# Turing copies the effects of a formula on each gradient.
+@testitem "Enzyme differentiates a copy of the effects of a formula" tags =
+    [:ad, :enzyme, :enzyme_reverse] begin
+    using ComposableTimeSeries: HSGP, RandomWalk
+    using ADFixtures: AutoEnzyme, AutoForwardDiff, Matern32Kernel, effects,
+        @formula
+    using DifferentiationInterface: gradient
+    using Enzyme: Enzyme
+    trend, curve = RandomWalk(), HSGP(Matern32Kernel(); m = 3, n = 6)
+    rows = [(; week, age) for week in 1:6 for age in (:child, :adult)]
+    E = effects(
+        @formula(mu ~ 1 + trend(week) + (curve(week) | age)), rows
+    )
+    θ(x) = (
+        fixed = x[1:1], trend = (σ = x[2], z = x[3:8]),
+        curve_age = (ℓ = x[9], σ = x[10], β = reshape(x[11:16], 2, 3)),
+    )
+    f(x) = sum(abs2, deepcopy(E)(θ(x)))
+    x = 1 .+ 0.3 .* sin.(1:16)
+    adtype = AutoEnzyme(;
+        mode = Enzyme.set_runtime_activity(Enzyme.Reverse),
+        function_annotation = Enzyme.Const
+    )
+    @test gradient(f, adtype, x) ≈ gradient(f, AutoForwardDiff(), x)
+end
+
 # A sampler records one tape and replays it at new values, which the scenarios
 # above do not, as they record a tape for each set of values.
 @testitem "A compiled ReverseDiff tape replays at other values" tags =

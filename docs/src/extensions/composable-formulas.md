@@ -13,7 +13,7 @@ The weeks to forecast go in `levels`, so that each walk covers them too.
 using ComposableFormulas: effects
 using ComposableTimeSeries: RandomWalk
 using Distributions: Exponential, Poisson, logpdf
-using DistributionsInference: from_inference, to_wren
+using InferenceAdapters: from_inference, to_wren
 using StatsModels: @formula
 using Wren: Wren
 using ADTypes: AutoForwardDiff

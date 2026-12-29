@@ -10,7 +10,7 @@
 # This page also loads:
 #
 # - Distributions, for the priors.
-# - DistributionsInference, Wren, ADTypes and ForwardDiff, to fit the model.
+# - InferenceAdapters, Wren, ADTypes and ForwardDiff, to fit the model.
 # - AlgebraOfGraphics and CairoMakie, for the plots.
 #
 # [Set up](@ref setup) shows how to get them.
@@ -56,9 +56,9 @@ draw(
 # ## Fit
 #
 # Priors mark the parameters to estimate.
-# [DistributionsInference](@ref extension-distributions-inference) turns the model and the first 120 steps into a Wren model, and Wren samples it.
+# [InferenceAdapters](@ref extension-inference-adapters) turns the model and the first 120 steps into a Wren model, and Wren samples it.
 
-using DistributionsInference: to_wren, from_inference
+using InferenceAdapters: to_wren, from_inference
 using Wren: Wren
 using ADTypes: AutoForwardDiff
 using ForwardDiff: ForwardDiff

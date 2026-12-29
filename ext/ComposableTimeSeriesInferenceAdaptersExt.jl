@@ -1,27 +1,27 @@
 @doc raw"""
-    ComposableTimeSeriesDistributionsInferenceExt
+    ComposableTimeSeriesInferenceAdaptersExt
 
-The DistributionsInference.jl fit protocol for models with parameter
+The InferenceAdapters.jl fit protocol for models with parameter
 values: one row per scalar parameter, with the priors given when the model
 is bound, so `to_logdensity` gives a LogDensityProblems.jl
 object.
 `to_wren(model; length, priors)` and `to_turing(model; length, priors)` give a
 model as a part of a larger one, which draws its parameters and its path.
 """
-module ComposableTimeSeriesDistributionsInferenceExt
+module ComposableTimeSeriesInferenceAdaptersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
     BoundModel, Chain, Observed, Regression, Replicate, Sum, nnoise,
     noise_scale, parameter_space, simulate, _PartialAutocorrelations,
-    _default_prior, _draw_size, _durbin_levinson, _input_steps, _no_draws,
-    _partials, _stationary_start, _support
+    _default_prior, _draw_size, _durbin_levinson, _input_steps, _model_prior,
+    _no_draws, _partials, _stationary_start, _support
 using Distributions: Distribution, Normal, UnivariateDistribution, mean,
     median, product_distribution
-using DistributionsInference: DistributionsInference
+using InferenceAdapters: InferenceAdapters
 using EpiAwareADTools: psd_sqrt
 using FillArrays: Fill
 using TransformVariables: dimension
-import DistributionsInference: model_priors, parameter_rows, reconstruct_rows
+import InferenceAdapters: model_priors, parameter_rows, reconstruct_rows
 
 # A chain that starts with a sum has the parameters, draws and history of that
 # sum, so its methods below pass on to it.
@@ -268,10 +268,10 @@ A path starts at a fixed value, and has one step fewer than its length:
 part = to_wren(RandomWalk(); length = 60, priors = (; σ = Exponential(0.2)))
 ```
 """
-DistributionsInference.to_wren(model::AbstractBlock; kwargs...) =
-    DistributionsInference.to_wren(_path(model; kwargs...))
-DistributionsInference.to_turing(model::AbstractBlock; kwargs...) =
-    DistributionsInference.to_turing(_path(model; kwargs...))
+InferenceAdapters.to_wren(model::AbstractBlock; kwargs...) =
+    InferenceAdapters.to_wren(_path(model; kwargs...))
+InferenceAdapters.to_turing(model::AbstractBlock; kwargs...) =
+    InferenceAdapters.to_turing(_path(model; kwargs...))
 
 function _path(
         model; length::Integer, priors = (;), history = nothing,
@@ -468,8 +468,7 @@ _own_leaves!(out, name, c::_SumFirst, leaves) =
 function _own_leaves!(out, name, model, leaves)
     for (k, l) in pairs(leaves)
         l isa Leaf && l.fixed === nothing || continue
-        (k === :z || _default_prior(model, k) !== nothing) &&
-            push!(out, Symbol(name, k))
+        _model_prior(model, k) && push!(out, Symbol(name, k))
     end
     return out
 end
@@ -508,7 +507,7 @@ _standardised(model, θ) =
     merge(θ, (; z = θ.z ./ noise_scale(model, _parameters(model, θ))))
 # The row of the steps has the standard normal prior of the draws, which this
 # replaces with their own density.
-function DistributionsInference.extra_logprior(
+function InferenceAdapters.extra_logprior(
         p::Path{<:Any, true}, path, x, state
     )
     θ, _ = _read(p.leaves, x, firstindex(x))

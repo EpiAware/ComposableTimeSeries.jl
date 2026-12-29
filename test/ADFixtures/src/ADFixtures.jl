@@ -34,7 +34,7 @@ using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: MvNormal, Normal, Poisson, Exponential, InverseGamma,
     Uniform, logpdf, truncated
-using DistributionsInference: DistributionsInference, reconstruct_rows, to_wren
+using InferenceAdapters: InferenceAdapters, reconstruct_rows, to_wren
 using ComposableFormulas: effects
 using StatsModels: @formula
 using Wren: Wren, @observe, @wren
@@ -276,13 +276,13 @@ function _statespace(x, model)
     return sum(abs2, ss.T) + sum(abs2, ss.R) + sum(abs2, ss.Q)
 end
 
-# The log density of DistributionsInference.jl's problem at `x`.
-_fit_logdensity(x, prob) = DistributionsInference.logdensity(prob, x)
+# The log density of InferenceAdapters.jl's problem at `x`.
+_fit_logdensity(x, prob) = InferenceAdapters.logdensity(prob, x)
 
 # The log density of a series under the model rebuilt by the
-# DistributionsInference.jl protocol at the estimated values `x`.
+# InferenceAdapters.jl protocol at the estimated values `x`.
 function _fit_logpdf(x, y, model)
-    return logpdf(DistributionsInference.reconstruct_rows(model(), x), y)
+    return logpdf(InferenceAdapters.reconstruct_rows(model(), x), y)
 end
 
 # The log density of a Wren model at unconstrained values `x`.
@@ -529,17 +529,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
     scenario!(
-        "ARIMA(1, 1, 1) DistributionsInference reconstruct",
+        "ARIMA(1, 1, 1) InferenceAdapters reconstruct",
         (x, y) -> _fit_logpdf(x, y, _arima_fit), [1.1, 0.4], cumsum(y)
     )
     scenario!(
-        "AR(3; stationary = true) DistributionsInference reconstruct",
+        "AR(3; stationary = true) InferenceAdapters reconstruct",
         (x, y) -> _fit_logpdf(x, y, _stationary_fit), [0.5, -0.3, 0.2, 1.1], y
     )
     # The structural scales enter on the log scale, so that the zeros the
     # test preparation uses stay valid for the Kalman filter.
     scenario!(
-        "BasicStructuralModel(4) Kalman DistributionsInference reconstruct",
+        "BasicStructuralModel(4) Kalman InferenceAdapters reconstruct",
         (x, y) -> _fit_logpdf(exp.(x), y, _bsm_fit), log.([0.4, 0.2, 0.3, 0.6]),
         cumsum(y)
     )
@@ -562,15 +562,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (x, y) -> _kalman(x, VAR(2, 1), y, nothing),
         [0.4, 0.1, -0.1, 0.3, 0.1, -0.2], pairs; prepare = true
     )
-    prob = DistributionsInference.to_logdensity(
+    prob = InferenceAdapters.to_logdensity(
         _arima_fit(), [cumsum(y)]
     )
     scenario!(
-        "ARIMA(1, 1, 1) DistributionsInference log density", _fit_logdensity,
+        "ARIMA(1, 1, 1) InferenceAdapters log density", _fit_logdensity,
         [1.1, 0.4], prob; prepare = true
     )
     wren = Wren.VecModel(
-        DistributionsInference.to_wren(_arima_fit(), [cumsum(y)]),
+        InferenceAdapters.to_wren(_arima_fit(), [cumsum(y)]),
         nothing
     )
     scenario!(
@@ -631,7 +631,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     hsgp_θ = transform(as(parameter_space(hsgp)), hsgp_x)
     hsgp_priors = (ℓ = InverseGamma(5, 40), σ = Exponential(1), β = Normal())
     hsgp_wren = Wren.VecModel(
-        DistributionsInference.to_wren(
+        InferenceAdapters.to_wren(
             hsgp_counts(hsgp_θ; priors = hsgp_priors), [hsgp_y]
         ),
         nothing
@@ -1224,7 +1224,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 ),
             )
         R = effects(formula, weeks; separate)
-        rows = DistributionsInference.parameter_rows(R)
+        rows = InferenceAdapters.parameter_rows(R)
         x = reduce(vcat, vec(collect(row.value)) for row in rows)
         scenario!(
             "$name $how", (x, R) -> sum(abs2, reconstruct_rows(R, x)),
@@ -1238,7 +1238,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     x = reduce(
         vcat, vec(collect(row.value))
-            for row in DistributionsInference.parameter_rows(R)
+            for row in InferenceAdapters.parameter_rows(R)
     )
     scenario!(
         "ARIMA(2, 1, 0; stationary = true) with values for each group",

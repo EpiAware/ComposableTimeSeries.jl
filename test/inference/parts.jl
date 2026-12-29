@@ -4,7 +4,7 @@
         Spline, add, chain, simulate
     using Distributions: Exponential, LogNormal, MvNormal, Normal, Uniform,
         logpdf, product_distribution
-    using DistributionsInference: parameter_rows, reconstruct_rows, to_turing,
+    using InferenceAdapters: parameter_rows, reconstruct_rows, to_turing,
         to_wren
     using KernelFunctions: Matern32Kernel
     using StableRNGs: StableRNG
@@ -37,7 +37,7 @@ end
 end
 
 @testitem "A path can draw its steps with their scale" setup = [Parts] begin
-    using DistributionsInference: extra_logprior
+    using InferenceAdapters: extra_logprior
     # On top of the prior of the row, which is that of standard draws.
     extra(steps, σ) =
         sum(logpdf.(Normal.(0, σ), steps)) - sum(logpdf.(Normal(), steps))
@@ -314,7 +314,7 @@ end
     [Parts] begin
     using ComposableTimeSeries: Changepoints, link, observe
     using Distributions: Poisson
-    using DistributionsInference: logdensity, model_priors, to_logdensity
+    using InferenceAdapters: logdensity, model_priors, to_logdensity
     σ = (; σ = Exponential(1))
     gp = HSGP(Matern32Kernel(); m = 3, n = 5)
     curve = (ℓ = Exponential(1), σ = 0.4)
@@ -371,7 +371,7 @@ end
 @testitem "A function of a sum is a part of a larger model" setup =
     [Parts] begin
     using ComposableTimeSeries: link
-    using DistributionsInference: extra_logprior
+    using InferenceAdapters: extra_logprior
     softplus(x) = log1p(exp(x))
     gp = HSGP(Matern32Kernel(); m = 3, n = 5)
     both = add(walk = RandomWalk(), curve = gp)
