@@ -3,10 +3,12 @@
 
 A local linear trend model: a [`LocalTrend`](@ref) plus irregular noise,
 `add(trend = LocalTrend(; damped), irregular = WhiteNoise())`.
-With `damped = true` it is the damped trend model.
 
 Parameters: `trend = (; σ_level, σ_slope)`, with `φ` when damped, and
 `irregular = (; σ)`.
+
+# Keyword Arguments
+- `damped`: whether the slope shrinks towards zero at each step.
 
 # Examples
 

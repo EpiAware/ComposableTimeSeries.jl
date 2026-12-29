@@ -16,6 +16,9 @@ It has no inverse, so its likelihood needs a filter.
 Parameters: `σ_level` and `σ_slope` positive, and with damping `φ` in
 ``(0, 1)``.
 
+# Keyword Arguments
+- `damped`: whether the slope shrinks towards zero at each step.
+
 # Examples
 
 ```jldoctest

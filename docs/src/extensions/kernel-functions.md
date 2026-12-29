@@ -23,6 +23,9 @@ draw(
 )
 ```
 
+`m` is the number of basis functions that make up the path, and short length scales need more of them.
+Give `shortest` in its place, the shortest length scale to allow for, and the published rule for the kernel sets the number: `HSGP(Matern32Kernel(); shortest = 8, n = 100)` has 32.
+
 `PeriodicKernel()` gives a path that repeats itself after `period` steps, for a season.
 Added to another block, it leaves the trend to that one.
 
