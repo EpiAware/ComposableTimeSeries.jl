@@ -238,6 +238,8 @@ positive, and the weights `β`, a vector of `m` real values.
   number or a fraction such as `1461 // 4`.
   It has a constant and two basis functions for each harmonic, and `shortest`
   gives ``1.86 / \ell`` harmonics.
+  Below an ``\ell`` of 0.05 the size of each harmonic is approximate, to about
+  1%, as the curve needs far more of them there.
 
 # Examples
 

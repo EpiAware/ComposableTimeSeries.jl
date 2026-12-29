@@ -6,6 +6,14 @@
 #
 # `ARIMA`, `SARIMA`, `ARIMAX`, `ETS` and the structural models are exported.
 # Import everything else by name.
+#
+# This page also loads:
+#
+# - Distributions, for the priors.
+# - DistributionsInference, Wren, ADTypes and ForwardDiff, to fit the model.
+# - AlgebraOfGraphics and CairoMakie, for the plots.
+#
+# [Set up](@ref setup) shows how to get them.
 
 using ComposableTimeSeries
 using ComposableTimeSeries: parameter_space, forecast
