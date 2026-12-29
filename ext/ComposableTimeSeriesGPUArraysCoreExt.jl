@@ -6,8 +6,8 @@ Scores and draws series held on a GPU device, and moves the basis of an
 """
 module ComposableTimeSeriesGPUArraysCoreExt
 
-using ComposableTimeSeries: ComposableTimeSeries, _convert, _over_squared,
-    _precision
+using ComposableTimeSeries: ComposableTimeSeries, _above_zero, _convert,
+    _over_squared, _precision
 import ComposableTimeSeries: _density_sum, _move, _observation_quantiles,
     _observation_sum, _sum_squares
 using DensityInterface: logdensityof
@@ -29,7 +29,7 @@ end
 _sum_squares(e::AbstractGPUArray, σ::Real) =
     _over_squared(sum(abs2.(e)), σ)
 _sum_squares(e::AbstractGPUArray, σ::AbstractVector) =
-    sum(abs2.(e ./ _move(σ, e)))
+    sum(abs2.(e ./ _above_zero.(_move(σ, e))))
 
 # An array already on the device stays there, and may need another precision.
 _move(x::AbstractGPUArray, like::AbstractGPUArray) =

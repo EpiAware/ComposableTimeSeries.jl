@@ -442,14 +442,17 @@ function _noise_density(model, θ, ::Nothing, e)
     return -(q + length(e) * log(2 * oftype(q, π))) / 2 - _sum_log(σ, e)
 end
 _sum_log(σ::Real, e) = length(e) * log(_above_zero(σ))
-_sum_log(σ, e) = size(e, 2) * sum(log, σ)
+_sum_log(σ, e) = size(e, 2) * sum(s -> log(_above_zero(s)), σ)
 # The GPUArraysCore extension has methods of these for device arrays.
 _sum_squares(e, σ::Real) = _over_squared(sum(abs2, e), σ)
-_sum_squares(e, σ) = sum(abs2, e ./ σ)
-# The square of a small scale rounds to zero sooner than the scale does, and
-# Enzyme and ReverseDiff square the divisor again in the gradient.
+function _sum_squares(e, σ)
+    s = _above_zero.(σ)
+    return sum(abs2, e ./ s)
+end
+# The slope of `inv(σ)` divides by the square of the scale, which rounds to zero
+# sooner than the scale does. That of the log divides by the scale alone.
 function _over_squared(q, σ)
-    s = inv(_above_zero(σ))
+    s = exp(-log(_above_zero(σ)))
     return q * s * s
 end
 # At a scale of zero the density is `NaN` without this.
