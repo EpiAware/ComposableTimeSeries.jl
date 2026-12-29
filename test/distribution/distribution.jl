@@ -243,6 +243,48 @@ end
     end
 end
 
+@testitem "An array that can hold missing needs every value" begin
+    using ComposableTimeSeries: AR, LocalLevelModel, RandomWalk, forecast,
+        innovations, link, observe, simulate
+    using Distributions: Poisson, logpdf
+    using GeneralisedFilters: KalmanFilter
+    gappy(x) = convert(Array{Union{Missing, eltype(x)}}, x)
+    θ, y, h, u = (φ = [0.5, 0.1], σ = 1.0), [0.3, -0.2, 0.4], [0.1, 0.2],
+        [0.5, 0.1, 0.2]
+    model = AR(2)
+    counts = observe(link(RandomWalk(), exp), (μ, _) -> Poisson(μ))
+    level = (level = (; σ = 0.3), irregular = (; σ = 0.5))
+    cov, mean = [1.0 0.0; 0.0 0.1], [0.2, 0.0]
+    filtered(cov, mean) =
+        LocalLevelModel()(level; cov, mean, filter = KalmanFilter())
+    calls = (
+        "history" => (h -> simulate(model, θ, y; history = h), h),
+        "history" => (h -> innovations(model, θ, y; history = h), h),
+        "history" => (h -> logpdf(model(θ; history = h), y), h),
+        "input" => (u -> simulate(model, θ, y; input = u), u),
+        "input" => (u -> logpdf(model(θ; input = u), y), u),
+        "draws" => (ε -> simulate(model, θ, ε), y),
+        "series" => (y -> innovations(model, θ, y), y),
+        "series" => (y -> forecast(model(θ), y, zeros(2)), y),
+        "draws" => (ε -> forecast(model(θ), y, ε), zeros(2)),
+        "latent draws" => (
+            ε -> logpdf(counts((; σ = 0.1); latent = ε), [1, 0, 2]), y,
+        ),
+        "uniform draws" => (u -> simulate(counts, (; σ = 0.1), y, u), u),
+        "initial covariance" => (P -> logpdf(filtered(P, mean), y), cov),
+        "initial mean" => (m -> logpdf(filtered(cov, m), y), mean),
+    )
+    @testset "$name" for (name, (f, x)) in calls
+        @test f(gappy(x)) == f(x)
+        gap = gappy(x)
+        gap[1] = missing
+        @test_throws "a missing value in the $name" f(gap)
+        @test_throws "Give it one type of number" f(
+            convert(Array{Union{Nothing, eltype(x)}}, x)
+        )
+    end
+end
+
 @testitem "A value outside the range of a link has no density" setup = [
     BoundModels,
 ] begin

@@ -130,8 +130,10 @@ true
     _check_priors(priors, θ)
     ops = operators === nothing ? build(model, θ) : operators
     return _bound(
-        _variate(model), model, θ, _steps(length, input), noise, input,
-        _attach_history(model, history), filter, cov, mean, ops, nothing, priors
+        _variate(model), model, θ, _steps(length, input), noise,
+        _plain(input, "input"), _attach_history(model, history), filter,
+        _plain(cov, "initial covariance"), _plain(mean, "initial mean"), ops,
+        nothing, priors
     )
 end
 
@@ -198,9 +200,9 @@ The other keywords are as for a model without observations.
     _check_priors(priors, θ)
     ops = operators === nothing ? build(o.block, θ) : operators
     return _bound(
-        _variate(o.block), o, θ, _steps(length, input), nothing, input,
-        _attach_history(o, history), nothing, nothing, nothing, ops, latent,
-        priors
+        _variate(o.block), o, θ, _steps(length, input), nothing,
+        _plain(input, "input"), _attach_history(o, history), nothing, nothing,
+        nothing, ops, _plain(latent, "latent draws"), priors
     )
 end
 

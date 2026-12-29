@@ -323,6 +323,12 @@ function _kalman(x, model, y, cov)
     return logpdf(model(θ; cov, filter = KalmanFilter()), y) + lj
 end
 
+# The same from a given mean of the initial state.
+function _kalman_from(x, model, y, cov, mean)
+    θ = transform(as(parameter_space(model)), x)
+    return logpdf(model(θ; cov, mean, filter = KalmanFilter()), y)
+end
+
 # The same for a level with noise that changes over time: its variance at each
 # step is `v` on top of a constant.
 function _varying_kalman(x, y, v, cov)
@@ -1040,6 +1046,41 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "observe(link(AR(1), exp), Poisson) with latent draws",
         (x, k) -> _latent_counts(x, drawn, k),
         vcat(0.4, -0.5, 0.5 .* randn(rng, T)), Float64.(rand(rng, 0:4, T))
+    )
+    # Arrays that can hold `missing`, as a column of a data frame can, and hold
+    # none. Enzyme copies one with a wrong derivative when it cannot see that
+    # the array is short, so none of these is.
+    gappy(x) = convert(Array{Union{Missing, Float64}}, x)
+    long = AR(6)
+    past, drive = gappy(randn(rng, 6)), gappy(randn(rng, 20))
+    path = randn(rng, 20)
+    scenario!(
+        "AR(6) log likelihood, history and input that can hold missing",
+        (x, y, u, h) -> _loglik_given(x, long, y, u, h), 0.2 .* randn(rng, 7),
+        path, drive, past
+    )
+    scenario!(
+        "AR(6) simulate, draws and history that can hold missing",
+        (x, ε, h) -> _simulate_from(x, long, ε, h), 0.2 .* randn(rng, 7),
+        drive, past
+    )
+    scenario!(
+        "AR(6) forecast, series and history that can hold missing",
+        (x, y, ε, h) -> _forecast_from(x, long, y, ε, h), 0.2 .* randn(rng, 7),
+        drive, zeros(4), past
+    )
+    scenario!(
+        "observe(link(AR(6), exp), Poisson), draws that can hold missing",
+        (x, k, ε) -> _observed_loglik(
+            x, observe(link(long, exp), _poisson), k, ε
+        ), 0.2 .* randn(rng, 7), Float64.(rand(rng, 0:4, 20)), drive
+    )
+    scenario!(
+        "BasicStructuralModel(12) Kalman, start that can hold missing",
+        (x, y, cov, mean) -> _kalman_from(
+            x, BasicStructuralModel(12), y, cov, mean
+        ), 0.2 .* randn(rng, 4), path, gappy(_diagonal(1.0, 13)),
+        gappy(0.1 .* randn(rng, 13))
     )
     # Enzyme treats the coefficients as constants of the caller.
     scenario!(

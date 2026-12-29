@@ -600,7 +600,8 @@ end
     _check_parameters(o, θ, ε)
     ops = operators === nothing ? build(o.block, θ) : operators
     return _simulate_observed(
-        o.block, o, θ, ε, u, input, _attach_history(o, history), ops
+        o.block, o, θ, _plain(ε, "draws"), _plain(u, "uniform draws"),
+        _plain(input, "input"), _attach_history(o, history), ops
     )
 end
 

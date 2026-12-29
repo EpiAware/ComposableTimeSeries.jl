@@ -81,11 +81,40 @@ _draws_of(ε, k) = ()
 _draws_of(::Nothing, k) = nothing
 _draws_of(ε::NamedTuple, k) = get(ε, k, ())
 
+# == arrays that can hold `missing` ==
+
+# Enzyme copies an array of `Union{Missing, Float64}` with a wrong derivative
+# and no error, whether or not a value is missing. Such an array from the user
+# becomes one of plain numbers here, and `convert` is the one way to do it that
+# is right on every backend: a comprehension or a broadcast is not.
+_plain(x, name) = x
+_plain(x::Union{Tuple, NamedTuple}, name) = map(v -> _plain(v, name), x)
+@inline function _plain(x::AbstractArray{T}, name) where {T}
+    T isa Union || return x
+    S = nonmissingtype(T)
+    S <: Number && isconcretetype(S) || _not_numbers(T, name)
+    any(ismissing, x) && _has_gap(name)
+    return convert(Array{S}, x)
+end
+@noinline _has_gap(name) = throw(
+    ArgumentError(
+        "there is a missing value in the $name. Only a series that a filter " *
+            "scores can have one"
+    )
+)
+@noinline _not_numbers(T, name) = throw(
+    ArgumentError(
+        "there are elements of type `$T` in the $name. Give it one type of " *
+            "number"
+    )
+)
+
 # == history ==
 
 # The history with an entry for every block, `nothing` for one left out.
 _attach_history(model, ::Union{Nothing, Tuple{}}) = nothing
-_attach_history(model, history) = _full_history(model, history)
+_attach_history(model, history) =
+    _full_history(model, _plain(history, "history"))
 
 _full_history(block, history) = history
 _full_history(m::Union{Replicate, Loaded, Observed}, history) =
