@@ -16,15 +16,15 @@ using TransformVariables: dimension, transform
 
 # How a model reads a table: the column with the steps, all the steps, those
 # from the first to the last with data, and the groups with a series each.
-struct SeriesTerm{B, P}
+struct SeriesTerm{B, P, S <: AbstractRange}
     model::B
     # Whether the groups run one by one, for a model that `replicate` refuses
     # or for parameters that differ between them, which `own` names.
     apart::Bool
-    own::Tuple{Vararg{Symbol}}
+    own::Tuple
     parameters::P
     column::Symbol
-    steps::AbstractRange
+    steps::S
     seen::UnitRange{Int}
     group::Union{Nothing, Symbol}
     levels::Vector
