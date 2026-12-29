@@ -53,6 +53,7 @@ function loadings(block::AbstractBlock, k::Integer, m::Integer)
     return Loaded(block, Int(k), _series_count(m))
 end
 
+_own_prior(l::Loaded, k) = _default_prior(l.block, k)
 function parameter_space(l::Loaded)
     return _merge(
         (parameter_space(l.block), (; Λ = as(Array, asℝ, l.m, l.k))),

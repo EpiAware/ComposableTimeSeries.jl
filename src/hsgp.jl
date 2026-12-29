@@ -284,6 +284,9 @@ end
 _weight_space(::Nothing, m) = as(Vector, asℝ, m)
 _weight_space(series, m) = as(Matrix, asℝ, series, m)
 
+# The weights are standard normal by definition.
+_own_prior(::_HSGP, k) = k === :β ? Normal() : nothing
+
 nhistory(::_HSGP) = 0
 _runs_operators(::_HSGP) = false
 

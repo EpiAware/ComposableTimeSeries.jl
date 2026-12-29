@@ -357,10 +357,7 @@ function _leaf(model, t, k, priors, name)
     partial = t isa _PartialAutocorrelations ? t : nothing
     support = partial === nothing ? (minimum(lower), maximum(upper)) :
         (-1.0, 1.0)
-    # The weights of an `HSGP` are standard normal by definition.
-    prior = get(priors, k) do
-        k === :β ? _LINE_PRIOR : _default_prior(model, k)
-    end
+    prior = get(() -> _default_prior(model, k), priors, k)
     prior === nothing && throw(
         ArgumentError(
             "`$name$k` needs a prior, or a number to hold it fixed, in `priors`"
