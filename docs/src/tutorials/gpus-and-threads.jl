@@ -102,12 +102,12 @@ ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
 #
 # - `simulate`, and `logpdf` with the default noise, for the autoregressive, moving average, exponential smoothing, vector and seasonal models.
 # - `simulate` for structural models, Gaussian processes, splines and changepoints.
+# - A term of a ComposableFormulas formula.
 # - Observed models, and models with noise of your own, when the distribution is one of `Wren.Dists`, as in `observe(model, (λ, θ) -> Wren.Dists.Poisson(λ))`.
 #
 # These stop with an error:
 #
 # - A model that builds a distribution of Distributions.jl from its parameters, which includes `StochasticVolatility` and `StateSpaceGP`, or that has one as a prior.
-# - A formula of ComposableFormulas.
 # - The Kalman filter, and `statespace` for a sum of blocks.
 #
 # A compiled program cannot stop at a bad value, so a negative noise scale or a series outside the range of a link gives `NaN` in place of an error.
