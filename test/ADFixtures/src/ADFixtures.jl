@@ -1052,36 +1052,36 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # the array is short, so none of these is. Preparation would use `zero` of
     # the array, which is of another type.
     gappy(x) = convert(Array{Union{Missing, Float64}}, x)
-    long = AR(6)
-    past, drive = gappy(randn(rng, 6)), gappy(randn(rng, 20))
-    path = randn(rng, 20)
+    ar6 = AR(6)
+    gappy_h, gappy_u = gappy(randn(rng, 6)), gappy(randn(rng, 20))
+    plain_y = randn(rng, 20)
     scenario!(
         "AR(6) log likelihood, history and input that can hold missing",
-        (x, y, u, h) -> _loglik_given(x, long, y, u, h), 0.2 .* randn(rng, 7),
-        path, drive, past; prepare = true
+        (x, y, u, h) -> _loglik_given(x, ar6, y, u, h), 0.2 .* randn(rng, 7),
+        plain_y, gappy_u, gappy_h; prepare = true
     )
     scenario!(
         "AR(6) simulate, draws and history that can hold missing",
-        (x, ε, h) -> _simulate_from(x, long, ε, h), 0.2 .* randn(rng, 7),
-        drive, past; prepare = true
+        (x, ε, h) -> _simulate_from(x, ar6, ε, h), 0.2 .* randn(rng, 7),
+        gappy_u, gappy_h; prepare = true
     )
     scenario!(
         "AR(6) forecast, series and history that can hold missing",
-        (x, y, ε, h) -> _forecast_from(x, long, y, ε, h), 0.2 .* randn(rng, 7),
-        drive, zeros(4), past; prepare = true
+        (x, y, ε, h) -> _forecast_from(x, ar6, y, ε, h), 0.2 .* randn(rng, 7),
+        gappy_u, zeros(4), gappy_h; prepare = true
     )
     scenario!(
         "observe(link(AR(6), exp), Poisson), draws that can hold missing",
         (x, k, ε) -> _observed_loglik(
-            x, observe(link(long, exp), _poisson), k, ε
-        ), 0.2 .* randn(rng, 7), Float64.(rand(rng, 0:4, 20)), drive;
+            x, observe(link(ar6, exp), _poisson), k, ε
+        ), 0.2 .* randn(rng, 7), Float64.(rand(rng, 0:4, 20)), gappy_u;
         prepare = true
     )
     scenario!(
         "BasicStructuralModel(12) Kalman, start that can hold missing",
         (x, y, cov, mean) -> _kalman_from(
             x, BasicStructuralModel(12), y, cov, mean
-        ), 0.2 .* randn(rng, 4), path, gappy(_diagonal(1.0, 14)),
+        ), 0.2 .* randn(rng, 4), plain_y, gappy(_diagonal(1.0, 14)),
         gappy(0.1 .* randn(rng, 14)); prepare = true
     )
     # Enzyme treats the coefficients as constants of the caller.
