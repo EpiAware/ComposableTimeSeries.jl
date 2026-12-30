@@ -92,16 +92,14 @@ _plain(x::Union{Tuple, NamedTuple}, name) = map(v -> _plain(v, name), x)
 @inline function _plain(x::AbstractArray{T}, name) where {T}
     isconcretetype(T) && return x
     any(ismissing, x) && _has_gap(name)
-    S = _present(x)
-    isconcretetype(S) && S <: Number && return convert(Array{S}, x)
+    # The type without `Missing`. Mooncake can crash on `nonmissingtype`.
+    S = typeintersect(T, Number)
+    isconcretetype(S) && T <: Union{Missing, S} && return convert(Array{S}, x)
     # The numbers can be those of a backend, such as dual numbers.
     P = mapreduce(typeof, promote_type, x; init = Bool)
     P <: Number && isconcretetype(P) || _not_numbers(P, name)
     return convert(Array{P}, x)
 end
-# The element type without `Missing`. Mooncake crashes on `nonmissingtype`.
-_present(::AbstractArray{T}) where {T} = T
-_present(::AbstractArray{Union{Missing, T}}) where {T} = T
 @noinline _has_gap(name) = throw(
     ArgumentError(
         "there is a missing value in the $name. Only a series that a filter " *
