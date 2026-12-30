@@ -1449,6 +1449,8 @@ const _REACTANT_BROKEN = (
         "StochasticVolatility() log likelihood",
         "observe(INGARCH(1, 1), Poisson) from a history",
         "observe(link(AR(1), exp), Poisson) with latent draws",
+        "AR(6) log likelihood, history and input that can hold missing",
+        "observe(link(AR(6), exp), Poisson), draws that can hold missing",
         "GARCH(1, 1) log likelihood, all fitted",
     ),
     "Reactant has no `x^n` for a negative `n` known only at run time, and " *
@@ -1487,6 +1489,7 @@ const _REACTANT_BROKEN = (
         "LocalLevelModel Kalman log likelihood, noise per step",
         "LocalLevelModel Kalman log likelihood, noise per step, missing",
         "add(IntegratedRandomWalk(2), WhiteNoise()) Kalman log likelihood",
+        "BasicStructuralModel(12) Kalman, start that can hold missing",
         "LocalLinearTrendModel Kalman forecast",
         "LocalLevelModel Kalman forecast",
         "AR(1) Kalman log likelihood near the edge of its stationary set",
