@@ -80,6 +80,12 @@ end
 
 # Julia can work out parts of a block in a constant global at compile time.
 const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
+const _GLOBAL_SERIES = sin.(1:20)
+const _GLOBAL_PAST = cos.(1:2)
+function _global_loglik(x, block)
+    θ = transform(as(parameter_space(block)), x)
+    return logpdf(block(θ; history = _GLOBAL_PAST), _GLOBAL_SERIES)
+end
 
 # A spectral density that holds one of the values differentiated.
 function _hsgp_density(x, rest...)
@@ -389,6 +395,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scenario!(
         "Differencing(2) simulate and invert",
         x -> _difference(x, Differencing(2)), randn(rng, T)
+    )
+    scenario!(
+        "ARIMA(2, 0, 0) of a series and a history in constant globals",
+        x -> _global_loglik(x, ARIMA(2, 0, 0)), [0.3, -0.2, 0.1]
     )
     u = randn(rng, T)
     quiet = AR(2; noise = false)

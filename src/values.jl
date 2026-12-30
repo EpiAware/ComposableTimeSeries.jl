@@ -87,9 +87,13 @@ _draws_of(ε::NamedTuple, k) = get(ε, k, ())
 # derivative and no error, whatever it holds. Such an array from the user
 # becomes one with a single type of number here. `convert` to an `Array` is
 # never wrong on any backend, where a comprehension or a broadcast can fail.
+# Without `@constprop :none` Julia does not inline a call on a global constant,
+# and Enzyme then needs runtime activity.
 _plain(x, name) = x
 _plain(x::Union{Tuple, NamedTuple}, name) = map(v -> _plain(v, name), x)
-@inline function _plain(x::AbstractArray{T}, name) where {T}
+Base.@constprop :none @inline function _plain(
+        x::AbstractArray{T}, name
+    ) where {T}
     isconcretetype(T) && return x
     any(ismissing, x) && _has_gap(name)
     # The type without `Missing`. Mooncake can crash on `nonmissingtype`.
@@ -114,10 +118,14 @@ end
 
 # == history ==
 
-# The history with an entry for every block, `nothing` for one left out.
-_attach_history(model, ::Union{Nothing, Tuple{}}) = nothing
+# The history with an entry for every block, `nothing` for one left out. The
+# entries are found first, which Julia does as it compiles for a constant
+# history. Enzyme otherwise needs runtime activity.
 _attach_history(model, history) =
-    _full_history(model, _plain(history, "history"))
+    _plain(_route_history(model, history), "history")
+
+_route_history(model, ::Union{Nothing, Tuple{}}) = nothing
+_route_history(model, history) = _full_history(model, history)
 
 _full_history(block, history) = history
 _full_history(m::Union{Replicate, Loaded, Observed}, history) =
@@ -130,7 +138,7 @@ function _full_history(s::Sum, history::NamedTuple)
         haskey(history, k) || _has_history(nhistory(b)) || return nothing
         haskey(history, k) ||
             throw(ArgumentError("no entry `$k` in the history of the sum"))
-        return _attach_history(b, history[k])
+        return _route_history(b, history[k])
     end
 end
 
@@ -141,7 +149,7 @@ _spread(blocks, history) = _spread(blocks, (history,))
 function _spread(blocks, history::Tuple)
     if length(history) == length(blocks)
         _check_all_unused(blocks, history)
-        return map(_attach_history, blocks, history)
+        return map(_route_history, blocks, history)
     end
     n = count(b -> _has_history(nhistory(b)), blocks)
     n == length(history) || throw(
@@ -177,7 +185,7 @@ _place(::Tuple{}, ::Tuple{}) = ()
 function _place(blocks, history)
     b, rest = first(blocks), Base.tail(blocks)
     _has_history(nhistory(b)) || return (nothing, _place(rest, history)...)
-    h = _attach_history(b, first(history))
+    h = _route_history(b, first(history))
     return (h, _place(rest, Base.tail(history))...)
 end
 _has_history(n::Integer) = n > 0
