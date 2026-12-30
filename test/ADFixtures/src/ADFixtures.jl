@@ -43,7 +43,8 @@ using TransformVariables: as, asℝ, asℝ₊, as𝕀, dimension, transform,
     transform_and_logjac
 
 export scenarios, backends, broken_scenario_names,
-    backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios, reference_skip_scenarios,
+    reactant_broken_scenarios
 
 _diagonal(v, n) = [i == j ? v : 0.0 for i in 1:n, j in 1:n]
 
@@ -1424,6 +1425,104 @@ Per-backend broken scenarios, as `backend => Dict(scenario => reason)`, for
 example `Dict("Enzyme reverse" => Dict("AR" => "needs runtime activity"))`.
 """
 backend_broken_scenarios() = Dict{String, Dict{String, String}}()
+
+const _REACTANT_BROKEN = (
+    "Distributions.jl takes no traced number as a parameter" => (
+        "AR(2) log likelihood",
+        "MA(2) log likelihood",
+        "RandomWalk log likelihood",
+        "AR(3; stationary = true) log likelihood",
+        "MA(2; invertible = true) log likelihood",
+        "AR(2) log likelihood with input and history",
+        "custom AR(2) with inverse log likelihood",
+        "DummySeasonal(4) log likelihood",
+        "ETS(:A, :Ad, :N) log likelihood",
+        "ETS(:A, :Ad, :A; period = 4) log likelihood",
+        "observe(link(HSGP, exp), Poisson) log likelihood",
+        "SeasonalAR(2, 4) log likelihood",
+        "SeasonalMA(1, 4) log likelihood",
+        "regress(MA(1), Covariates(2; max_lag = 1)) log likelihood",
+        "observe(link(AR(1), exp), Poisson) log likelihood",
+        "observe(INGARCH(2, 1), Poisson) log likelihood",
+        "observe(INGARCH(1, 2; loglinear = true), Poisson) log likelihood",
+        "observe(GARCH(1, 1), Normal) log likelihood",
+        "StochasticVolatility() log likelihood",
+        "observe(INGARCH(1, 1), Poisson) from a history",
+        "observe(link(AR(1), exp), Poisson) with latent draws",
+        "GARCH(1, 1) log likelihood, all fitted",
+    ),
+    "Reactant has no `x^n` for a negative `n` known only at run time, and " *
+        "Distributions.jl takes no traced number as a parameter" => (
+        "StateSpaceGP(Matern52Kernel()) simulate at length scale 0.3",
+        "StateSpaceGP(Matern52Kernel()) simulate at length scale 10000.0",
+        "StateSpaceGP(Matern32Kernel()) simulate",
+        "StateSpaceGP(Matern32Kernel()) Kalman log likelihood",
+        "StateSpaceGP(Matern52Kernel()) simulate",
+        "StateSpaceGP(Matern52Kernel()) Kalman log likelihood",
+        "add(StateSpaceGP(Matern32Kernel()), WhiteNoise()) Kalman log " *
+            "likelihood from its stationary state",
+    ),
+    "Distributions.jl scores no traced number, here under a prior" => (
+        "ARIMA(1, 1, 1) InferenceAdapters log density",
+        "ARIMA(1, 1, 1) Wren log density",
+        "HSGP Poisson Wren log density",
+        "RandomWalk() as a part of a Wren model",
+        "RandomWalk() with its steps as a part of a Wren model",
+        "LocalTrend() with its steps as a part of a Wren model",
+        "AR(2) from its own spread as a part of a Wren model",
+        "replicate(RandomWalk(), 2) with a scale each as a part of a Wren " *
+            "model",
+        "ARIMA(2, 1, 0; stationary = true) as a part of a Wren model",
+        "add(RandomWalk(), HSGP) as a part of a Wren model",
+        "chain(RandomWalk(), Changepoints) as a part of a Wren model",
+        "link(add(RandomWalk(), HSGP), softplus) as a part of a Wren model",
+    ),
+    "Reactant cannot join matrices along two dimensions" => (
+        "BasicStructuralModel(4) statespace",
+        "LocalLevelModel Kalman log likelihood",
+        "BasicStructuralModel(4) Kalman log likelihood",
+        "BasicStructuralModel(12) Kalman log likelihood",
+        "add(ar = AR(2), irregular = WhiteNoise()) Kalman log likelihood",
+        "BasicStructuralModel(4) Kalman InferenceAdapters reconstruct",
+        "LocalLevelModel Kalman log likelihood, noise per step",
+        "LocalLevelModel Kalman log likelihood, noise per step, missing",
+        "add(IntegratedRandomWalk(2), WhiteNoise()) Kalman log likelihood",
+        "LocalLinearTrendModel Kalman forecast",
+        "LocalLevelModel Kalman forecast",
+        "AR(1) Kalman log likelihood near the edge of its stationary set",
+        "DynamicFactorModel(4, 2) Kalman log likelihood from its stationary " *
+            "state",
+    ),
+    "the Kalman filter branches on values" => (
+        "VAR(2, 1) Kalman log likelihood, missing",
+        "VAR(2, 1) Kalman log likelihood",
+        "DynamicFactorModel(4, 2) Kalman log likelihood",
+        "LocalLevelModel Kalman log likelihood, all fitted",
+    ),
+    "Reactant cannot index or reverse some arrays with no elements" => (
+        "link(ARIMA(1,0,0), exp) log likelihood",
+        "replicate(ARIMA(1,1,0), 3) log likelihood",
+        "DynamicFactorModel(4, 2) simulate",
+        "VARIMA(2, 1, 1, 1) forecast",
+        "link(ARIMA(1, 0, 1), exp) forecast from a fitted history",
+        "regress(ARIMA(1, 0, 1), Covariates(2)) forecast from a fitted history",
+    ),
+    "Reactant has no `map` whose results are arrays" => (
+        "replicate(HSGP(PeriodicKernel()), 2) with a length scale each",
+    ),
+    "the density captures the traced vector itself" => (
+        "HSGP with a parameter in its density",
+        "chain(HSGP, Differencing(1)) with a parameter in its density",
+    ),
+)
+
+@doc raw"""
+Scenarios that stop with an error when Reactant compiles them, as
+`name => reason`, for `test/reactant/scenarios.jl`.
+"""
+reactant_broken_scenarios() = Dict(
+    name => why for (why, names) in _REACTANT_BROKEN for name in names
+)
 
 @doc raw"""
 Per-backend scenarios too unstable to run at all, in the same shape, with the
