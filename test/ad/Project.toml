@@ -13,6 +13,7 @@ EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 FiniteDifferences = "26cc04aa-876d-5657-8c51-4c34ba976000"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+InferenceAdapters = "5e8eedcd-c207-4489-816b-82c33c576628"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
@@ -28,6 +29,7 @@ ComposedDistributions = {rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1", url =
 ConvolvedDistributions = {rev = "50dd8aceaec2e9a1fd80be0920699bbb970940a7", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 EpiAwareADTools = {rev = "4eb299bccca1b96082b67c0f47968eb772e5c699", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "3997689fd3c72a1757cfa03c8ff10edfbc2a86bc", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+InferenceAdapters = {rev = "35972a192750d51a9940e549ff70b1b739bfb71f", url = "https://github.com/EpiAware/DistributionsInference.jl"}
 
 [compat]
 ADTypes = "1"
@@ -42,6 +44,7 @@ EpiAwareADTools = "0.2.5"
 EpiAwarePackageTools = "0.6"
 FiniteDifferences = "0.12"
 ForwardDiff = "0.10, 1"
+InferenceAdapters = "0.1"
 Mooncake = "0.5"
 ReverseDiff = "1"
 Test = "1"

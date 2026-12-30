@@ -14,6 +14,7 @@ using ChangesOfVariables: ChangesOfVariables, with_logabsdet_jacobian
 using ComposableTimeSeries: BoundModel, Chain, Link, Loaded, Observed,
     Regression, Replicate, Sum, _ladj, blocks
 using Distributions: ArrayLikeVariate
+using EpiAwareADTools: nondifferentiable
 using InverseFunctions: InverseFunctions, inverse
 
 # A function applied to each value of a series.
@@ -48,7 +49,9 @@ _has_link(::Link) = true
 _has_link(b::Union{Chain, Sum}) = any(_has_link, values(b.blocks))
 _has_link(b::Union{Replicate, Regression, Loaded}) = _has_link(b.block)
 
-# Bounded noise would bound the series.
+# Bounded noise would bound the series. Only a comparison uses the ends, but
+# ReverseDiff records them, and an infinite one makes the gradient of the scale
+# `NaN`, so the check is not differentiated.
 _check_noise(::Nothing, θ) = nothing
 function _check_noise(noise, θ)
     dist = noise(θ)
@@ -65,7 +68,7 @@ function _to_unconstrained(d::BoundModel)
                 "its latent draws and condition on the observations"
         )
     )
-    _check_noise(d.noise, d.θ)
+    nondifferentiable(() -> _check_noise(d.noise, d.θ))()
     return _unlink(reverse(blocks(d.model)))
 end
 
