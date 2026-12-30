@@ -1,9 +1,10 @@
 @testsnippet Formulas begin
-    using ComposableFormulas: predictor, priors
+    using ComposableFormulas: predictor
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, DummySeasonal, HSGP, IntegratedRandomWalk,
         LocalTrend, MA, RandomWalk, WhiteNoise, add, chain, simulate
     using Distributions: Normal, Uniform, logpdf, median
+    using InferenceAdapters: priors, uncertain
     using KernelFunctions: Matern32Kernel
     using StatsModels: @formula, coefnames
 
@@ -36,7 +37,7 @@ end
     R = predictor(@formula(mu ~ 0 + trend(week)), weeks)
     @test R((; trend = (; φ = [0.6, -0.3], σ = 0.7, z))) ≈
         centred(simulate(AR(2), (φ = [0.78, -0.3], σ = 0.7), z))
-    @test priors(R).trend.φ == fill(Uniform(-1, 1), 2)
+    @test priors(R).trend.φ == Uniform(-1, 1)
 
     trend = HSGP(Matern32Kernel(); m = 4, n = 6)
     θ = (ℓ = 2.0, σ = 1.3, β = z[1:4])
@@ -109,7 +110,6 @@ end
     σ = [0.4, 1.5]
     trend = RandomWalk()
     paths = apart(trend, :σ)
-    @test size(priors(paths).trend_age.σ) == (2,)
     walks = (@inferred paths((; trend_age = (; σ, z = many))))
     @test walks[1, :] ≈ centred(cumsum(0.4 .* z))
     @test walks[2, :] ≈ centred(cumsum(1.5 .* reverse(z)))
@@ -194,9 +194,9 @@ end
     [Formulas] begin
     using InferenceAdapters: logdensity, reconstruct_rows, to_logdensity
     trend = RandomWalk()
-    R = predictor(
-        @formula(mu ~ 1 + trend(week)), weeks;
-        priors = (; trend = (; σ = Uniform(0, 2)))
+    R = uncertain(
+        predictor(@formula(mu ~ 1 + trend(week)), weeks),
+        (:trend, :σ) => Uniform(0, 2)
     )
     x = vcat(0.3, 0.7, z)
     @test (@inferred reconstruct_rows(R, x)) ==
@@ -242,11 +242,20 @@ end
 @testitem "Changepoints in a formula have a timing prior" setup =
     [Formulas] begin
     using ComposableTimeSeries: Changepoints, changepoint_timing
+    using InferenceAdapters: logdensity, to_logdensity
     steps = Changepoints(6; every = 5)
     trend = chain(RandomWalk(), steps)
+    R = uncertain(
+        predictor(@formula(mu ~ 1 + trend(week)), weeks),
+        (:trend, :σ) => Uniform(0, 2)
+    )
+    delay = [0.1, 0.2, 0.4, 0.2, 0.1]
+    fit = to_logdensity(R, zeros(6); loglik = (μ, y) -> 0.0)
+    @test logdensity(fit, vcat(0.3, 0.7, delay, [0.5, -1.2])) ≈
+        logpdf(Normal(), 0.3) + log(1 / 2) +
+        logpdf(changepoint_timing(steps), reshape(delay, 5, 1)) +
+        logpdf(Normal(), 0.5) + logpdf(Normal(), -1.2)
     f = @formula(mu ~ 1 + (trend(week) | age))
-    @test priors(predictor(f, ages)).trend_age.delay ==
-        changepoint_timing(steps)
     @test_throws "`delay`, which is a matrix" predictor(
         f, ages; separate = (; trend_age = :delay)
     )
