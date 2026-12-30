@@ -178,8 +178,9 @@ function _hold!(y, b, x, delay)
     y[:, 1:lead] .= view(x, :, 1:1)
     near = 1:(min_distance - 1)
     # The share of its change that each window, a row, has made by each step.
-    gone = Recurrence([1])(; add = permutedims(delay)) ./
-        vec(sum(delay; dims = 1))
+    # The kernel has to be on the device that `delay` is on.
+    running = Recurrence(fill!(similar(delay, 1), 1))
+    gone = running(; add = permutedims(delay)) ./ vec(sum(delay; dims = 1))
     left = similar(x, T, rows, every)
     for w in 1:windows
         from, to = view(x, :, w:w), view(x, :, (w + 1):(w + 1))
