@@ -13,7 +13,7 @@ The weeks to forecast go in `levels`, so that each walk covers them too.
 using ComposableFormulas: predictor
 using ComposableTimeSeries: RandomWalk
 using Distributions: Exponential, Poisson, logpdf
-using InferenceAdapters: from_inference, to_wren
+using InferenceAdapters: @uncertain, from_inference, to_wren
 using StatsModels: @formula
 using Wren: Wren
 using ADTypes: AutoForwardDiff
@@ -24,9 +24,11 @@ trend = RandomWalk()
 rows(weeks) = [(; week, place) for week in weeks for place in ("north", "south")]
 rate = predictor(
     @formula(log(cases) ~ 1 + place + (trend(week) | place)), rows(1:20);
-    levels = rows(1:24),
-    priors = (; trend_place = (; σ = Exponential(0.2)))
+    levels = rows(1:24)
 )
+rate = @uncertain rate begin
+    trend_place.σ ~ Exponential(0.2)
+end
 nothing # hide
 ```
 
@@ -87,9 +89,11 @@ With `separate`, each place has a `σ` of its own.
 ```@example formula
 own = predictor(
     @formula(log(cases) ~ 1 + place + (trend(week) | place)), rows(1:20);
-    levels = rows(1:24), separate = (; trend_place = :σ),
-    priors = (; trend_place = (; σ = Exponential(0.2)))
+    levels = rows(1:24), separate = (; trend_place = :σ)
 )
+own = @uncertain own begin
+    trend_place.σ ~ Exponential(0.2)
+end
 truth = (
     intercept = 3.5, coef = [0.0],
     trend_place = (σ = [0.05, 0.4], z = randn(Xoshiro(1), 2, 24)),
