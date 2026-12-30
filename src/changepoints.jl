@@ -31,8 +31,8 @@ It holds positive weights for the change to happen at each step, and only their
 sizes relative to each other matter, as each column is divided by its sum.
 Weight on several steps gives a gradual change over them, which is what makes
 the step of a change something a gradient can move.
-Its prior is [`changepoint_timing`](@ref), which a formula always uses, and
-`to_wren` and `to_turing` use unless they are given another.
+Its prior is [`changepoint_timing`](@ref), which a formula, `to_wren` and
+`to_turing` use unless they are given another.
 
 It has no noise and no inverse, so a model with one has no likelihood of its
 own.
@@ -213,8 +213,8 @@ When `min_distance` is `every`, a change is never earlier in its window than the
 one before, so later windows tend to change late, and the prior is that for a
 `min_distance` of one step less.
 
-A formula always uses this prior, and `to_wren` and `to_turing` use it unless
-they are given another for `delay`.
+A formula, `to_wren` and `to_turing` use this prior unless they are given
+another for `delay`.
 In a model of your own, build it once outside the model and pass it in.
 
 # Arguments
