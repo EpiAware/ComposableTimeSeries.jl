@@ -184,6 +184,15 @@ function _latent_counts(x, model, k)
     return logpdf(model(θ; latent = ε), k) - sum(abs2, ε) / 2
 end
 
+# Values of the parameters of a formula, off the point where a fit starts.
+function _formula_point(R)
+    x = reduce(
+        vcat, vec(collect(row.value))
+            for row in InferenceAdapters.parameter_rows(R)
+    )
+    return x .+ 0.1 .* sin.(eachindex(x))
+end
+
 # The arrays of the given sizes that `x` holds end to end.
 _split(x) = ()
 @inline function _split(x, size, sizes...)
@@ -1283,11 +1292,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 ),
             )
         R = predictor(formula, weeks; separate)
-        rows = InferenceAdapters.parameter_rows(R)
-        x = reduce(vcat, vec(collect(row.value)) for row in rows)
         scenario!(
             "$name $how", (x, R) -> sum(abs2, reconstruct_rows(R, x)),
-            x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
+            _formula_point(R), R; prepare = true
         )
     end
     own = ARIMA(2, 1, 0; stationary = true)
@@ -1295,14 +1302,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         @formula(log(R) ~ 1 + (own(week) | place)), weeks;
         separate = (; own_place = (:σ, :φ))
     )
-    x = reduce(
-        vcat, vec(collect(row.value))
-            for row in InferenceAdapters.parameter_rows(R)
-    )
     scenario!(
         "ARIMA(2, 1, 0; stationary = true) with values for each group",
         (x, R) -> sum(abs2, reconstruct_rows(R, x)),
-        x .+ 0.1 .* sin.(eachindex(x)), R; prepare = true
+        _formula_point(R), R; prepare = true
+    )
+    walk_in = RandomWalk()
+    levelled = predictor(
+        @formula(log(R) ~ 1 + place + (walk_in(week) | place)), weeks
+    )
+    scenario!(
+        "RandomWalk() for each group of a formula, with a coefficient",
+        (x, R) -> sum(abs2, reconstruct_rows(R, x)),
+        _formula_point(levelled), levelled; prepare = true
     )
     # Every array fitted at once, as a gradient can be right for each alone.
     function fitted!(name, f, arrays...)
