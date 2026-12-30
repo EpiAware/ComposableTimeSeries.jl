@@ -120,20 +120,21 @@ end
 
 # The history with an entry for every block, `nothing` for one left out. The
 # entries are found first, which Julia does as it compiles for a constant
-# history. Enzyme otherwise needs runtime activity.
-_attach_history(model, history) =
+# history. Enzyme needs runtime activity for a constant array that a call
+# returns, so every function here that passes on the history has `@inline`.
+@inline _attach_history(model, history) =
     _plain(_route_history(model, history), "history")
 
 _route_history(model, ::Union{Nothing, Tuple{}}) = nothing
-_route_history(model, history) = _full_history(model, history)
+@inline _route_history(model, history) = _full_history(model, history)
 
 _full_history(block, history) = history
-_full_history(m::Union{Replicate, Loaded, Observed}, history) =
+@inline _full_history(m::Union{Replicate, Loaded, Observed}, history) =
     _full_history(m.block, history)
-_full_history(c::Chain, history) = _spread(c.blocks, history)
-_full_history(r::Regression, history) =
+@inline _full_history(c::Chain, history) = _spread(c.blocks, history)
+@inline _full_history(r::Regression, history) =
     _spread((r.block, r.covariates), history)
-function _full_history(s::Sum, history::NamedTuple)
+@inline function _full_history(s::Sum, history::NamedTuple)
     return map(s.blocks, NamedTuple{keys(s.blocks)}(keys(s.blocks))) do b, k
         haskey(history, k) || _has_history(nhistory(b)) || return nothing
         haskey(history, k) ||
@@ -145,8 +146,8 @@ end
 # A tuple with an entry for every block, or for every block with a history. The
 # history of a single block with one can be given alone, unless it is a tuple
 # itself, as for a regression, which would read as one entry for each block.
-_spread(blocks, history) = _spread(blocks, (history,))
-function _spread(blocks, history::Tuple)
+@inline _spread(blocks, history) = _spread(blocks, (history,))
+@inline function _spread(blocks, history::Tuple)
     if length(history) == length(blocks)
         _check_all_unused(blocks, history)
         return map(_route_history, blocks, history)

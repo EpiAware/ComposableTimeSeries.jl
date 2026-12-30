@@ -80,12 +80,14 @@ end
 
 # Julia can work out parts of a block in a constant global at compile time.
 const _GLOBAL_HSGP = HSGP(Matern32Kernel(); m = 12, n = 50)
-const _GLOBAL_SERIES = sin.(1:20)
+const _GLOBAL_SERIES = 1 .+ sin.(1:20) ./ 2
 const _GLOBAL_PAST = cos.(1:2)
-function _global_loglik(x, block)
+function _loglik_after(x, block, y, h)
     θ = transform(as(parameter_space(block)), x)
-    return logpdf(block(θ; history = _GLOBAL_PAST), _GLOBAL_SERIES)
+    return logpdf(block(θ; history = h), y)
 end
+_global_loglik(x, block) =
+    _loglik_after(x, block, _GLOBAL_SERIES, _GLOBAL_PAST)
 
 # A spectral density that holds one of the values differentiated.
 function _hsgp_density(x, rest...)
@@ -406,13 +408,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         x -> _difference(x, Differencing(2)), randn(rng, T)
     )
     scenario!(
-        "ARIMA(2, 0, 0) of a series and a history in constant globals",
-        x -> _global_loglik(x, ARIMA(2, 0, 0)), [0.3, -0.2, 0.1]
+        "AR(2) with two links of a series and a history in constant globals",
+        x -> _global_loglik(x, link(link(AR(2), exp), log1p)), [0.3, -0.2, 0.1]
     )
     scenario!(
-        "ARIMA(2, 0, 0) log likelihood with history",
-        (x, y, h) -> _loglik_given(x, ARIMA(2, 0, 0), y, nothing, h),
-        [0.3, -0.2, 0.1], y, cos.(1:2)
+        "link(AR(2), exp) log likelihood with history",
+        (x, y, h) -> _loglik_after(x, link(AR(2), exp), y, h),
+        [0.3, -0.2, 0.1], exp.(y), cos.(1:2)
     )
     u = randn(rng, T)
     quiet = AR(2; noise = false)
