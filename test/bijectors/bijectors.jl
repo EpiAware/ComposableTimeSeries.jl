@@ -66,3 +66,28 @@
         AR(1)(θ; length = 5, noise = θ -> Exponential(θ.σ))
     )
 end
+
+@testitem "ReverseDiff takes the scale of the noise of a sampled series" begin
+    using Bijectors: Bijectors
+    using Bijectors.VectorBijectors: from_linked_vec, with_logabsdet_jacobian
+    using ComposableTimeSeries: AR, link
+    using Distributions: TDist, logpdf
+    using ForwardDiff: ForwardDiff
+    using ReverseDiff: ReverseDiff
+
+    model = link(AR(2), exp)
+    # The ends of this noise are the scale times an infinite number.
+    noise = θ -> θ.σ * TDist(5)
+    z = cos.(1:20)
+    function density(x)
+        d = model((φ = x[1:2], σ = exp(x[3])); length = length(z), noise)
+        y, lj = with_logabsdet_jacobian(from_linked_vec(d), z)
+        return logpdf(d, y) + lj
+    end
+    x, start = [0.3, -0.2, 0.1], [0.1, 0.1, -0.5]
+    expected = ForwardDiff.gradient(density, x)
+    @test ReverseDiff.gradient(density, x) ≈ expected
+    # A compiled tape replays at values other than those it was made from.
+    tape = ReverseDiff.compile(ReverseDiff.GradientTape(density, start))
+    @test ReverseDiff.gradient!(tape, x) ≈ expected
+end
