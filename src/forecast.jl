@@ -70,8 +70,11 @@ function _forecast(
         ArgumentError("`ε0` draws a filtered state; bind a filter to use it")
     )
     _check_fixed(operators)
-    state = _end_state(model, θ, y, input, history, operators)
-    return _simulate(model, θ, ε, future, state, operators)
+    series = _plain(y, "series")
+    state = _end_state(model, θ, series, input, history, operators)
+    return _simulate(
+        model, θ, _plain(ε, "draws"), _plain(future, "input"), state, operators
+    )
 end
 function _forecast(::Nothing, ::Observed, args...)
     throw(
@@ -127,10 +130,12 @@ forecast(d, [1, 0, 2], zeros(2), [0.5, 0.9])
     o = d.model
     _check_fixed(d.operators)
     state = _observed_state(
-        o.block, d.θ, y, d.latent, d.input, d.history, d.operators
+        o.block, d.θ, _plain(y, "series"), d.latent, d.input, d.history,
+        d.operators
     )
     return _simulate_observed(
-        o.block, o, d.θ, ε, u, input, state, d.operators
+        o.block, o, d.θ, _plain(ε, "draws"), _plain(u, "uniform draws"),
+        _plain(input, "input"), state, d.operators
     )
 end
 

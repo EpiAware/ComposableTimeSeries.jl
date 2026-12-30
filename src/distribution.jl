@@ -77,6 +77,10 @@ its state over such a step.
 [The GeneralisedFilters page](@ref extension-generalised-filters) has an
 example.
 
+With Enzyme.jl, an array whose elements have no single type of number, such as
+`Vector{Real}`, needs `set_runtime_activity`, or converting with `Float64.(x)`
+before the gradient.
+
 In a Turing.jl model, `y ~ model(θ; length)` samples the series, as [the
 Bijectors page](@ref extension-bijectors) shows.
 
@@ -130,8 +134,10 @@ true
     _check_priors(priors, θ)
     ops = operators === nothing ? build(model, θ) : operators
     return _bound(
-        _variate(model), model, θ, _steps(length, input), noise, input,
-        _attach_history(model, history), filter, cov, mean, ops, nothing, priors
+        _variate(model), model, θ, _steps(length, input), noise,
+        _plain(input, "input"), _attach_history(model, history), filter,
+        _plain(cov, "initial covariance"), _plain(mean, "initial mean"), ops,
+        nothing, priors
     )
 end
 
@@ -198,9 +204,9 @@ The other keywords are as for a model without observations.
     _check_priors(priors, θ)
     ops = operators === nothing ? build(o.block, θ) : operators
     return _bound(
-        _variate(o.block), o, θ, _steps(length, input), nothing, input,
-        _attach_history(o, history), nothing, nothing, nothing, ops, latent,
-        priors
+        _variate(o.block), o, θ, _steps(length, input), nothing,
+        _plain(input, "input"), _attach_history(o, history), nothing, nothing,
+        nothing, ops, _plain(latent, "latent draws"), priors
     )
 end
 
@@ -247,8 +253,8 @@ _nseries(s::Sum) = _nseries(first(s.blocks))
     )
     _check_scored(d.n, y)
     return _logpdf(
-        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
-        d.operators, d.latent, d.cov, d.mean
+        d.filter, d.model, d.θ, _plain(y, "series"), d.noise, d.input,
+        d.history, d.operators, d.latent, d.cov, d.mean
     )
 end
 @inline function Distributions.logpdf(
@@ -256,8 +262,8 @@ end
     )
     _check_scored(d.n, y)
     return _logpdf(
-        d.filter, d.model, d.θ, y, d.noise, d.input, d.history,
-        d.operators, d.latent, d.cov, d.mean
+        d.filter, d.model, d.θ, _plain(y, "series"), d.noise, d.input,
+        d.history, d.operators, d.latent, d.cov, d.mean
     )
 end
 
