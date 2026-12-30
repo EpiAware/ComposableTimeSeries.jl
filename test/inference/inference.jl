@@ -239,3 +239,41 @@ end
         end
     end
 end
+
+@testitem "The user's own prior on the weights of an HSGP is theirs to see" begin
+    using ComposableTimeSeries
+    using ComposableTimeSeries: HSGP, simulate
+    using Distributions: Exponential, Normal, logpdf
+    using InferenceAdapters: logdensity, parameter_rows, priors, to_logdensity,
+        uncertain
+    using KernelFunctions: Matern32Kernel
+
+    gp = HSGP(Matern32Kernel(); m = 3, n = 10)
+    θ = (; ℓ = 2.0, σ = 1.0, β = zeros(3))
+    y = sin.(1:10)
+    loglik(d, y) =
+        sum(logpdf.(Normal.(simulate(d.model, d.θ, nothing), 1), y))
+    given = gp(θ; priors = (; σ = Exponential(1), β = Normal(0, 3)))
+    names = [Symbol("β[$i]") for i in 1:3]
+    listed(d) = sprint(show, MIME("text/plain"), priors(d))
+    @test occursin("β[2] ~ Normal(0.0, 3.0)", listed(given))
+    @test !occursin("default", listed(given))
+    # A value without a prior is known.
+    @test !haskey(first(parameter_rows(given)), :default)
+
+    x, β = [0.8, 0.3, -0.2, 0.4], [0.3, -0.2, 0.4]
+    score(sd) = loglik(gp((; ℓ = 2.0, σ = 0.8, β)), y) +
+        logpdf(Exponential(1), 0.8) + sum(logpdf.(Normal(0, sd), β))
+    @test logdensity(to_logdensity(given, y; loglik), x) ≈ score(3)
+    changed = uncertain(given, (names .=> Normal(0, 0.5))...)
+    @test logdensity(to_logdensity(changed, y; loglik), x) ≈ score(0.5)
+    # Whoever chose it, a fit cannot leave the prior of the weights out.
+    for d in (given, changed)
+        @test_throws ["part of the model", "β[1]"] to_logdensity(
+            d, y; loglik, priors = false
+        )
+    end
+    held = uncertain(given, (names .=> β)...)
+    @test logdensity(to_logdensity(held, y; loglik, priors = false), [0.8]) ≈
+        loglik(gp((; ℓ = 2.0, σ = 0.8, β)), y)
+end
