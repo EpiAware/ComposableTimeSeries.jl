@@ -280,12 +280,20 @@ end
     @test Set(model_priors(E)) == Set(
         Symbol.(
             [
-                "trend.z", "curve_age.β", "held.delay", "held.z", "smooth.z",
+                "trend.z", "curve_age.β", "held.z", "smooth.z",
             ]
         )
     )
-    walk = predictor(@formula(mu ~ 1 + trend(week)), weeks)
-    @test_throws ["part of the model", "trend.z"] to_logdensity(
-        walk, zeros(6); loglik = (μ, y) -> -sum(abs2, μ .- y), priors = false
-    )
+    # A fit without priors cannot place these draws. Those of `held` are its
+    # steps, as the timing of its changepoints has a prior that can be left out.
+    for (f, name) in (
+            (@formula(mu ~ 1 + trend(week)), "trend.z"),
+            (@formula(mu ~ 1 + held(week)), "held.z"),
+            (@formula(mu ~ 1 + (curve(week) | age)), "curve_age.β"),
+        )
+        @test_throws ["part of the model", name] to_logdensity(
+            predictor(f, ages), zeros(12); loglik = (μ, y) -> 0.0,
+            priors = false
+        )
+    end
 end
