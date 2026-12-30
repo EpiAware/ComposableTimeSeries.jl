@@ -81,11 +81,43 @@ _draws_of(ε, k) = ()
 _draws_of(::Nothing, k) = nothing
 _draws_of(ε::NamedTuple, k) = get(ε, k, ())
 
+# == arrays without one type of number ==
+
+# Enzyme copies an array of `Union{Missing, Float64}` or of `Real` with a wrong
+# derivative and no error, whatever it holds. Such an array from the user
+# becomes one with a single type of number here. `convert` to an `Array` is
+# never wrong on any backend, where a comprehension or a broadcast can fail.
+_plain(x, name) = x
+_plain(x::Union{Tuple, NamedTuple}, name) = map(v -> _plain(v, name), x)
+@inline function _plain(x::AbstractArray{T}, name) where {T}
+    isconcretetype(T) && return x
+    any(ismissing, x) && _has_gap(name)
+    # The type without `Missing`. Mooncake can crash on `nonmissingtype`.
+    S = typeintersect(T, Number)
+    isconcretetype(S) && T <: Union{Missing, S} && return convert(Array{S}, x)
+    # The numbers can be those of a backend, such as dual numbers.
+    P = mapreduce(typeof, promote_type, x; init = Bool)
+    P <: Number && isconcretetype(P) || _not_numbers(P, name)
+    return convert(Array{P}, x)
+end
+@noinline _has_gap(name) = throw(
+    ArgumentError(
+        "there is a missing value in the $name. Only a series that a filter " *
+            "scores can have one"
+    )
+)
+@noinline _not_numbers(P, name) = throw(
+    ArgumentError(
+        "the elements of the $name have no common type of number, but `$P`"
+    )
+)
+
 # == history ==
 
 # The history with an entry for every block, `nothing` for one left out.
 _attach_history(model, ::Union{Nothing, Tuple{}}) = nothing
-_attach_history(model, history) = _full_history(model, history)
+_attach_history(model, history) =
+    _full_history(model, _plain(history, "history"))
 
 _full_history(block, history) = history
 _full_history(m::Union{Replicate, Loaded, Observed}, history) =

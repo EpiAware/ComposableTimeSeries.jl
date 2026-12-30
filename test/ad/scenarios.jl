@@ -322,3 +322,54 @@ end
         @test slope ≈ gradient(f, AutoForwardDiff(), x)
     end
 end
+
+# With an array of `Real` the numbers have no type that Enzyme knows, so it may
+# refuse, but it must not give a wrong gradient. Not a scenario of the registry,
+# where a refusal would count as broken: refusing is right here.
+@testitem "Enzyme is right or refuses for an array of any real number" tags =
+    [:ad, :enzyme, :enzyme_forward, :enzyme_reverse] begin
+    using ComposableTimeSeries: AR, forecast, innovations, simulate
+    using ADFixtures: AutoForwardDiff, logpdf
+    using DifferentiationInterface: DifferentiationInterface, Constant
+    using Enzyme: Enzyme
+    θ(p) = (φ = p[1:6], σ = p[7])
+    any_real(x) = convert(Array{Real}, x)
+    function with_value(p, x)
+        z = any_real(x)
+        z[2] = x[2] + p[1]
+        return z
+    end
+    y, h = sin.(1:20), 0.3 .* cos.(1:6)
+    uses = (
+        "series" => ((p, y) -> logpdf(AR(6)(θ(p)), y), y),
+        "history" => ((p, h) -> logpdf(AR(6)(θ(p); history = h), y), h),
+        "history of a path" => (
+            (p, h) -> sum(abs2, simulate(AR(6), θ(p), y; history = h)), h,
+        ),
+        "series of innovations" => (
+            (p, y) -> sum(abs2, innovations(AR(6), θ(p), y)), y,
+        ),
+        "series of a forecast" => (
+            (p, y) -> sum(abs2, forecast(AR(6)(θ(p)), y, zeros(4))), y,
+        ),
+    )
+    p = [0.1, 0.05, 0.02, 0.03, 0.04, 0.01, 0.7]
+    gradient = DifferentiationInterface.gradient
+    enzyme(mode, f, x) =
+        Enzyme.gradient(mode, Enzyme.Const(f), p, Enzyme.Const(x))[1]
+    for (name, (f, x)) in uses, inside in (false, true)
+        g(p, x) = inside ? f(p, with_value(p, x)) : f(p, x)
+        data = inside ? x : any_real(x)
+        right = gradient(g, AutoForwardDiff(), p, Constant(data))
+        for mode in (Enzyme.Forward, Enzyme.Reverse)
+            with_activity = Enzyme.set_runtime_activity(mode)
+            @test collect(enzyme(with_activity, g, data)) ≈ right
+            strict = try
+                collect(enzyme(mode, g, data))
+            catch
+                nothing
+            end
+            @test strict === nothing || strict ≈ right
+        end
+    end
+end

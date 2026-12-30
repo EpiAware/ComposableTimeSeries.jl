@@ -46,7 +46,10 @@ round(marginal_loglikelihood(model, KalmanFilter(), [[0.1], [0.4]]); digits = 4)
         block::AbstractBlock, θ; cov = nothing, mean = nothing
     )
     _check_parameters(block, θ)
-    return _from_start(statespace(block, θ), block, θ, cov, mean)
+    return _from_start(
+        statespace(block, θ), block, θ, _plain(cov, "initial covariance"),
+        _plain(mean, "initial mean")
+    )
 end
 
 # The model of the state-space arrays `ss` from its initial state.

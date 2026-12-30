@@ -227,7 +227,9 @@ simulate(AR(1), θ, [0.0]; history = state)
     _check_parameters(block, θ, ε)
     ops = operators === nothing ? build(block, θ) : operators
     h = _attach_history(block, history)
-    return _record(block, θ, ε, input, h, ops, record)
+    return _record(
+        block, θ, _plain(ε, "draws"), _plain(input, "input"), h, ops, record
+    )
 end
 
 # The keyword functions forward to positional ones, which take the input,
@@ -296,7 +298,9 @@ innovations(AR(1), (φ = [0.5], σ = 1.0), [1.0, 0.5, 0.25])
     _check_parameters(block, θ)
     ops = operators === nothing ? build(block, θ) : operators
     h = _attach_history(block, history)
-    e, lj = _innovations(block, θ, y, input, h, ops)
+    e, lj = _innovations(
+        block, θ, _plain(y, "series"), _plain(input, "input"), h, ops
+    )
     return _in_range(e, lj)
 end
 
