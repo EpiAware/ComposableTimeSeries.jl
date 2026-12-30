@@ -109,8 +109,13 @@ end
 _row(name, value, prior, support) =
     (; name = Symbol(name), value, prior, support)
 
+# A bound model has only the priors that the user gave. The rows of a path can
+# have those of the model as well.
 function parameter_rows(d::BoundModel)
-    return _rows!(Any[], "", d.θ, parameter_space(d.model), d.priors)
+    rows = _rows!(Any[], "", d.θ, parameter_space(d.model), d.priors)
+    return map(rows) do row
+        row.prior === nothing ? row : (; row..., default = false)
+    end
 end
 
 # The estimated parameters that take their prior from their block, such as the
