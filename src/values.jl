@@ -181,13 +181,16 @@ _check_unused(b, history) =
             "for a regression, goes in a tuple: `(h,)`"
     )
 )
+# `_prepend` on its own lets Julia put the tuple together as it compiles. Enzyme
+# refuses a constant history in one put together as the code runs.
 _place(::Tuple{}, ::Tuple{}) = ()
-function _place(blocks, history)
+@inline function _place(blocks, history)
     b, rest = first(blocks), Base.tail(blocks)
-    _has_history(nhistory(b)) || return (nothing, _place(rest, history)...)
+    _has_history(nhistory(b)) || return _prepend(nothing, _place(rest, history))
     h = _route_history(b, first(history))
-    return (h, _place(rest, Base.tail(history))...)
+    return _prepend(h, _place(rest, Base.tail(history)))
 end
+@inline _prepend(x, rest::Tuple) = (x, rest...)
 _has_history(n::Integer) = n > 0
 _has_history(ns) = any(_has_history, values(ns))
 _count(n, one) = "$n $one$(n == 1 ? "" : "s")"

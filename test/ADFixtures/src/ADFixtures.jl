@@ -400,6 +400,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "ARIMA(2, 0, 0) of a series and a history in constant globals",
         x -> _global_loglik(x, ARIMA(2, 0, 0)), [0.3, -0.2, 0.1]
     )
+    scenario!(
+        "ARIMA(2, 0, 0) log likelihood with history",
+        (x, y, h) -> _loglik_given(x, ARIMA(2, 0, 0), y, nothing, h),
+        [0.3, -0.2, 0.1], y, cos.(1:2)
+    )
     u = randn(rng, T)
     quiet = AR(2; noise = false)
     scenario!(
