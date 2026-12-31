@@ -57,9 +57,10 @@ _shown_period((; period)::_Harmonics) = isinteger(period) ? Int(period) : period
 function _text(b::Spline)
     k = _knots(b)
     return _call(
-        "Spline", k.n; knots = _given(k), degree = _changed(k.degree, 3)
+        "Spline", k.n; _gaps(k)..., degree = _changed(k.degree, 3)
     )
 end
+_gaps(k::_Knots) = k.every > 0 ? (; k.every) : (; knots = _given(k))
 _text(b::Changepoints) = _call(
     "Changepoints", b.n; every = _changed(b.every, 14),
     min_distance = _changed(b.min_distance, min(7, b.every)),
