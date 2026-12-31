@@ -16,8 +16,8 @@ Parameters: `φ`, an `m × m × p` array on the real line with `φ[i, j, l]`
 the effect of series `j` at lag `l` on series `i`, and, with noise, `σ`, a
 positive vector with one scale per series.
 The history is the last `p` outputs, oldest first.
-The noise is normal and independent across series by default; pass
-`noise = θ -> MvNormal(Σ)` for correlated noise.
+The noise is normal and independent across series; [`correlate`](@ref) makes it
+correlated, and `noise` takes another distribution over the series.
 
 # Arguments
 - `m`: the number of series.

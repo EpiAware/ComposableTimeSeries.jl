@@ -25,7 +25,7 @@ using ComposableTimeSeries: LocalTrend, Cycle, TrigSeasonal, DummySeasonal,
     BasicStructuralModel, statespace, ETS, LocalLevelModel, WhiteNoise,
     LocalLinearTrendModel
 using ComposableTimeSeries: INGARCH, GARCH, StochasticVolatility, HSGP, Spline,
-    StateSpaceGP, Changepoints, Replicate
+    StateSpaceGP, Changepoints, Replicate, correlate
 using KernelFunctions: Matern32Kernel, Matern52Kernel, PeriodicKernel,
     SqExponentialKernel
 using TemporalGPs: TemporalGPs
@@ -33,7 +33,7 @@ using PrecompileTools: @compile_workload
 using GeneralisedFilters: KalmanFilter
 using ComposableRecurrences: ComposableRecurrences, Recurrence, Convolution
 using Distributions: MvNormal, Normal, Poisson, Exponential, InverseGamma,
-    Uniform, logpdf, truncated
+    LKJCholesky, Uniform, logpdf, truncated
 using InferenceAdapters: InferenceAdapters, reconstruct_rows, to_wren
 using ComposableFormulas: predictor
 using StatsModels: @formula
@@ -321,6 +321,22 @@ _wren_lp(x, model) = Wren.lp(model, x)
     path = steps ~ part
     level ~ Normal(0.0, 5.0)
     @observe y ~ MvNormal(level .+ vec(path), 0.5)
+end
+
+# The correlation of three series that are one step apart in a line.
+const _DISTANCE = [abs(i - j) for i in 1:3, j in 1:3]
+_near(θ) = exp.(-_DISTANCE ./ θ.ℓ)
+
+function _correlated_fit()
+    θ = (φ = zeros(2, 2, 1), σ = ones(2), U = [1.0 0.0; 0.0 1.0])
+    priors = (φ = Normal(), σ = Exponential(1), U = LKJCholesky(2, 2.0))
+    return correlate(VAR(2, 1))(θ; priors)
+end
+# The path of a part whose steps the sampler draws, and their density.
+function _steps(x, part)
+    path = reconstruct_rows(part, x)
+    return sum(abs2, path) +
+        InferenceAdapters.extra_logprior(part, path, x, nothing)
 end
 
 function _arima_fit()
@@ -834,6 +850,39 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scenario!(
         "VAR(3, 2) simulate", (x, ε) -> _simulate(x, var, ε), var_x,
         randn(rng, 3, T)
+    )
+    near = correlate(
+        _near, replicate(AR(1), 3); parameters = (; ℓ = asℝ₊)
+    )
+    for (name, model, series) in (
+            ("correlate(VAR(2, 1))", correlate(VAR(2, 1)), 2),
+            ("correlate(θ -> Ω, replicate(AR(1), 3))", near, 3),
+        )
+        x, data = draw(model, 0.2), randn(rng, series, T)
+        scenario!(
+            "$name log likelihood", (x, y) -> _model_loglik(x, model, y), x,
+            data
+        )
+        scenario!(
+            "$name simulate", (x, ε) -> _simulate(x, model, ε), x, data
+        )
+    end
+    scenario!(
+        "correlate(VAR(2, 1)) statespace",
+        x -> _statespace(x, correlate(VAR(2, 1))), 0.2 .* sin.(1:7)
+    )
+    scenario!(
+        "correlate(VAR(2, 1)) InferenceAdapters reconstruct",
+        (x, y) -> _fit_logpdf(x, y, _correlated_fit),
+        [0.4, 0.1, -0.1, 0.3, 0.7, 1.2, 0.5], sin.(reshape(1.0:24, 2, 12))
+    )
+    steps = to_wren(
+        correlate(replicate(RandomWalk(), 3)); length = 5, centred = true,
+        priors = (σ = 0.7, U = LKJCholesky(3, 2.0))
+    ).obj
+    scenario!(
+        "correlate(replicate(RandomWalk(), 3)) with its steps as a part",
+        _steps, 0.5 .* cos.(1:15), steps; prepare = true
     )
     integrated_var = chain(VAR(2, 1), Differencing(1))
     levels = cumsum(randn(rng, 2, T); dims = 2)

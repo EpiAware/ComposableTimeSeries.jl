@@ -5,6 +5,7 @@ This page also uses InferenceAdapters, Wren, Distributions, ADTypes, ForwardDiff
 
 Here an autoregression of order 2 is fitted to 400 steps with Wren.
 With `stationary = true` the priors are on the partial autocorrelations, which lie in (-1, 1).
+The factor `U` of a [`correlate`](@ref ComposableTimeSeries.correlate) model takes an `LKJCholesky` prior.
 `FindFiniteDensity` draws the starting point from the prior again when the model has no density there, as a filtered model has none outside its stationary region.
 
 ```@example di

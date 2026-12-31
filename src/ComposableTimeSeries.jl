@@ -38,12 +38,12 @@ using Distributions: Distributions, ArrayLikeVariate, Beta, Continuous,
 using Random: AbstractRNG, default_rng
 using ChangesOfVariables: NoLogAbsDetJacobian, with_logabsdet_jacobian
 using InverseFunctions: NoInverse, inverse
-using LinearAlgebra: Diagonal, I
+using LinearAlgebra: Diagonal, I, LowerTriangular, diag
 using LogExpFunctions: log1pexp, logit
 using EpiAwareADTools: nondifferentiable, primal, psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
-    as, asℝ, asℝ₊, as𝕀, transform
+    as, asℝ, asℝ₊, as𝕀, corr_cholesky_factor, transform
 import TransformVariables: dimension, inverse_at!, inverse_eltype,
     transform_with
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
@@ -58,8 +58,8 @@ export ARIMA, SARIMA, ARIMAX, ETS, LocalLevelModel, LocalLinearTrendModel,
     BasicStructuralModel
 
 public AbstractBlock, parameter_space, nhistory, nnoise, noise_scale, build,
-    simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing,
-    Mean, RandomWalk, chain, blocks, add, replicate, link, observe, custom,
+    simulate, innovations, AR, MA, SeasonalAR, SeasonalMA, Differencing, Mean,
+    RandomWalk, chain, blocks, add, replicate, correlate, link, observe, custom,
     Covariates, regress, statespace, WhiteNoise, DummySeasonal, LocalTrend,
     Cycle, TrigSeasonal, linear_gaussian, VAR, VMA, SeasonalVAR, SeasonalVMA,
     VARIMA, VSARIMA, loadings, DynamicFactorModel, forecast, INGARCH, GARCH,
@@ -110,6 +110,7 @@ include("models/garch.jl")
 
 include("regress.jl")
 include("loadings.jl")
+include("correlate.jl")
 include("custom.jl")
 include("models/stochastic_volatility.jl")
 include("kalman.jl")
