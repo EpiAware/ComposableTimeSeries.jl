@@ -72,7 +72,7 @@ round.(simulate(near, θ, [1.0 0.0; 0.0 0.0; 0.0 0.0]); digits = 2)
 """
 function correlate(block::AbstractBlock)
     n = _noise_rows(block)
-    return Correlated(block, nothing, (; U = corr_cholesky_factor(n)), n)
+    return Correlated(block, nothing, (; U = _PartialCorrelations(n)), n)
 end
 function correlate(
         correlation, block::AbstractBlock; parameters::NamedTuple = (;)
@@ -159,8 +159,10 @@ function _mix(c::Correlated, θ, ε)
                 "$(_rows_text(c.n))"
         )
     )
-    return _factor(c, θ) * ε
+    return _times(_factor(c, θ), ε)
 end
+# The GPUArraysCore extension has a method for draws on a device.
+_times(L, ε) = L * ε
 _simulate(c::Correlated, θ, ε, input, history, operators) =
     _simulate(c.block, θ, _mix(c, θ, ε), input, history, operators)
 _resume(c::Correlated, θ, ε, input, history, operators) =
@@ -171,7 +173,14 @@ _read_state(c::Correlated, θ, y, input, history, operators) =
     _read_state(c.block, θ, y, input, history, operators)
 
 # With a lower triangular matrix `S` in place of a scale.
-_sum_squares(e, S::AbstractMatrix) = sum(abs2, LowerTriangular(S) \ e)
+function _sum_squares(e, S::AbstractMatrix)
+    # A scale of zero has no inverse, as for one that is a number.
+    L = [
+        i == j ? _above_zero(S[i, j]) : S[i, j]
+            for i in axes(S, 1), j in axes(S, 2)
+    ]
+    return sum(abs2, LowerTriangular(L) \ e)
+end
 _sum_log(S::AbstractMatrix, e) =
     size(e, 2) * sum(s -> log(_above_zero(s)), diag(S))
 _check_series_scale(S::AbstractMatrix, x::AbstractMatrix) = nothing

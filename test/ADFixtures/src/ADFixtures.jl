@@ -327,6 +327,10 @@ end
 const _DISTANCE = [abs(i - j) for i in 1:3, j in 1:3]
 _near(θ) = exp.(-_DISTANCE ./ θ.ℓ)
 
+function _factor(x, t)
+    U, ℓ = transform_and_logjac(t, x)
+    return sum(abs2, U .+ (1:size(U, 1))) + ℓ
+end
 function _correlated_fit()
     θ = (φ = zeros(2, 2, 1), σ = ones(2), U = [1.0 0.0; 0.0 1.0])
     priors = (φ = Normal(), σ = Exponential(1), U = LKJCholesky(2, 2.0))
@@ -876,6 +880,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (x, y) -> _fit_logpdf(x, y, _correlated_fit),
         [0.4, 0.1, -0.1, 0.3, 0.7, 1.2, 0.5], sin.(reshape(1.0:24, 2, 12))
     )
+    for n in (2, 4)
+        space = parameter_space(correlate(replicate(AR(1), n)))
+        scenario!(
+            "correlate($n series), factor and log Jacobian",
+            x -> _factor(x, space.U), 0.5 .* cos.(1:dimension(space.U))
+        )
+    end
     steps = to_wren(
         correlate(replicate(RandomWalk(), 3)); length = 5, centred = true,
         priors = (σ = 0.7, U = LKJCholesky(3, 2.0))

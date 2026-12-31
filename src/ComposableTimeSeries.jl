@@ -43,7 +43,7 @@ using LogExpFunctions: log1pexp, logit
 using EpiAwareADTools: nondifferentiable, primal, psd_sqrt
 using PrecompileTools: @compile_workload, @setup_workload
 using TransformVariables: LogJacFlag, NoLogJac, TVScale, VectorTransform,
-    as, asℝ, asℝ₊, as𝕀, corr_cholesky_factor, transform
+    as, asℝ, asℝ₊, as𝕀, transform
 import TransformVariables: dimension, inverse_at!, inverse_eltype,
     transform_with
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
@@ -71,6 +71,7 @@ include("kept.jl")
 include("interface.jl")
 include("lags.jl")
 include("partial_autocorrelations.jl")
+include("partial_correlations.jl")
 include("verbs.jl")
 include("statespace.jl")
 include("state_blocks.jl")

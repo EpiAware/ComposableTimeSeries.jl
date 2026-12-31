@@ -41,6 +41,9 @@ end
     alone = (; φ, σ, U = [1.0 0.0; 0.0 1.0])
     @test simulate(model, alone, ε) ≈ simulate(plain, (; φ, σ), ε)
     @test logpdf(model(alone), y) ≈ logpdf(plain((; φ, σ)), y)
+    # A sampler can round a scale to zero, where there is no density.
+    none = logpdf(model((; φ, σ = [0.0, 1.0], U)), y)
+    @test none == logpdf(plain((; φ, σ = [0.0, 1.0])), y)
 end
 
 @testitem "A function gives the correlation of the series" setup =
@@ -169,6 +172,33 @@ end
             sum(logpdf.(Normal(), steps)) ≈
             sum(logpdf(MvNormal(Symmetric(S * S')), e) for e in eachcol(steps))
     end
+end
+
+@testitem "The factor of a correlation matrix from partial correlations" begin
+    using ComposableTimeSeries: AR, correlate, parameter_space, replicate
+    using LinearAlgebra: cholesky, diag
+    using TransformVariables: corr_cholesky_factor, dimension, inverse,
+        transform, transform_and_logjac
+    for n in 2:5
+        t = parameter_space(correlate(replicate(AR(1), n))).U
+        # The transformation of TransformVariables is the same map.
+        same = corr_cholesky_factor(n)
+        @test dimension(t) == dimension(same)
+        for scale in (0.5, 3.0)
+            x = scale .* sin.(1:dimension(t))
+            U, ℓ = @inferred transform_and_logjac(t, x)
+            byhand, ℓ_byhand = transform_and_logjac(same, x)
+            @test U ≈ byhand
+            @test ℓ ≈ ℓ_byhand
+            @test inverse(t, U) ≈ x
+            @test inverse(t, cholesky(U' * U).U) ≈ x
+        end
+        far = transform(t, fill(800.0, dimension(t)))
+        @test diag(far' * far) ≈ ones(n)
+    end
+    t = parameter_space(correlate(replicate(AR(1), 2))).U
+    @test_throws "upper factor" inverse(t, [1.0 0.5; 0.0 1.0])
+    @test_throws "upper factor" inverse(t, [1.0 0.0; 0.5 sqrt(0.75)])
 end
 
 @testitem "What cannot be correlated is refused" setup = [Correlated] begin

@@ -245,6 +245,28 @@ end
     end
 end
 
+@testitem "Correlated series run and score on device arrays" setup =
+    [Devices] begin
+    using ComposableTimeSeries: correlate
+    several = correlate(model)
+    space = as(parameter_space(several))
+    x = 0.2 .* sin.(1:(3 + 190))
+    E = randn(StableRNG(10), 20, 30)
+    function run(x, E)
+        θ = transform(space, x)
+        operators = build(several, θ)
+        E isa JLArray && (operators = adapt(JLArray, operators))
+        path = simulate(several, θ, E; operators)
+        return path, logpdf(several(θ; operators), E)
+    end
+    path, density = run(x, JLArray(E))
+    @test path isa JLArray
+    @test Array(path) ≈ run(x, E)[1]
+    @test density ≈ run(x, E)[2]
+    @test ForwardDiff.gradient(x -> run(x, JLArray(E))[2], x) ≈
+        ForwardDiff.gradient(x -> run(x, E)[2], x)
+end
+
 @testitem "Vector models score on device arrays" setup = [Devices] begin
     using ComposableTimeSeries: VAR
     y = randn(StableRNG(9), 2, 30)

@@ -13,15 +13,16 @@ module ComposableTimeSeriesInferenceAdaptersExt
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
     BoundModel, Chain, Correlated, Observed, Regression, Replicate, Sum,
     nnoise, noise_scale, parameter_space, simulate, _PartialAutocorrelations,
-    _default_prior, _draw_size, _durbin_levinson, _input_steps, _model_prior,
-    _no_draws, _partials, _stationary_start, _sum_log, _sum_squares, _support
+    _PartialCorrelations, _correlation_factor, _default_prior, _draw_size,
+    _durbin_levinson, _input_steps, _model_prior, _no_draws, _partials,
+    _stationary_start, _sum_log, _sum_squares, _support
 using Distributions: Beta, Distribution, LKJCholesky, Normal,
     UnivariateDistribution, mean, median, product_distribution
 using InferenceAdapters: InferenceAdapters
 using EpiAwareADTools: psd_sqrt
 using FillArrays: Fill
-using LinearAlgebra: LowerTriangular, UpperTriangular
-using TransformVariables: CorrCholeskyFactor, dimension, inverse, transform
+using LinearAlgebra: LowerTriangular
+using TransformVariables: dimension
 import InferenceAdapters: model_priors, parameter_rows, reconstruct_rows
 
 # A chain that starts with a sum has the parameters, draws and history of that
@@ -56,7 +57,7 @@ end
 
 # The parameters that have a prior on their partial values, each in (-1, 1),
 # in place of one on their elements, which depend on each other.
-const _Partial = Union{_PartialAutocorrelations, CorrCholeskyFactor}
+const _Partial = Union{_PartialAutocorrelations, _PartialCorrelations}
 
 # A prior on stationary or invertible coefficients is one on their partial
 # autocorrelations, the last coefficient of each order from 1 to `p`. Any
@@ -72,7 +73,7 @@ function _check_partial(t, p, name)
     return nothing
 end
 _partial_text(::_PartialAutocorrelations) = "partial autocorrelations"
-_partial_text(::CorrCholeskyFactor) = "partial correlations"
+_partial_text(::_PartialCorrelations) = "partial correlations"
 function _partial_rows!(out, name, θ, t, prior)
     r = _partial_values(t, θ)
     priors = _partial_priors(t, prior)
@@ -90,17 +91,15 @@ _from_partials(t::_PartialAutocorrelations, r) =
     t.sign .* _durbin_levinson(t.sign .* r)
 _only_name(::_PartialAutocorrelations, name) = "$name[1]"
 
-# Row `i` and column `j` of the factor hold the partial correlation of series
-# `i` and `j` given those before `i`. The transformation takes `atanh` of it.
-_partial_values(t::CorrCholeskyFactor, U) =
-    tanh.(inverse(t, UpperTriangular(U)))
-_from_partials(t::CorrCholeskyFactor, r) = transform(t, atanh.(r))
-_only_name(::CorrCholeskyFactor, name) = "$name[1,2]"
+_partial_values(t::_PartialCorrelations, U) = _partials(t, U)
+_from_partials(t::_PartialCorrelations, r) =
+    _correlation_factor(t.n, r, sqrt.((1 .- r) .* (1 .+ r)))
+_only_name(::_PartialCorrelations, name) = "$name[1,2]"
 
 # With an LKJ prior on the matrix the partial correlations are independent, and
 # each has a beta distribution on (-1, 1) (Lewandowski et al. 2009).
 _partial_priors(t, prior) = prior
-function _partial_priors(t::CorrCholeskyFactor, prior::LKJCholesky)
+function _partial_priors(t::_PartialCorrelations, prior::LKJCholesky)
     prior.d == t.n || throw(
         DimensionMismatch(
             "the prior is for a correlation matrix of $(prior.d) rows, and " *
@@ -124,7 +123,7 @@ function _rows!(out, name, θ::NamedTuple, t, priors)
 end
 function _rows!(out, name, θ::AbstractArray, t, prior)
     # An element of the factor means little on its own, with a prior or not.
-    if t isa CorrCholeskyFactor || t isa _Partial && prior !== nothing
+    if t isa _PartialCorrelations || t isa _Partial && prior !== nothing
         return _partial_rows!(out, name, θ, t, prior)
     end
     _check_prior(prior, θ, name)
