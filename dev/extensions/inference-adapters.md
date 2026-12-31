@@ -2,7 +2,7 @@
 
 Give a model priors, and [InferenceAdapters.jl](https://github.com/EpiAware/DistributionsInference.jl) turns it and a series into something a sampler can fit. This page also uses InferenceAdapters, Wren, Distributions, ADTypes, ForwardDiff, AlgebraOfGraphics and CairoMakie.
 
-Here an autoregression of order 2 is fitted to 400 steps with Wren. With `stationary = true` the priors are on the partial autocorrelations, which lie in (-1, 1). `FindFiniteDensity` draws the starting point from the prior again when the model has no density there, as a filtered model has none outside its stationary region.
+Here an autoregression of order 2 is fitted to 400 steps with Wren. With `stationary = true` the priors are on the partial autocorrelations, which lie in (-1, 1). The factor `U` of a [`correlate`](/lib/public#ComposableTimeSeries.correlate) model takes an `LKJCholesky` prior. `FindFiniteDensity` draws the starting point from the prior again when the model has no density there, as a filtered model has none outside its stationary region.
 
 ```julia
 using ComposableTimeSeries
@@ -153,7 +153,7 @@ A path starts at a fixed value, and has one step fewer than its length:
 **Keyword Arguments**
 - `length`: the number of values in the path.
 
-- `priors`: a named tuple with a distribution for each parameter, or a number to hold it fixed. An array gives one for each element, or for the scale of each series of a [`replicate`](/lib/public#ComposableTimeSeries.replicate). Priors on stationary or invertible coefficients are on their partial autocorrelations, in (-1, 1). The `delay` of [`Changepoints`](/lib/public#ComposableTimeSeries.Changepoints) and the weights of an `HSGP` have a prior already.
+- `priors`: a named tuple with a distribution for each parameter, or a number to hold it fixed. An array gives one for each element, or for the scale of each series of a [`replicate`](/lib/public#ComposableTimeSeries.replicate). Priors on stationary or invertible coefficients are on their partial autocorrelations, in (-1, 1). A prior on the `U` of [`correlate`](/lib/public#ComposableTimeSeries.correlate) is an `LKJCholesky`, or one on its partial correlations, in (-1, 1). The `delay` of [`Changepoints`](/lib/public#ComposableTimeSeries.Changepoints) and the weights of an `HSGP` have a prior already.
 
 - `history`: the values before the first step, as for [`simulate`](/lib/public#ComposableTimeSeries.simulate), or `:stationary`. With a distribution in place of each value the path draws its start, as `trend.history`.
 

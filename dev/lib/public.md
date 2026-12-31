@@ -1432,17 +1432,32 @@ keys(parameter_space(StochasticVolatility()))
 
 ## `TrigSeasonal`
 
-    TrigSeasonal(s)
+    TrigSeasonal(s; harmonics = 1:(s ÷ 2))
 
 A trigonometric seasonal of period `s`: one stochastic rotation for each
-harmonic ``j = 1, \dots, \lfloor s/2 \rfloor`` at frequency
-``\lambda_j = 2 \pi j / s``, every state with noise of scale ``\sigma``,
-and output the sum of the first state of each harmonic.
-For even `s` the last harmonic has one state, so there are `s - 1` states.
-The draws are an `(s - 1) × T` matrix and the history an `(s - 1) × 1`
-matrix.
+harmonic ``j`` at frequency ``\lambda_j = 2 \pi j / s``, and output the sum of
+the first state of each.
+The noise of a harmonic lets its size and timing change, and with a scale of
+zero it repeats exactly.
+
+A few harmonics describe a smooth pattern over a long period with few states,
+such as `harmonics = 1:3` for a year of daily values.
+Each has two states, or one for the harmonic `s / 2`.
+The period can be any number of at least 2, such as 365.25, and one that is not
+whole needs `harmonics`.
+
+The draws are a matrix with a row per state and the history a matrix with one
+column.
 
 Parameters: `σ` positive.
+The scale can be a vector with a value for each harmonic, in the order of
+`harmonics`.
+
+# Arguments
+- `s`: the seasonal period.
+
+# Keyword Arguments
+- `harmonics`: the harmonics to include, each from 1 to `s / 2`.
 
 # Examples
 
@@ -1458,6 +1473,18 @@ round.(y; digits = 12) .+ 0.0
   0.0
  -1.0
   0.0
+```
+
+Two harmonics of a year of days, with a scale each:
+
+```jldoctest
+using ComposableTimeSeries: TrigSeasonal, simulate
+year = TrigSeasonal(365.25; harmonics = 1:2)
+size(simulate(year, (; σ = [0.1, 0.02]), randn(4, 730)))
+
+# output
+
+(730,)
 ```
 
 ## `VAR`
@@ -1479,8 +1506,8 @@ Parameters: `φ`, an `m × m × p` array on the real line with `φ[i, j, l]`
 the effect of series `j` at lag `l` on series `i`, and, with noise, `σ`, a
 positive vector with one scale per series.
 The history is the last `p` outputs, oldest first.
-The noise is normal and independent across series by default; pass
-`noise = θ -> MvNormal(Σ)` for correlated noise.
+The noise is normal and independent across series; [`correlate`](@ref) makes it
+correlated, and `noise` takes another distribution over the series.
 
 # Arguments
 - `m`: the number of series.
@@ -1811,6 +1838,67 @@ part = to_wren(
     chain(RandomWalk(), steps); length = 84,
     priors = (; σ = Exponential(0.2), delay)
 )
+```
+
+## `correlate`
+
+    correlate(block)
+    correlate(correlation, block; parameters)
+
+`block` with noise that is correlated between its rows at each step.
+
+The rows are the series of a [`VAR`](@ref) or of a [`replicate`](@ref) model,
+or the states of a block such as [`LocalTrend`](@ref).
+The noise of a step is ``\sigma \odot L \epsilon_t``, where ``L L^\top`` is the
+correlation matrix and ``\sigma`` the noise scales of `block`, so its covariance
+is that of the correlation at those scales.
+It has the same effect on [`simulate`](@ref), `logpdf` and, for a block with a
+state-space form, the Kalman filter.
+
+`correlation` is a function of the parameter values that gives the correlation
+matrix, for series that are related in a known way, such as by distance.
+Without it every pair has a correlation of its own.
+Its parameter is then `U`, the upper triangular factor of the correlation
+matrix, as `cholesky(Ω).U` gives.
+Its prior is an `LKJCholesky`, or one on the partial correlations in (-1, 1),
+which for two series is the correlation itself.
+
+A sum is not a `block` here, as each of its parts has draws of its own:
+correlate the parts.
+A block without noise cannot be correlated, nor can a single series.
+A model with correlated noise takes no `noise` law when it is given its values,
+as the law would replace the correlation.
+
+# Arguments
+- `correlation`: a function of the named tuple of parameter values that returns
+  the correlation matrix.
+- `block`: the block.
+
+# Keyword Arguments
+- `parameters`: a named tuple of transformations for the parameters that
+  `correlation` reads and `block` does not have.
+
+# Examples
+
+Three series whose noise is more alike the closer they are:
+
+```jldoctest
+using ComposableTimeSeries: AR, correlate, replicate, simulate
+using TransformVariables: asℝ₊
+distance = [abs(i - j) for i in 1:3, j in 1:3]
+near = correlate(
+    θ -> exp.(-distance ./ θ.ℓ), replicate(AR(1), 3);
+    parameters = (; ℓ = asℝ₊)
+)
+θ = (φ = [0.5], σ = 1.0, ℓ = 2.0)
+round.(simulate(near, θ, [1.0 0.0; 0.0 0.0; 0.0 0.0]); digits = 2)
+
+# output
+
+3×2 Matrix{Float64}:
+ 1.0   0.5
+ 0.61  0.3
+ 0.37  0.18
 ```
 
 ## `custom`

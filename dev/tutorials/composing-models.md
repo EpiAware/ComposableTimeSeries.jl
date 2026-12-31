@@ -5,8 +5,8 @@ Packages and plotting helpers
 
 ```julia
 using ComposableTimeSeries: AR, Differencing, RandomWalk, WhiteNoise,
-    LocalTrend, DummySeasonal, ARIMA, SARIMA, ARIMAX, INGARCH, chain, add,
-    replicate, link, observe, custom, simulate
+    LocalTrend, DummySeasonal, TrigSeasonal, ARIMA, SARIMA, ARIMAX, INGARCH,
+    chain, add, replicate, link, observe, custom, simulate
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Poisson, TDist
 using Random: Xoshiro
@@ -177,6 +177,23 @@ stacked(;
 
 This sum is `BasicStructuralModel(12)`. A sum has no inverse, so the [Kalman filter](/extensions/generalised-filters#extension-generalised-filters) gives its likelihood.
 
+### A long period
+
+`DummySeasonal` has a state for almost every step of its period. `TrigSeasonal` can take a few harmonics instead, here three for a year of daily values, with a noise scale for each.
+
+```julia
+season = TrigSeasonal(365.25; harmonics = 1:3)
+yearly = simulate(
+    season, (; σ = [0.02, 0.01, 0.005]), randn(Xoshiro(7), 6, 1095);
+    history = [1.0; 0.0; 0.4; 0.0; 0.2; 0.0;;]
+)
+together(; yearly)
+```
+
+![](ooqhlqz.png){width=600px height=450px}
+
+The size and timing of the pattern change from year to year, faster with larger scales.
+
 ## `replicate`
 
 `replicate` runs several series with shared parameters, one per row.
@@ -192,7 +209,7 @@ draw(
 )
 ```
 
-![](ooqhlqz.png){width=600px height=450px}
+![](rezwuio.png){width=600px height=450px}
 
 ## `regress`
 
@@ -208,7 +225,7 @@ together(
 )
 ```
 
-![](rezwuio.png){width=600px height=450px}
+![](tyetrtt.png){width=600px height=450px}
 
 ## `link`
 
@@ -222,7 +239,7 @@ stacked(
 )
 ```
 
-![](tyetrtt.png){width=600px height=450px}
+![](dxtmciv.png){width=600px height=450px}
 
 ## `observe`
 
@@ -237,7 +254,7 @@ together(
 )
 ```
 
-![](dxtmciv.png){width=600px height=450px}
+![](ymmuvrr.png){width=600px height=450px}
 
 In an INGARCH model the mean follows the past counts, so it needs no latent draws.
 
@@ -247,7 +264,7 @@ ingarch = observe(INGARCH(1, 1), (λ, θ) -> Poisson(λ))
 together(counts = simulate(ingarch, θ_ingarch, nothing, u))
 ```
 
-![](ymmuvrr.png){width=600px height=450px}
+![](ugvttse.png){width=600px height=450px}
 
 ## `custom`
 
@@ -273,7 +290,7 @@ together(
 )
 ```
 
-![](ugvttse.png){width=600px height=450px}
+![](kkrqpqp.png){width=600px height=450px}
 
 It has no inverse, so it has no likelihood; pass `inverse` to `custom` to add one.
 
@@ -295,7 +312,7 @@ draw(
 )
 ```
 
-![](kkrqpqp.png){width=600px height=450px}
+![](ujlmeas.png){width=600px height=450px}
 
 [InferenceAdapters](/extensions/inference-adapters#extension-inference-adapters) shows how to draw a series and its parameters inside a larger Wren or Turing model.
 
