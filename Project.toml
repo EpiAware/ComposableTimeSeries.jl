@@ -25,7 +25,7 @@ TransformVariables = "84d833dd-6860-57f9-a1a7-6da5db126cff"
 
 [sources]
 ComposableRecurrences = {rev = "bb71e20db7f9961b5ae4fc1cc86fb89a6ab8b989", url = "https://github.com/EpiAware/ComposableRecurrences.jl"}
-EpiAwareADTools = {rev = "4eb299bccca1b96082b67c0f47968eb772e5c699", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwareADTools = {rev = "4eb050e006de611df9df53bba39e25c392ef5c85", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [weakdeps]
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
