@@ -881,10 +881,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         [0.4, 0.1, -0.1, 0.3, 0.7, 1.2, 0.5], sin.(reshape(1.0:24, 2, 12))
     )
     for n in (2, 4)
-        space = parameter_space(correlate(replicate(AR(1), n)))
+        of_pairs = parameter_space(correlate(replicate(AR(1), n))).U
         scenario!(
             "correlate($n series), factor and log Jacobian",
-            x -> _factor(x, space.U), 0.5 .* cos.(1:dimension(space.U))
+            x -> _factor(x, of_pairs), 0.5 .* cos.(1:dimension(of_pairs))
         )
     end
     steps = to_wren(
