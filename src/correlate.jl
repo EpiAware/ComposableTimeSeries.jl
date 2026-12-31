@@ -93,9 +93,7 @@ function _noise_rows(block)
     nnoise(block) > 0 ||
         throw(ArgumentError("`correlate` needs a block with noise"))
     _has_noise_scales(block) || throw(
-        ArgumentError(
-            "the noise of $block has a covariance of its own"
-        )
+        ArgumentError("the noise of $block has a covariance of its own")
     )
     n = first(_draw_size(block, 1))
     length(_draw_size(block, 1)) == 2 && n > 1 || throw(
@@ -137,12 +135,43 @@ _runs_operators(::Correlated) = false
 
 # The lower triangular factor of the correlation matrix.
 _factor(c::Correlated, θ) = _factor(c.correlation, c, θ)
-_factor(::Nothing, c, θ) =
-    permutedims(_check_correlation(θ.U, c.n, "`U`"))
-_factor(correlation, c, θ) = psd_sqrt(
-    _check_correlation(correlation(θ), c.n, "the correlation matrix")
-)
-function _check_correlation(Ω, n, what)
+function _factor(::Nothing, c, θ)
+    U = _check_rows(θ.U, c.n, "`U`")
+    wrong = false
+    for j in 1:c.n
+        for i in (j + 1):c.n
+            wrong = wrong | (U[i, j] != 0)
+        end
+        wrong = wrong | _not_one(sum(abs2, U[1:j, j]))
+    end
+    return permutedims(
+        _unless(wrong, U) do
+            throw(
+                ArgumentError(
+                    "`U` is not the upper factor of a correlation matrix, " *
+                        "as `cholesky(Ω).U` gives"
+                )
+            )
+        end
+    )
+end
+function _factor(correlation, c, θ)
+    Ω = _check_rows(correlation(θ), c.n, "the correlation matrix")
+    wrong = mapreduce(i -> _not_one(Ω[i, i]), |, 1:c.n)
+    return psd_sqrt(
+        _unless(wrong, Ω) do
+            throw(
+                ArgumentError(
+                    "a correlation matrix has ones on its diagonal: the " *
+                        "scales are parameters of the block"
+                )
+            )
+        end
+    )
+end
+# Loose enough for `Float32`.
+_not_one(x) = abs(x - 1) > 1.0f-4
+function _check_rows(Ω, n, what)
     size(Ω) == (n, n) || throw(
         DimensionMismatch(
             "$what has size $(size(Ω)); the noise has $(_rows_text(n))"

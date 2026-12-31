@@ -222,6 +222,15 @@ end
     @test_throws DimensionMismatch logpdf(
         model((; φ, σ, U = [1.0;;])), zeros(2, 3)
     )
+    for wrong in (Ω, cholesky(Ω).L, 2 .* U)
+        @test_throws "upper factor" logpdf(
+            model((; φ, σ, U = wrong)), zeros(2, 3)
+        )
+    end
+    scaled = correlate(θ -> 2 .* Ω, replicate(AR(1), 2))
+    @test_throws "ones on its diagonal" logpdf(
+        scaled((φ = [0.5], σ = 1.0)), zeros(2, 3)
+    )
     @test_throws DimensionMismatch simulate(model, θ, zeros(3, 4))
     uneven = correlate(θ -> Ω, replicate(AR(1), 2))
     @test_throws DimensionMismatch logpdf(
