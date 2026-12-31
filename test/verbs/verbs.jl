@@ -448,7 +448,7 @@ end
 
 @testitem "A model prints on one line" setup = [VerbLoops] begin
     using ComposableTimeSeries: Covariates, Cycle, GARCH, INGARCH, LocalTrend,
-        StochasticVolatility, VAR, WhiteNoise, loadings, regress
+        StochasticVolatility, TrigSeasonal, VAR, WhiteNoise, loadings, regress
     for (model, text) in (
             (
                 AR(2; noise = false, stationary = true),
@@ -456,6 +456,11 @@ end
             ),
             (SeasonalMA(1, 4), "SeasonalMA(1, 4)"),
             (LocalTrend(; damped = true), "LocalTrend(damped = true)"),
+            (TrigSeasonal(12), "TrigSeasonal(12)"),
+            (
+                TrigSeasonal(365.25; harmonics = 1:3),
+                "TrigSeasonal(365.25; harmonics = 1:3)",
+            ),
             (VAR(2, 1; noise = false), "VAR(2, 1; noise = false)"),
             (ETS(:A, :Ad, :A; period = 4), "ETS(:A, :Ad, :A; period = 4)"),
             (

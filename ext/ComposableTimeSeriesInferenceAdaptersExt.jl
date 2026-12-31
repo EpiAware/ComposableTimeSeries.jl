@@ -11,8 +11,8 @@ model as a part of a larger one, which draws its parameters and its path.
 module ComposableTimeSeriesInferenceAdaptersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
-    BoundModel, Chain, Observed, Regression, Replicate, Sum, nnoise,
-    noise_scale, parameter_space, simulate, _PartialAutocorrelations,
+    BoundModel, Chain, Observed, Regression, Replicate, Sum, TrigSeasonal,
+    nnoise, noise_scale, parameter_space, simulate, _PartialAutocorrelations,
     _default_prior, _draw_size, _durbin_levinson, _input_steps, _model_prior,
     _no_draws, _partials, _stationary_start, _support
 using Distributions: Distribution, Normal, UnivariateDistribution, mean,
@@ -396,9 +396,13 @@ end
 const _LINE = (-Inf, Inf)
 const _LINE_PRIOR = Normal()
 
-# Each of several series can have its own scale, or length scale of an `HSGP`.
-_series_size(model, k) = ()
-_series_size(r::Replicate, k) = k in (:σ, :ℓ) ? (r.n,) : ()
+# Each of several series can have its own scale, or length scale of an `HSGP`,
+# and so can each harmonic of a seasonal.
+_own_size(model, k) = ()
+_own_size(r::Replicate, k) = k in (:σ, :ℓ) ? (r.n,) : ()
+_own_size(b::TrigSeasonal, k) = (length(b.harmonics),)
+_own_kind(model) = "series"
+_own_kind(::TrigSeasonal) = "harmonics"
 
 function _leaf(model, t, k, priors, name)
     lower, upper = _support(t)
@@ -413,11 +417,13 @@ function _leaf(model, t, k, priors, name)
         )
     )
     if size == () && prior isa AbstractArray
-        size = _series_size(model, k)
+        size = _own_size(model, k)
         size == Base.size(prior) || throw(
             DimensionMismatch(
-                "`$name$k` takes one prior" *
-                    (size == () ? "" : ", or one for each of $(size[1]) series")
+                "`$name$k` takes one prior" * (
+                    size == () ? "" :
+                        ", or one for each of $(size[1]) $(_own_kind(model))"
+                )
             )
         )
     end
