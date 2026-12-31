@@ -90,7 +90,9 @@ _draws_of(ε::NamedTuple, k) = get(ε, k, ())
 # Without `@constprop :none` Julia does not inline a call on a global constant,
 # and Enzyme then needs runtime activity.
 _plain(x, name) = x
-_plain(x::Union{Tuple, NamedTuple}, name) = map(v -> _plain(v, name), x)
+_plain(x::Tuple, name) = _each(v -> _plain(v, name), x)
+_plain(x::NamedTuple, name) =
+    NamedTuple{keys(x)}(_plain(values(x), name))
 Base.@constprop :none @inline function _plain(
         x::AbstractArray{T}, name
     ) where {T}
@@ -135,12 +137,25 @@ _full_history(block, history) = history
 @inline _full_history(r::Regression, history) =
     _spread((r.block, r.covariates), history)
 @inline function _full_history(s::Sum, history::NamedTuple)
-    return map(s.blocks, NamedTuple{keys(s.blocks)}(keys(s.blocks))) do b, k
-        haskey(history, k) || _has_history(nhistory(b)) || return nothing
-        haskey(history, k) ||
-            throw(ArgumentError("no entry `$k` in the history of the sum"))
-        return _route_history(b, history[k])
-    end
+    names = keys(s.blocks)
+    given = merge(map(_ -> _NoEntry(), s.blocks), history)
+    return NamedTuple{names}(
+        _each(_named_history, values(s.blocks), values(given[names]), names)
+    )
+end
+struct _NoEntry end
+@inline _named_history(block, history, name) = _route_history(block, history)
+_named_history(block, ::_NoEntry, name) =
+    _has_history(nhistory(block)) ? _throw_no_entry(name) : nothing
+@noinline _throw_no_entry(name) =
+    throw(ArgumentError("no entry `$name` in the history of the sum"))
+
+# As `map`, which calls `Base.tail` on the tuples, and Enzyme refuses a constant
+# array that a call returns.
+@generated function _each(f, xs::Tuple, more::Tuple...)
+    at(i) = (:(xs[$i]), (:(more[$k][$i]) for k in eachindex(more))...)
+    calls = (:(f($(at(i)...))) for i in 1:fieldcount(xs))
+    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, calls...))
 end
 
 # A tuple with an entry for every block, or for every block with a history. The
@@ -149,8 +164,8 @@ end
 @inline _spread(blocks, history) = _spread(blocks, (history,))
 @inline function _spread(blocks, history::Tuple)
     if length(history) == length(blocks)
-        _check_all_unused(blocks, history)
-        return map(_route_history, blocks, history)
+        _each(_check_unused, blocks, history)
+        return _each(_route_history, blocks, history)
     end
     n = count(b -> _has_history(nhistory(b)), blocks)
     n == length(history) || throw(
@@ -161,13 +176,6 @@ end
         )
     )
     return _place(blocks, history)
-end
-# One block at a time, as a `foreach` over many blocks looks up each call when
-# it runs, which Enzyme refuses.
-_check_all_unused(::Tuple{}, ::Tuple{}) = nothing
-function _check_all_unused(blocks, history)
-    _check_unused(first(blocks), first(history))
-    return _check_all_unused(Base.tail(blocks), Base.tail(history))
 end
 # The state of an `HSGP` is the number of steps it has run.
 _check_unused(b, ::Union{Nothing, Integer}) = nothing
@@ -189,9 +197,11 @@ _place(::Tuple{}, ::Tuple{}) = ()
     b, rest = first(blocks), Base.tail(blocks)
     _has_history(nhistory(b)) || return _prepend(nothing, _place(rest, history))
     h = _route_history(b, first(history))
-    return _prepend(h, _place(rest, Base.tail(history)))
+    return _prepend(h, _place(rest, _rest(history)))
 end
-@inline _prepend(x, rest::Tuple) = (x, rest...)
+# See `_plain` for `@constprop`.
+Base.@constprop :none @inline _prepend(x, rest::Tuple) = (x, rest...)
+Base.@constprop :none @inline _rest(t::Tuple) = Base.tail(t)
 _has_history(n::Integer) = n > 0
 _has_history(ns) = any(_has_history, values(ns))
 _count(n, one) = "$n $one$(n == 1 ? "" : "s")"
