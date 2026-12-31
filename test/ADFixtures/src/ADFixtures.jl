@@ -86,8 +86,20 @@ function _loglik_after(x, block, y, h)
     θ = transform(as(parameter_space(block)), x)
     return logpdf(block(θ; history = h), y)
 end
+function _simulate_after(x, block, ε, h)
+    θ = transform(as(parameter_space(block)), x)
+    return sum(abs2, simulate(block, θ, ε; history = h))
+end
 _global_loglik(x, block) =
     _loglik_after(x, block, _GLOBAL_SERIES, _GLOBAL_PAST)
+const _GLOBAL_PASTS = (cos.(1:1), sin.(1:1), cos.(2:2))
+# Julia works out more of the history at compile time with the block built here.
+function _global_arima_loglik(x)
+    block = ARIMA(1, 1, 1)
+    θ = transform(as(parameter_space(block)), x)
+    return logpdf(block(θ; history = _GLOBAL_PASTS), _GLOBAL_SERIES)
+end
+const _GLOBAL_SUM_PAST = (a = _GLOBAL_PAST, b = cos.(1:1))
 
 # A spectral density that holds one of the values differentiated.
 function _hsgp_density(x, rest...)
@@ -410,6 +422,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scenario!(
         "AR(2) with two links of a series and a history in constant globals",
         x -> _global_loglik(x, link(link(AR(2), exp), log1p)), [0.3, -0.2, 0.1]
+    )
+    scenario!(
+        "ARIMA(1, 1, 1), a history for every block in a constant global",
+        _global_arima_loglik, [0.3, -0.2, 0.1]
+    )
+    linked_sum = add(a = link(AR(2), exp), b = AR(1))
+    scenario!(
+        "add(link(AR(2), exp), AR(1)) simulate, history in a constant global",
+        (x, ε) -> _simulate_after(
+            x, linked_sum, (a = ε, b = ε), _GLOBAL_SUM_PAST
+        ), [0.3, -0.2, 0.1, 0.4, -0.3], 0.3 .* ε
     )
     scenario!(
         "link(AR(2), exp) log likelihood with history",
