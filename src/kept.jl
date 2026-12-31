@@ -15,7 +15,7 @@ _Kept{K, V}(; limit = 16) where {K, V} = _Kept{K, V}(limit, Pair{K, V}[])
 function _keep(make, kept::_Kept, key)
     entries = @atomic :acquire kept.entries
     for (k, value) in entries
-        k === key && return value
+        isequal(k, key) && return value
     end
     value = make()
     first_kept = max(1, length(entries) - kept.limit + 2)

@@ -1,7 +1,7 @@
 @testsnippet Parts begin
     using ComposableTimeSeries
     using ComposableTimeSeries: AR, Differencing, HSGP, LocalTrend, RandomWalk,
-        Spline, add, chain, simulate
+        Spline, TrigSeasonal, add, chain, simulate
     using Distributions: Exponential, LogNormal, MvNormal, Normal, Uniform,
         logpdf, product_distribution
     using InferenceAdapters: parameter_rows, reconstruct_rows, to_turing,
@@ -100,6 +100,16 @@ end
     )
     @test_throws "`σ` takes one prior" part(
         RandomWalk(); length = 5, priors = (; σ = fill(Exponential(1), 2))
+    )
+    # A scale for each harmonic of a seasonal.
+    season = TrigSeasonal(7; harmonics = 1:2)
+    each = part(
+        season; length = 4, priors = (; σ = [Exponential(1), Exponential(2)])
+    )
+    @test logpdf(first(parameter_rows(each)).prior, [0.3, 0.4]) ≈
+        logpdf(Exponential(1), 0.3) + logpdf(Exponential(2), 0.4)
+    @test_throws "one for each of 2 harmonics" part(
+        season; length = 4, priors = (; σ = fill(Exponential(1), 3))
     )
 end
 
