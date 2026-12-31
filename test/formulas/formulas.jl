@@ -242,6 +242,7 @@ end
 @testitem "Changepoints in a formula have a timing prior" setup =
     [Formulas] begin
     using ComposableTimeSeries: Changepoints, changepoint_timing
+    using Distributions: Dirichlet
     using InferenceAdapters: logdensity, to_logdensity
     steps = Changepoints(6; every = 5)
     trend = chain(RandomWalk(), steps)
@@ -255,6 +256,26 @@ end
         logpdf(Normal(), 0.3) + log(1 / 2) +
         logpdf(changepoint_timing(steps), reshape(delay, 5, 1)) +
         logpdf(Normal(), 0.5) + logpdf(Normal(), -1.2)
+    # Two windows, each with weights of its own that add up to one.
+    wide = Changepoints(11; every = 5)
+    curve = chain(RandomWalk(), wide)
+    P = predictor(
+        @formula(mu ~ 1 + curve(week)), [(; week) for week in 1:11]
+    )
+    score(R, delay) = logdensity(
+        to_logdensity(R, zeros(11); loglik = (μ, y) -> 0.0),
+        vcat(0.3, 0.7, delay, zeros(3))
+    )
+    both = [delay; reverse(delay)]
+    own = changepoint_timing(wide; concentration = 3)
+    changed = uncertain(P, (:curve, :delay) => own)
+    @test score(changed, both) - score(P, both) ≈
+        logpdf(own, reshape(both, 5, 2)) -
+        logpdf(changepoint_timing(wide), reshape(both, 5, 2))
+    @test score(uncertain(P), both) ≈ score(P, both)
+    @test score(changed, both ./ 2) == -Inf
+    # One set of weights for both windows would give each a part of a change.
+    @test_throws "5 × 2" uncertain(P, (:curve, :delay) => Dirichlet(ones(10)))
     f = @formula(mu ~ 1 + (trend(week) | age))
     @test_throws "`delay`, which is a matrix" predictor(
         f, ages; separate = (; trend_age = :delay)
@@ -280,12 +301,20 @@ end
     @test Set(model_priors(E)) == Set(
         Symbol.(
             [
-                "trend.z", "curve_age.β", "held.delay", "held.z", "smooth.z",
+                "trend.z", "curve_age.β", "held.z", "smooth.z",
             ]
         )
     )
-    walk = predictor(@formula(mu ~ 1 + trend(week)), weeks)
-    @test_throws ["part of the model", "trend.z"] to_logdensity(
-        walk, zeros(6); loglik = (μ, y) -> -sum(abs2, μ .- y), priors = false
-    )
+    # A fit without priors cannot place these draws. Those of `held` are its
+    # steps, as the timing of its changepoints has a prior that can be left out.
+    for (f, name) in (
+            (@formula(mu ~ 1 + trend(week)), "trend.z"),
+            (@formula(mu ~ 1 + held(week)), "held.z"),
+            (@formula(mu ~ 1 + (curve(week) | age)), "curve_age.β"),
+        )
+        @test_throws ["part of the model", name] to_logdensity(
+            predictor(f, ages), zeros(12); loglik = (μ, y) -> 0.0,
+            priors = false
+        )
+    end
 end
