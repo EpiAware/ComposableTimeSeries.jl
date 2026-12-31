@@ -9,8 +9,8 @@
 # ```
 
 using ComposableTimeSeries: AR, Differencing, RandomWalk, WhiteNoise,
-    LocalTrend, DummySeasonal, ARIMA, SARIMA, ARIMAX, INGARCH, chain, add,
-    replicate, link, observe, custom, simulate
+    LocalTrend, DummySeasonal, TrigSeasonal, ARIMA, SARIMA, ARIMAX, INGARCH,
+    chain, add, replicate, link, observe, custom, simulate
 using ComposableRecurrences: ComposableRecurrences, Recurrence
 using Distributions: Poisson, TDist
 using Random: Xoshiro
@@ -165,6 +165,20 @@ stacked(;
 
 # This sum is `BasicStructuralModel(12)`.
 # A sum has no inverse, so the [Kalman filter](@ref extension-generalised-filters) gives its likelihood.
+
+# ### A long period
+#
+# `DummySeasonal` has a state for almost every step of its period.
+# `TrigSeasonal` can take a few harmonics instead, here three for a year of daily values, with a noise scale for each.
+
+season = TrigSeasonal(365.25; harmonics = 1:3)
+yearly = simulate(
+    season, (; σ = [0.02, 0.01, 0.005]), randn(Xoshiro(7), 6, 1095);
+    history = [1.0; 0.0; 0.4; 0.0; 0.2; 0.0;;]
+)
+together(; yearly)
+
+# The size and timing of the pattern change from year to year, faster with larger scales.
 
 # ## `replicate`
 #

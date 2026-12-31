@@ -35,6 +35,14 @@ _text(b::LocalTrend{D}) where {D} =
     _fields_text(b; damped = _changed(D, false))
 _text(b::ETS{T, S}) where {T, S} =
     _call("ETS", ":A", ":$T", ":$S"; period = _changed(b.period, 0))
+function _text(b::TrigSeasonal)
+    s, js = isinteger(b.s) ? Int(b.s) : b.s, b.harmonics
+    all_of_them = isinteger(s) && js == 1:(Int(s) ÷ 2)
+    range = js == first(js):last(js) ? (first(js):last(js)) : js
+    return _call(
+        "TrigSeasonal", s; harmonics = all_of_them ? nothing : range
+    )
+end
 _text(b::INGARCH{L}) where {L} =
     _fields_text(b; loglinear = _changed(L, false))
 _text(c::Covariates) =

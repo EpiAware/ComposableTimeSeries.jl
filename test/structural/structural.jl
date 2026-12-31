@@ -63,6 +63,39 @@ end
     @test simulate(WhiteNoise(), θ, ε) ≈ θ.σ .* ε
 end
 
+@testitem "A seasonal takes chosen harmonics and a scale for each" setup = [
+    Loops, StructuralLoops,
+] begin
+    rng = StableRNG(45)
+    whole, two = TrigSeasonal(12), TrigSeasonal(12; harmonics = 1:2)
+    ε = randn(rng, 11, 40)
+    @test simulate(whole, (; σ = fill(0.3, 6)), ε) ≈
+        simulate(whole, (; σ = 0.3), ε)
+    # Without noise the harmonics left out stay at zero.
+    @test simulate(whole, (; σ = [0.3, 0.2, 0, 0, 0, 0]), ε) ≈
+        simulate(two, (; σ = [0.3, 0.2]), ε[1:4, :])
+
+    # The harmonic at half the period has one state.
+    mixed, σ = TrigSeasonal(4; harmonics = [2, 1]), [0.1, 0.4]
+    ss = statespace(mixed, (; σ))
+    @test sqrt.(ss.Q) ≈ [0.1 0 0; 0 0.4 0; 0 0 0.4]
+    e = randn(rng, 3, 40)
+    @test simulate(mixed, (; σ), e) ≈ statespace_loop(ss, sqrt.(ss.Q) * e)
+    @test (@inferred simulate(mixed, (; σ), e)) isa Vector{Float64}
+
+    # A period that is not whole.
+    @test simulate(
+        TrigSeasonal(7.5; harmonics = [2]), (; σ = 0.0), zeros(2, 30);
+        history = [1.0; 0.0;;]
+    ) ≈ cos.(2 * 2π .* (1:30) ./ 7.5)
+
+    @test_throws "`TrigSeasonal(365.25; harmonics = 1:3)`" TrigSeasonal(365.25)
+    @test_throws "whole numbers from 1 to 6" TrigSeasonal(12; harmonics = 6:7)
+    @test_throws "given twice" TrigSeasonal(12; harmonics = [1, 1])
+    @test_throws "at least one harmonic" TrigSeasonal(12; harmonics = Int[])
+    @test_throws DimensionMismatch simulate(two, (; σ = [0.1]), ε[1:4, :])
+end
+
 @testitem "Structural models match their state-space forms" setup = [
     Loops, StructuralLoops,
 ] begin

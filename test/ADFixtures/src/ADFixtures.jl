@@ -547,6 +547,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             draw(block, 0.3), draws
         )
     end
+    # A period that is not whole, and a scale for each harmonic.
+    yearly = TrigSeasonal(52.18; harmonics = 1:2)
+    scenario!(
+        "TrigSeasonal(52.18; harmonics = 1:2) simulate, a scale each",
+        (x, ε) -> sum(abs2, simulate(yearly, (; σ = exp.(x)), ε)), [-0.3, 0.2],
+        randn(StableRNG(12), 4, T)
+    )
     scenario!(
         "DummySeasonal(4) log likelihood",
         (x, y) -> _loglik(x, DummySeasonal(4), y), [0.1], y

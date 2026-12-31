@@ -12,10 +12,10 @@ module ComposableTimeSeriesInferenceAdaptersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
     BoundModel, Chain, Correlated, Observed, Regression, Replicate, Sum,
-    nnoise, noise_scale, parameter_space, simulate, _PartialAutocorrelations,
-    _PartialCorrelations, _correlation_factor, _default_prior, _draw_size,
-    _durbin_levinson, _input_steps, _model_prior, _no_draws, _partials,
-    _stationary_start, _sum_log, _sum_squares, _support
+    TrigSeasonal, nnoise, noise_scale, parameter_space, simulate,
+    _PartialAutocorrelations, _PartialCorrelations, _correlation_factor,
+    _default_prior, _draw_size, _durbin_levinson, _input_steps, _model_prior,
+    _no_draws, _partials, _stationary_start, _sum_log, _sum_squares, _support
 using Distributions: Beta, Distribution, LKJCholesky, Normal,
     UnivariateDistribution, mean, median, product_distribution
 using InferenceAdapters: InferenceAdapters
@@ -435,10 +435,15 @@ end
 const _LINE = (-Inf, Inf)
 const _LINE_PRIOR = Normal()
 
-# Each of several series can have its own scale, or length scale of an `HSGP`.
-_series_size(model, k) = ()
-_series_size(r::Replicate, k) = k in (:σ, :ℓ) ? (r.n,) : ()
-_series_size(c::Correlated, k) = _series_size(c.block, k)
+# Each of several series can have its own scale, or length scale of an `HSGP`,
+# and so can each harmonic of a seasonal.
+_own_size(model, k) = ()
+_own_size(r::Replicate, k) = k in (:σ, :ℓ) ? (r.n,) : ()
+_own_size(b::TrigSeasonal, k) = (length(b.harmonics),)
+_own_size(c::Correlated, k) = _own_size(c.block, k)
+_own_kind(model) = "series"
+_own_kind(::TrigSeasonal) = "harmonics"
+_own_kind(c::Correlated) = _own_kind(c.block)
 
 function _leaf(model, t, k, priors, name)
     partial = t isa _Partial ? t : nothing
@@ -452,11 +457,13 @@ function _leaf(model, t, k, priors, name)
         )
     )
     if size == () && prior isa AbstractArray
-        size = _series_size(model, k)
+        size = _own_size(model, k)
         size == Base.size(prior) || throw(
             DimensionMismatch(
-                "`$name$k` takes one prior" *
-                    (size == () ? "" : ", or one for each of $(size[1]) series")
+                "`$name$k` takes one prior" * (
+                    size == () ? "" :
+                        ", or one for each of $(size[1]) $(_own_kind(model))"
+                )
             )
         )
     end

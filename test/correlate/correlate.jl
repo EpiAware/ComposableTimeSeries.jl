@@ -66,8 +66,8 @@ end
 end
 
 @testitem "Correlated noise goes through the verbs" setup = [Correlated] begin
-    using ComposableTimeSeries: Covariates, Differencing, LocalTrend, add,
-        chain, forecast, link, loadings, observe, regress
+    using ComposableTimeSeries: Covariates, Differencing, LocalTrend,
+        TrigSeasonal, add, chain, forecast, link, loadings, observe, regress
     using Distributions: Poisson
     rng = StableRNG(4)
     walks = correlate(replicate(RandomWalk(), 2))
@@ -101,6 +101,9 @@ end
         path[:, end] .+ cumsum(0.3 .* (U' * next); dims = 2)
     trend = correlate(LocalTrend())
     @test statespace(trend, (; σ_level = 0.5, σ_slope = 2.0, U)).Q ≈ Σ
+    # The one harmonic of period 3 has two states, which share its scale.
+    season = correlate(TrigSeasonal(3))
+    @test statespace(season, (; σ = [0.5], U)).Q ≈ 0.25 .* Ω
 end
 
 @testitem "A filter scores correlated noise" setup = [Correlated] begin
