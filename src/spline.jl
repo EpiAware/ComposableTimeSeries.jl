@@ -1,9 +1,11 @@
 # The steps, the degree and every knot of a spline, from which its basis
-# follows. The first and last knots are there `degree + 1` times.
+# follows, and the gap between them, or zero when the user gives the knots. An
+# end that the curve stops at has a knot `degree + 1` times.
 struct _Knots
     n::Int
     degree::Int
     all::Vector{Float64}
+    every::Int
 end
 _inner(k::_Knots) = k.all[(k.degree + 2):(end - k.degree - 1)]
 # The knots as a user gives them, with the outer ones only if they are not the
@@ -42,8 +44,7 @@ With `degree = 0` it holds each coefficient for `every` steps, so
 moves once a week.
 
 There are `degree + 1` coefficients more than knots.
-With `degree = 1` or more the curve starts at the first coefficient and ends at
-the last one.
+With `degree = 1` or more the curve starts at the first coefficient.
 It has no parameters, no noise and no inverse, so a model with one has no
 likelihood of its own.
 Score observations of it with [`observe`](@ref).
@@ -55,10 +56,13 @@ call.
 
 # Keyword Arguments
 - `every`: the gap between knots, in steps from the first.
-  The last gap is shorter when `every` does not divide the steps.
+  The knots go on past the last step with the same gap, so the curve changes at
+  its end as it does before it, and more steps leave the earlier ones as they
+  are.
 - `knots`: the knots themselves, in place of `every`: increasing steps, which
   need not be whole.
   Knots that are closer together let the curve change faster there.
+  The first and last coefficients are the values at the ends of the curve.
   The curve starts at the first step and ends at the last one, unless the first
   of `knots` is before that or the last is after it.
   The curve then starts or ends there, and the steps show the part of it that
@@ -109,11 +113,16 @@ function _spline_basis(n, degree, gap)
 end
 # A model that holds a real number has the knots alone, as `_settle` says.
 _ready(k::_Knots) = _store(k)
-_store(k::_Knots) = _spline_basis(k.n, k.degree, Tuple(_given(k)))
+_store(k::_Knots) =
+    _spline_basis(k.n, k.degree, k.every > 0 ? k.every : Tuple(_given(k)))
 _knots(b::Spline) = b.basis isa _Knots ? b.basis : b.basis.grid
 
+# A spline reads as many knots past the gap that it is in as its degree, and the
+# last gap is the one that holds the last step.
 function _knots(n, degree, every::Int)
-    return _knots(n, degree, Tuple((1 + every):every:(degree == 0 ? n : n - 1)))
+    gaps = cld(_stop(n, degree) - 1, every)
+    later = range(1 + every; step = every, length = gaps + degree)
+    return _Knots(n, degree, [fill(1.0, degree + 1); later], every)
 end
 function _knots(n, degree, knots::Tuple)
     issorted(knots; lt = <=) ||
@@ -126,7 +135,7 @@ function _knots(n, degree, knots::Tuple)
         stop, inner = last(inner), Base.front(inner)
     end
     ends = degree + 1
-    return _Knots(n, degree, [fill(start, ends); inner...; fill(stop, ends)])
+    return _Knots(n, degree, [fill(start, ends); inner...; fill(stop, ends)], 0)
 end
 
 # The basis functions at every step, one row each, by the recursion of Cox and

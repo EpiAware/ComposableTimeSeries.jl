@@ -35,7 +35,7 @@ end
     ] rtol = 1.0e-7
 end
 
-@testitem "Any spline passes through its ends and sums to one" setup =
+@testitem "Any spline starts at its first coefficient and sums to one" setup =
     [Splines] begin
     for degree in 0:4, options in (
                 (; every = 7), (; every = 40),
@@ -45,7 +45,9 @@ end
         K = ComposableTimeSeries._input_steps(b, 30)
         B = basis(b, K)
         @test all(sum(B; dims = 2) .≈ 1) && all(>=(0), B)
-        @test B[1, 1] ≈ 1 && B[30, K] ≈ 1
+        @test B[1, 1] ≈ 1
+        # With knots of the user's own it ends at the last coefficient.
+        haskey(options, :knots) && @test B[30, K] ≈ 1
         # Each step reads `degree + 1` coefficients in a row.
         @test all(count(>(0), row) <= degree + 1 for row in eachrow(B))
         # A polynomial of the degree is reproduced, here a straight line.
@@ -91,6 +93,27 @@ end
     @test sprint(show, b) == "Spline(9; knots = [-1.0, 3.0, 12.0])"
 end
 
+@testitem "The end of a spline with a gap is like the rest of it" setup =
+    [Splines] begin
+    coefficients(b, n) = ComposableTimeSeries._input_steps(b, n)
+    # At a knot, and part of the way through the last gap.
+    for degree in 0:3, n in (29, 30, 33, 36)
+        b, longer = Spline(n; every = 7, degree), Spline(50; every = 7, degree)
+        K = coefficients(b, n)
+        @test K == cld(degree == 0 ? n : n - 1, 7) + degree
+        # More steps leave the earlier ones as they are.
+        c = randn(StableRNG(n), coefficients(longer, 50))
+        @test curve(b, c[1:K]) ≈ curve(longer, c)[1:n]
+    end
+    # The weights of a cubic at a knot, and one step past it.
+    x = 1 / 7
+    ahead = [(1 - x)^3, 3x^3 - 6x^2 + 4, -3x^3 + 3x^2 + 3x + 1, x^3] ./ 6
+    B = basis(Spline(29; every = 7), 7)
+    @test B[29, 5:7] ≈ [1, 4, 1] ./ 6
+    B = basis(Spline(30; every = 7), 8)
+    @test B[30, 5:8] ≈ ahead
+end
+
 @testitem "Degree zero holds a value for each week" setup = [Splines] begin
     weekly = chain(RandomWalk(), Spline(17; every = 7, degree = 0))
     ε = [0.5, -1.0, 2.0]
@@ -124,9 +147,9 @@ end
     @test logpdf(counts(θ; latent = ε), y) ≈
         sum(logpdf.(Poisson.(exp.(path)), y))
     @test Spline(20; every = 5).basis === b.basis
-    @test Spline(20; knots = [6, 11, 16]).basis.values == b.basis.values
-    @test sprint(show, model) ==
-        "chain(RandomWalk(), Spline(20; knots = [6.0, 11.0, 16.0]))"
+    @test sprint(show, model) == "chain(RandomWalk(), Spline(20; every = 5))"
+    @test sprint(show, Spline(20; knots = [6, 11, 16])) ==
+        "Spline(20; knots = [6.0, 11.0, 16.0])"
 end
 
 @testitem "A spline says what is wrong" setup = [Splines] begin
