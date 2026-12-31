@@ -159,8 +159,10 @@ function _draws(model, n, S)
 end
 
 ComposableFormulas.parameters(s::SeriesTerm) = s.parameters
+# Not the timing of changepoints, whose prior a user can choose. Nobody chooses
+# the prior of the draws of a series.
 ComposableFormulas.model_priors(s::SeriesTerm) =
-    filter(k -> _model_prior(s.model, k), keys(s.parameters))
+    filter(k -> k !== :delay && _model_prior(s.model, k), keys(s.parameters))
 ComposableFormulas.labels(s::SeriesTerm) = s.group === nothing ?
     NamedTuple{(s.column,)}((s.steps,)) :
     NamedTuple{(s.column, s.group)}((s.steps, s.levels))
