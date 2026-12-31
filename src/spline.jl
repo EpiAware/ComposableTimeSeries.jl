@@ -43,7 +43,8 @@ With `degree = 0` it holds each coefficient for `every` steps, so
 `chain(RandomWalk(), Spline(84; every = 7, degree = 0))` is a random walk that
 moves once a week.
 
-There are `degree + 1` coefficients more than knots.
+There are `degree + 1` coefficients more than knots between the first and last
+steps, or between the ends of the curve where `knots` puts them further out.
 With `degree = 1` or more the curve starts at the first coefficient.
 It has no parameters, no noise and no inverse, so a model with one has no
 likelihood of its own.
@@ -56,9 +57,13 @@ call.
 
 # Keyword Arguments
 - `every`: the gap between knots, in steps from the first.
-  The knots go on past the last step with the same gap, so the curve changes at
-  its end as it does before it, and more steps leave the earlier ones as they
+  The knots go on past the last step with the same gap, so the last step moves
+  as much as the ones before it, and more steps leave the earlier ones as they
   are.
+  The first step moves more than the others, about 3.5 times as much for a cubic
+  over a random walk with `every = 7`.
+  To avoid that give `knots` that start well before the first step, such as
+  `-20:7:120` for 100 steps.
 - `knots`: the knots themselves, in place of `every`: increasing steps, which
   need not be whole.
   Knots that are closer together let the curve change faster there.
