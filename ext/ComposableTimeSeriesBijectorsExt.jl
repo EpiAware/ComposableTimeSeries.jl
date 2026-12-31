@@ -11,8 +11,8 @@ module ComposableTimeSeriesBijectorsExt
 using Bijectors: Bijectors
 using Bijectors.VectorBijectors: TypedIdentity, from_vec, optic_vec, to_vec
 using ChangesOfVariables: ChangesOfVariables, with_logabsdet_jacobian
-using ComposableTimeSeries: BoundModel, Chain, Link, Loaded, Observed,
-    Regression, Replicate, Sum, _ladj, blocks
+using ComposableTimeSeries: BoundModel, Chain, Correlated, Link, Loaded,
+    Observed, Regression, Replicate, Sum, _ladj, blocks
 using Distributions: ArrayLikeVariate
 using EpiAwareADTools: nondifferentiable
 using InverseFunctions: InverseFunctions, inverse
@@ -47,7 +47,8 @@ _after(e::_Elementwise, f) = _Elementwise(e.f ∘ f)
 _has_link(block) = false
 _has_link(::Link) = true
 _has_link(b::Union{Chain, Sum}) = any(_has_link, values(b.blocks))
-_has_link(b::Union{Replicate, Regression, Loaded}) = _has_link(b.block)
+_has_link(b::Union{Replicate, Regression, Loaded, Correlated}) =
+    _has_link(b.block)
 
 # Bounded noise would bound the series. Only a comparison uses the ends, but
 # ReverseDiff records them, and an infinite one makes the gradient of the scale

@@ -83,6 +83,9 @@ end
 _join_text(texts) = length(texts) == 1 ? only(texts) : _call("chain", texts...)
 _text(s::Sum) =
     _call("add", ("$k = $(_text(b))" for (k, b) in pairs(s.blocks))...)
+_text(c::Correlated) = c.correlation === nothing ?
+    _call("correlate", _text(c.block)) :
+    _call("correlate", _function_text(c.correlation), _text(c.block))
 _text(r::Replicate) = _call("replicate", _text(r.block), r.n)
 _text(r::Regression) = _call("regress", _text(r.block), _text(r.covariates))
 _text(l::Loaded) = _call("loadings", _text(l.block), l.k, l.m)

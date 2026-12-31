@@ -5,9 +5,10 @@
 # This page also uses Distributions, AlgebraOfGraphics and CairoMakie.
 
 using ComposableTimeSeries: AR, VAR, VSARIMA, DynamicFactorModel, Differencing,
-    chain, simulate, innovations
-using Distributions: MvNormal, logpdf
+    chain, correlate, simulate, innovations
+using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
+using LinearAlgebra: cholesky
 using Random: Xoshiro
 
 # ## Vector autoregression
@@ -44,16 +45,22 @@ draw(
 
 # ## Correlated noise
 #
-# The noise is any distribution over the vector of noise at each step, here a normal with correlation 0.9 between the series.
+# `correlate` makes the noise of the series correlated, with a parameter `U` for the correlation.
+# It is the upper triangular factor of the correlation matrix, here for a correlation of 0.9.
 # `innovations` recovers the noise from a series, which shows the correlation.
 
-Σ = [1.0 0.27; 0.27 0.09]
-z = rand(Xoshiro(2), model(θ; noise = θ -> MvNormal(Σ), length = 200))
-e = innovations(model, θ, z)
+together = correlate(model)
+θ_together = (; θ..., U = cholesky([1.0 0.9; 0.9 1.0]).U)
+z = rand(Xoshiro(2), together(θ_together; length = 200))
+e = innovations(together, θ_together, z)
 draw(
     data((first = e[1, :], second = e[2, :])) * visual(Scatter) *
         mapping(:first => "Noise in series 1", :second => "Noise in series 2")
 )
+
+# `correlate` also takes a function that gives the correlation matrix, for series related in a known way, such as by distance.
+# To fit the correlations, give `U` a prior such as `LKJCholesky(2, 2.0)`.
+# For noise that is not normal, pass a distribution over the vector of noise at each step, as in `model(θ; noise = θ -> MvTDist(4, Σ))`.
 
 # ## Compose with other blocks
 #

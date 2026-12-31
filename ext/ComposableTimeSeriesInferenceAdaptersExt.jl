@@ -11,15 +11,17 @@ model as a part of a larger one, which draws its parameters and its path.
 module ComposableTimeSeriesInferenceAdaptersExt
 
 using ComposableTimeSeries: ComposableTimeSeries, AR, AbstractBlock,
-    BoundModel, Chain, Observed, Regression, Replicate, Sum, TrigSeasonal,
-    nnoise, noise_scale, parameter_space, simulate, _PartialAutocorrelations,
+    BoundModel, Chain, Correlated, Observed, Regression, Replicate, Sum,
+    TrigSeasonal, nnoise, noise_scale, parameter_space, simulate,
+    _PartialAutocorrelations, _PartialCorrelations, _correlation_factor,
     _default_prior, _draw_size, _durbin_levinson, _input_steps, _model_prior,
-    _no_draws, _partials, _stationary_start, _support
-using Distributions: Distribution, Normal, UnivariateDistribution, mean,
-    median, product_distribution
+    _no_draws, _partials, _stationary_start, _sum_log, _sum_squares, _support
+using Distributions: Beta, Distribution, LKJCholesky, Normal,
+    UnivariateDistribution, mean, median, product_distribution
 using InferenceAdapters: InferenceAdapters
 using EpiAwareADTools: psd_sqrt
 using FillArrays: Fill
+using LinearAlgebra: LowerTriangular
 using TransformVariables: dimension
 import InferenceAdapters: model_priors, parameter_rows, reconstruct_rows
 
@@ -53,30 +55,62 @@ function ComposableTimeSeries._support(t::_PartialAutocorrelations)
     return -upper, upper
 end
 
+# The parameters that have a prior on their partial values, each in (-1, 1),
+# in place of one on their elements, which depend on each other.
+const _Partial = Union{_PartialAutocorrelations, _PartialCorrelations}
+
 # A prior on stationary or invertible coefficients is one on their partial
 # autocorrelations, the last coefficient of each order from 1 to `p`. Any
 # values of these in (-1, 1) give coefficients inside the region, and for one
 # coefficient it is the coefficient itself.
-function _check_partial(p, name)
+function _check_partial(t, p, name)
     minimum(p) >= -1 && maximum(p) <= 1 || throw(
         ArgumentError(
-            "the prior on `$name` is for its partial autocorrelations, which " *
+            "the prior on `$name` is for its $(_partial_text(t)), which " *
                 "lie in (-1, 1): truncate it, as in truncated(prior, -1, 1)"
         )
     )
     return nothing
 end
+_partial_text(::_PartialAutocorrelations) = "partial autocorrelations"
+_partial_text(::_PartialCorrelations) = "partial correlations"
 function _partial_rows!(out, name, θ, t, prior)
-    r = t.sign .* _partials(t, θ)
-    for i in 1:t.p
-        p = _element_prior(prior, i)
-        _check_partial(p, name)
-        key = t.p == 1 ? "$name[1]" : "$name.partial[$i]"
+    r = _partial_values(t, θ)
+    priors = _partial_priors(t, prior)
+    _check_prior(priors, r, name)
+    for i in eachindex(r)
+        p = _element_prior(priors, i)
+        p === nothing || _check_partial(t, p, name)
+        key = length(r) > 1 ? "$name.partial[$i]" : _only_name(t, name)
         push!(out, _row(key, r[i], p, (-1.0, 1.0)))
     end
     return out
 end
-_from_partials(t, r) = t.sign .* _durbin_levinson(t.sign .* r)
+_partial_values(t::_PartialAutocorrelations, θ) = t.sign .* _partials(t, θ)
+_from_partials(t::_PartialAutocorrelations, r) =
+    t.sign .* _durbin_levinson(t.sign .* r)
+_only_name(::_PartialAutocorrelations, name) = "$name[1]"
+
+_partial_values(t::_PartialCorrelations, U) = _partials(t, U)
+_from_partials(t::_PartialCorrelations, r) =
+    _correlation_factor(t.n, r, sqrt.((1 .- r) .* (1 .+ r)))
+_only_name(::_PartialCorrelations, name) = "$name[1,2]"
+
+# With an LKJ prior on the matrix the partial correlations are independent, and
+# each has a beta distribution on (-1, 1) (Lewandowski et al. 2009).
+_partial_priors(t, prior) = prior
+function _partial_priors(t::_PartialCorrelations, prior::LKJCholesky)
+    prior.d == t.n || throw(
+        DimensionMismatch(
+            "the prior is for a correlation matrix of $(prior.d) rows, and " *
+                "the noise has $(t.n)"
+        )
+    )
+    return [
+        2 * Beta(b, b) - 1 for j in 2:t.n
+            for b in prior.η .+ (t.n - 1 .- (1:(j - 1))) ./ 2
+    ]
+end
 
 # Rows in the order of the parameter values, with dotted names for nested
 # blocks and indices for arrays.
@@ -88,9 +122,11 @@ function _rows!(out, name, θ::NamedTuple, t, priors)
     return out
 end
 function _rows!(out, name, θ::AbstractArray, t, prior)
-    _check_prior(prior, θ, name)
-    t isa _PartialAutocorrelations && prior !== nothing &&
+    # An element of the factor means little on its own, with a prior or not.
+    if t isa _PartialCorrelations || t isa _Partial && prior !== nothing
         return _partial_rows!(out, name, θ, t, prior)
+    end
+    _check_prior(prior, θ, name)
     lower, upper = _support(t)
     for i in CartesianIndices(θ)
         key = string(name, "[", join(Tuple(i), ","), "]")
@@ -145,18 +181,19 @@ _part(m::Union{Observed, Regression}, k) = _part(m.block, k)
 
 # Whether each parameter is estimated, as a type, with the shape of `θ`: a
 # prior covers a whole parameter, so an array is estimated or fixed as one.
-# Estimated partial autocorrelations are marked by their transformation.
-function _estimated(θ::NamedTuple{K}, priors, t) where {K}
-    flags = ntuple(
-        i -> _estimated(θ[K[i]], _prior(priors, K[i]), getproperty(t, K[i])),
-        Val(length(K))
-    )
-    return NamedTuple{K}(flags)
+# Those estimated by their partial values are marked by their transformation.
+# Julia works out the names as it compiles, whatever their number.
+@generated function _estimated(θ::NamedTuple{K}, priors, t) where {K}
+    flags = map(K) do k
+        name = QuoteNode(k)
+        :(_estimated(getfield(θ, $name), _prior(priors, $name), t.$k))
+    end
+    return :(NamedTuple{K}(($(flags...),)))
 end
 _estimated(::Union{Real, AbstractArray}, ::Nothing, t) = Val(false)
 _estimated(::Union{Real, AbstractArray}, prior, t) = Val(true)
-_estimated(::AbstractArray, ::Nothing, ::_PartialAutocorrelations) = Val(false)
-_estimated(::AbstractArray, prior, t::_PartialAutocorrelations) = t
+_estimated(::AbstractArray, ::Nothing, ::_Partial) = Val(false)
+_estimated(::AbstractArray, prior, t::_Partial) = t
 
 # The parameter values with estimated ones taken in order from `x`,
 # starting at `j`, and the next unread position.
@@ -180,8 +217,8 @@ function _take(θ::AbstractArray, ::Val{true}, x, j)
     return reshape(x[j:(j + n - 1)], size(θ)), j + n
 end
 
-function _take(θ::AbstractArray, t::_PartialAutocorrelations, x, j)
-    n = length(θ)
+function _take(θ::AbstractArray, t::_Partial, x, j)
+    n = dimension(t)
     return _from_partials(t, x[j:(j + n - 1)]), j + n
 end
 
@@ -207,7 +244,7 @@ Path{S, C}(model, leaves, n) where {S, C} =
 Base.show(io::IO, p::Path) = print(io, p.model, "; length = ", p.n)
 
 # One parameter: its size, the values that hold it fixed or `nothing`, its
-# prior and support, and its transformation if it is a partial autocorrelation.
+# prior and support, and its transformation if it is given by partial values.
 struct Leaf{N, F, P, T}
     size::Dims{N}
     fixed::F
@@ -254,6 +291,8 @@ A path starts at a fixed value, and has one step fewer than its length:
   [`replicate`](@ref ComposableTimeSeries.replicate).
   Priors on stationary or invertible coefficients are on their partial
   autocorrelations, in (-1, 1).
+  A prior on the `U` of [`correlate`](@ref ComposableTimeSeries.correlate) is an
+  `LKJCholesky`, or one on its partial correlations, in (-1, 1).
   The `delay` of [`Changepoints`](@ref ComposableTimeSeries.Changepoints) and
   the weights of an `HSGP` have a prior already.
 - `history`: the values before the first step, as for
@@ -401,16 +440,17 @@ const _LINE_PRIOR = Normal()
 _own_size(model, k) = ()
 _own_size(r::Replicate, k) = k in (:σ, :ℓ) ? (r.n,) : ()
 _own_size(b::TrigSeasonal, k) = (length(b.harmonics),)
+_own_size(c::Correlated, k) = _own_size(c.block, k)
 _own_kind(model) = "series"
 _own_kind(::TrigSeasonal) = "harmonics"
+_own_kind(c::Correlated) = _own_kind(c.block)
 
 function _leaf(model, t, k, priors, name)
-    lower, upper = _support(t)
-    size = Base.size(lower)
-    partial = t isa _PartialAutocorrelations ? t : nothing
-    support = partial === nothing ? (minimum(lower), maximum(upper)) :
-        (-1.0, 1.0)
-    prior = get(() -> _default_prior(model, k), priors, k)
+    partial = t isa _Partial ? t : nothing
+    lower, upper = partial === nothing ? _support(t) : (-1.0, 1.0)
+    size = partial === nothing ? Base.size(lower) : (dimension(t),)
+    support = (minimum(lower), maximum(upper))
+    prior = _partial_priors(t, get(() -> _default_prior(model, k), priors, k))
     prior === nothing && throw(
         ArgumentError(
             "`$name$k` needs a prior, or a number to hold it fixed, in `priors`"
@@ -430,7 +470,7 @@ function _leaf(model, t, k, priors, name)
     fixed = _fixed_values(prior, size, "$name$k")
     if fixed === nothing
         each = prior isa AbstractArray ? prior : (prior,)
-        partial === nothing || foreach(p -> _check_partial(p, k), each)
+        partial === nothing || foreach(p -> _check_partial(partial, p, k), each)
         return Leaf(size, nothing, prior, support, partial)
     end
     return Leaf(size, _shaped(partial, fixed, size), nothing, support, partial)
@@ -515,7 +555,9 @@ end
 _standardised(s::Sum, θ) = map(_standardised, s.blocks, θ)
 _standardised(c::_SumFirst, θ) = _standardised(first(c.blocks), θ)
 _standardised(model, θ) =
-    merge(θ, (; z = θ.z ./ noise_scale(model, _parameters(model, θ))))
+    merge(θ, (; z = _over(θ.z, noise_scale(model, _parameters(model, θ)))))
+_over(z, σ) = z ./ σ
+_over(z, S::AbstractMatrix) = LowerTriangular(S) \ z
 # The row of the steps has the standard normal prior of the draws, which this
 # replaces with their own density.
 function InferenceAdapters.extra_logprior(
@@ -528,8 +570,7 @@ _steps_logpdf(s::Sum, θ) = sum(map(_steps_logpdf, s.blocks, θ))
 _steps_logpdf(c::_SumFirst, θ) = _steps_logpdf(first(c.blocks), θ)
 function _steps_logpdf(model, θ)
     σ = noise_scale(model, _parameters(model, θ))
-    return (sum(abs2, θ.z) - sum(abs2, θ.z ./ σ)) / 2 -
-        length(θ.z) * sum(log, σ) / length(σ)
+    return (sum(abs2, θ.z) - _sum_squares(θ.z, σ)) / 2 - _sum_log(σ, θ.z)
 end
 function _read(leaves::NamedTuple{K}, x, i) where {K}
     θ, j = _read(values(leaves), x, i)
@@ -552,7 +593,7 @@ function _read(l::Leaf{N, Nothing}, x, i) where {N}
     v = x[i:(i + n - 1)]
     return _shaped(l.partial, v, l.size), i + n
 end
-_shaped(t::_PartialAutocorrelations, v, size) = _from_partials(t, v)
+_shaped(t::_Partial, v, size) = _from_partials(t, v)
 _shaped(::Nothing, v, ::Dims{1}) = v
 _shaped(::Nothing, v, size) = reshape(v, size)
 _shaped(::Nothing, v::Real, ::Tuple{}) = v

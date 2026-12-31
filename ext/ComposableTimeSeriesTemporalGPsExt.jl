@@ -41,6 +41,7 @@ function ComposableTimeSeries.parameter_space(::_StateSpaceGP)
     return (σ = asℝ₊, ℓ = asℝ₊)
 end
 ComposableTimeSeries.nnoise(::_StateSpaceGP{P}) where {P} = P
+ComposableTimeSeries._has_noise_scales(::_StateSpaceGP) = false
 function ComposableTimeSeries._observation(::_StateSpaceGP{P}) where {P}
     return [i == 1 ? 1 : 0 for i in 1:P]
 end

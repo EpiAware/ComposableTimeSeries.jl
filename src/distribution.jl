@@ -132,6 +132,12 @@ true
     # A noise model can read parameters of its own.
     _check_parameters(model, θ, (), noise !== nothing)
     _check_priors(priors, θ)
+    noise === nothing || !_correlated(model) || throw(
+        ArgumentError(
+            "a model with correlated noise takes no `noise`, which would " *
+                "replace the correlation"
+        )
+    )
     ops = operators === nothing ? build(model, θ) : operators
     return _bound(
         _variate(model), model, θ, _steps(length, input), noise,

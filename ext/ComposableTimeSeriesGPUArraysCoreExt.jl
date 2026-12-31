@@ -9,10 +9,11 @@ module ComposableTimeSeriesGPUArraysCoreExt
 using ComposableTimeSeries: ComposableTimeSeries, _above_zero, _convert,
     _over_squared, _precision
 import ComposableTimeSeries: _density_sum, _move, _observation_quantiles,
-    _observation_sum, _sum_squares
+    _observation_sum, _sum_squares, _times
 using DensityInterface: logdensityof
 using Distributions: Truncated, UnivariateDistribution, params, quantile
 using GPUArraysCore: AbstractGPUArray
+using LinearAlgebra: LowerTriangular
 
 function _density_sum(dist, x::AbstractGPUArray)
     return sum(_broadcast(logdensityof, dist, x))
@@ -30,6 +31,11 @@ _sum_squares(e::AbstractGPUArray, σ::Real) =
     _over_squared(sum(abs2.(e)), σ)
 _sum_squares(e::AbstractGPUArray, σ::AbstractVector) =
     sum(abs2.(e ./ _above_zero.(_move(σ, e))))
+# The matrix has a row for each series, so it is inverted on the host. A device
+# has no triangular solve for the dual numbers of ForwardDiff.
+_sum_squares(e::AbstractGPUArray, S::AbstractMatrix) =
+    sum(abs2.(_times(inv(LowerTriangular(Matrix(S))), e)))
+_times(L, ε::AbstractGPUArray) = _move(Matrix(L), ε) * ε
 
 # An array already on the device stays there, and may need another precision.
 _move(x::AbstractGPUArray, like::AbstractGPUArray) =

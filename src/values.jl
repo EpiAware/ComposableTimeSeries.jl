@@ -61,7 +61,9 @@ end
 _inner_sum(model) = nothing
 _inner_sum(s::Sum) = s
 _inner_sum(c::Chain) = _inner_sum(first(c.blocks))
-_inner_sum(m::Union{Replicate, Regression, Loaded, Observed}) =
+_inner_sum(
+    m::Union{Replicate, Regression, Loaded, Correlated, Observed}
+) =
     _inner_sum(m.block)
 _check_sum(::Nothing, θ, ε) = nothing
 function _check_sum(s::Sum, θ, ε)
@@ -131,7 +133,9 @@ _route_history(model, ::Union{Nothing, Tuple{}}) = nothing
 @inline _route_history(model, history) = _full_history(model, history)
 
 _full_history(block, history) = history
-@inline _full_history(m::Union{Replicate, Loaded, Observed}, history) =
+@inline _full_history(
+    m::Union{Replicate, Loaded, Correlated, Observed}, history
+) =
     _full_history(m.block, history)
 @inline _full_history(c::Chain, history) = _spread(c.blocks, history)
 @inline _full_history(r::Regression, history) =
