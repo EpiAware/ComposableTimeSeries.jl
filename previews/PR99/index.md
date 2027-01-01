@@ -49,7 +49,7 @@ draw(
 )
 ```
 
-![](dgwtike.png){width=600px height=450px}
+![](wncpvhn.png){width=600px height=450px}
 
 Each series repeats a yearly pattern of its own, which grows over the years.
 

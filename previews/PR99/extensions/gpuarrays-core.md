@@ -28,7 +28,7 @@ draw(
 )
 ```
 
-![](nhscdxc.png){width=600px height=450px}
+![](awvhbaf.png){width=600px height=450px}
 
 On a device the observation model `obs(μ, θ)` can read every number in `θ`. It can also read the vectors named in the `parameter_space` given to `observe`, which arrive as tuples. Other arrays in `θ` stay on the host, so reading one raises an error.
 

@@ -4,9 +4,10 @@ Vector autoregressions, seasonal vector ARIMA models and dynamic factor models d
 
 ```julia
 using ComposableTimeSeries: AR, VAR, VSARIMA, DynamicFactorModel, Differencing,
-    chain, simulate, innovations
-using Distributions: MvNormal, logpdf
+    chain, correlate, simulate, innovations
+using Distributions: logpdf
 using AlgebraOfGraphics, CairoMakie
+using LinearAlgebra: cholesky
 using Random: Xoshiro
 ```
 
@@ -28,7 +29,7 @@ lines(y) = data(table(y)) * mapping(:t => "Time", :y; color = :series) *
 draw(lines(y))
 ```
 
-![](wncpvhn.png){width=600px height=450px}
+![](lqjrilc.png){width=600px height=450px}
 
 ## Score the series
 
@@ -46,23 +47,26 @@ draw(
 )
 ```
 
-![](lqjrilc.png){width=600px height=450px}
+![](quuywnc.png){width=600px height=450px}
 
 ## Correlated noise
 
-The noise is any distribution over the vector of noise at each step, here a normal with correlation 0.9 between the series. `innovations` recovers the noise from a series, which shows the correlation.
+`correlate` makes the noise of the series correlated, with a parameter `U` for the correlation. It is the upper triangular factor of the correlation matrix, here for a correlation of 0.9. `innovations` recovers the noise from a series, which shows the correlation.
 
 ```julia
-Σ = [1.0 0.27; 0.27 0.09]
-z = rand(Xoshiro(2), model(θ; noise = θ -> MvNormal(Σ), length = 200))
-e = innovations(model, θ, z)
+together = correlate(model)
+θ_together = (; θ..., U = cholesky([1.0 0.9; 0.9 1.0]).U)
+z = rand(Xoshiro(2), together(θ_together; length = 200))
+e = innovations(together, θ_together, z)
 draw(
     data((first = e[1, :], second = e[2, :])) * visual(Scatter) *
         mapping(:first => "Noise in series 1", :second => "Noise in series 2")
 )
 ```
 
-![](quuywnc.png){width=600px height=450px}
+![](hcuwngf.png){width=600px height=450px}
+
+`correlate` also takes a function that gives the correlation matrix, for series related in a known way, such as by distance. To fit the correlations, give `U` a prior such as `LKJCholesky(2, 2.0)`. For noise that is not normal, pass a distribution over the vector of noise at each step, as in `model(θ; noise = θ -> MvTDist(4, Σ))`.
 
 ## Compose with other blocks
 
@@ -73,7 +77,7 @@ integrated = chain(VAR(2, 1), Differencing(1))
 draw(lines(rand(Xoshiro(1), integrated(θ; length = 100))))
 ```
 
-![](hcuwngf.png){width=600px height=450px}
+![](wfnrihy.png){width=600px height=450px}
 
 ## Vector SARIMA
 
@@ -90,7 +94,7 @@ monthly = rand(Xoshiro(3), seasonal(θ_seasonal; length = 240))
 draw(lines(monthly[:, 181:240]))
 ```
 
-![](wfnrihy.png){width=600px height=450px}
+![](hkmpkwi.png){width=600px height=450px}
 
 ## Dynamic factor models
 
@@ -117,7 +121,7 @@ draw(
 )
 ```
 
-![](hkmpkwi.png){width=600px height=450px}
+![](kmhcdnk.png){width=600px height=450px}
 
 The model has more noise terms than series, so its likelihood comes from the [Kalman filter](/extensions/generalised-filters#extension-generalised-filters).
 

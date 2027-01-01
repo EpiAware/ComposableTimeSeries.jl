@@ -371,7 +371,7 @@ no_data_text = "No measurements are available for this build.";
 MarkdownOutput(join(filter(!isempty, [selection_note, status_note]), "\n\n"))
 ```
 
-This page times 3 of the 188 scenarios that the gradient tests cover; the full list is in [`test/ADFixtures`](https://github.com/EpiAware/ComposableTimeSeries.jl/tree/main/test/ADFixtures).
+This page times 3 of the 200 scenarios that the gradient tests cover; the full list is in [`test/ADFixtures`](https://github.com/EpiAware/ComposableTimeSeries.jl/tree/main/test/ADFixtures).
 
 ### Summary
 
@@ -395,13 +395,13 @@ have_data ? markdown_table(with_crashes(summarise(rel, n_total))) :
 
 | Backend                | Relative time | Relative allocations | Scenarios |
 |:---------------------- | -------------:| --------------------:| ---------:|
+| Enzyme forward         |          0.95 |                 1.77 |       3/3 |
 | ForwardDiff            |           1.0 |                  1.0 |       3/3 |
-| Enzyme forward         |          1.04 |                 1.77 |       3/3 |
 | Enzyme reverse         |          1.45 |                 0.95 |       3/3 |
-| Mooncake reverse       |          2.21 |                 1.35 |       3/3 |
-| Mooncake forward       |          6.74 |                 4.69 |       3/3 |
-| ReverseDiff (compiled) |         42.65 |                34.26 |       3/3 |
-| ReverseDiff (tape)     |         42.91 |                34.26 |       3/3 |
+| Mooncake reverse       |          2.45 |                 1.35 |       3/3 |
+| Mooncake forward       |          7.02 |                 4.69 |       3/3 |
+| ReverseDiff (compiled) |          44.1 |                34.26 |       3/3 |
+| ReverseDiff (tape)     |         44.32 |                34.26 |       3/3 |
 
 ### Spread across scenarios
 
