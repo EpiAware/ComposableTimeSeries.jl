@@ -51,8 +51,10 @@ logpdf(model(θ; operators), y)
 
 # ## Gradients on a device
 #
-# On a CUDA GPU, use ForwardDiff or Mooncake to differentiate a likelihood or a simulation.
-# ForwardDiff runs with dual numbers on the device, and suits a few parameters.
+# On a CUDA GPU, use ForwardDiff for a few parameters and Mooncake for many.
+# Enzyme cannot take a plain number, such as a noise scale, beside a CUDA array.
+#
+# ForwardDiff runs with dual numbers on the device.
 # Here the operators are rebuilt and moved for each parameter value.
 
 using TransformVariables: as, transform
@@ -64,6 +66,52 @@ function loglik(x)
     return logpdf(model(θx; operators = adapt(JLArray, build(model, θx))), y)
 end
 ForwardDiff.gradient(loglik, [0.3, 0.0, 0.5])
+
+# With Mooncake the draws, or the weights of an [`HSGP`](@ref ComposableTimeSeries.HSGP), can be the parameters, as they are in a fit.
+# This is the gradient for 50,000 draws, and needs a CUDA GPU:
+#
+# ```julia
+# using CUDA
+# using DifferentiationInterface: AutoMooncake, gradient
+# using Mooncake: Mooncake
+#
+# on_gpu = adapt(CuArray, build(model, θ))
+# y_gpu = CuArray(host)
+# function logposterior(draws)
+#     path = simulate(model, θ, draws; operators = on_gpu)
+#     return -(sum(abs2, draws) + sum(abs2, y_gpu .- path)) / 2
+# end
+# gradient(logposterior, AutoMooncake(; config = nothing), CUDA.randn(500, 100))
+# ```
+#
+# ## Compile a model with Reactant
+#
+# [Reactant](https://github.com/EnzymeAD/Reactant.jl) compiles a function and its Enzyme gradient into one program for a CPU or a GPU.
+# The operators need no `adapt`, and compiling takes seconds to a minute for each model.
+#
+# ```julia
+# using Reactant, Enzyme
+#
+# loss(σ, draws) = sum(abs2, simulate(model, (θ = [0.3], σ, φ = [0.5]), draws))
+# slope(σ, draws) = Enzyme.gradient(Reverse, loss, σ, Const(draws))[1]
+# compiled = @compile slope(ConcreteRNumber(0.7), Reactant.to_rarray(host))
+# compiled(ConcreteRNumber(0.7), Reactant.to_rarray(host))
+# ```
+#
+# These work on a CPU, in value and with Enzyme under Reactant for the gradient:
+#
+# - `simulate`, and `logpdf` with the default noise, for the autoregressive, moving average, exponential smoothing, vector and seasonal models.
+# - `simulate` for structural models, Gaussian processes, splines and changepoints.
+# - A term of a ComposableFormulas formula.
+# - Observed models, and models with noise of your own, when the distribution is one of `Wren.Dists`, as in `observe(model, (λ, θ) -> Wren.Dists.Poisson(λ))`.
+#
+# These stop with an error:
+#
+# - A model that builds a distribution of Distributions.jl from its parameters, which includes `StochasticVolatility` and `StateSpaceGP`, or that has one as a prior.
+# - The Kalman filter, and `statespace` for a sum of blocks.
+#
+# A compiled program cannot stop at a bad value, so a negative noise scale or a series outside the range of a link gives `NaN` in place of an error.
+# To read one parameter from an array, write `Reactant.@allowscalar x[1]`.
 
 # ## Many series across threads
 #

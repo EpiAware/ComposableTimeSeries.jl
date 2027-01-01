@@ -1639,7 +1639,7 @@ const _REACTANT_BROKEN = (
 )
 
 @doc raw"""
-Scenarios that stop with an error when Reactant compiles them, as
+Scenarios that stop with an error with Enzyme under Reactant, as
 `name => reason`, for `test/reactant/scenarios.jl`.
 """
 reactant_broken_scenarios() = Dict(

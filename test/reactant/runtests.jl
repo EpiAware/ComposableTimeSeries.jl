@@ -1,4 +1,5 @@
-# Models under Reactant, on their own and in a Wren model, against Enzyme alone.
+# Models with Enzyme under Reactant, on their own and in a Wren model, against
+# Enzyme on its own.
 #
 # This has its own environment and is not part of `Pkg.test`, as Reactant is
 # large. Run it from the repository root:
