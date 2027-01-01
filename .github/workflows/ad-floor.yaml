@@ -27,7 +27,7 @@ concurrency:
 jobs:
   ad:
     if: github.event_name != 'pull_request' || github.head_ref == 'dev'
-    uses: EpiAware/.github/.github/workflows/ad.yml@221c2a744d46cf23f81ca3e93f96e3e7a06cb49c
+    uses: EpiAware/.github/.github/workflows/ad.yml@975823b452edd06530113a59f4dcdfda981c1581
     with:
       backends: '[{"name":"Enzyme reverse","tag":"enzyme_reverse","flag":"ad-enzyme-reverse"}]'
       julia_versions: '["min"]'
