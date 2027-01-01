@@ -38,7 +38,7 @@ permissions:
 
 jobs:
   sync:
-    uses: EpiAware/.github/.github/workflows/template-sync.yml@51fe4831af6b9259b6e05789af1d012d29d0c0d5
+    uses: EpiAware/.github/.github/workflows/template-sync.yml@975823b452edd06530113a59f4dcdfda981c1581
     with:
       org: 'EpiAware'
       ad: true
