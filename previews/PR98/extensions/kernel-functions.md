@@ -22,7 +22,7 @@ draw(
 )
 ```
 
-![](kmhcdnk.png){width=600px height=450px}
+![](xwlfngt.png){width=600px height=450px}
 
 `m` is the number of basis functions that make up the path, and short length scales need more of them. Give `shortest` in its place, the shortest length scale to allow for, and the published rule for the kernel sets the number: `HSGP(Matern32Kernel(); shortest = 8, n = 100)` has 32.
 
@@ -43,7 +43,7 @@ draw(
 )
 ```
 
-![](xwlfngt.png){width=600px height=450px}
+![](pduvnqz.png){width=600px height=450px}
 
 Its `ℓ` has no unit, and is half that of Stan's `gp_periodic_cov`: a value below about 0.3 lets the pattern change fast within a period, and one above 1 gives close to one wave.
 
@@ -82,7 +82,7 @@ draw(
 )
 ```
 
-![](pduvnqz.png){width=600px height=450px}
+![](brnlfxw.png){width=600px height=450px}
 
 ## A reproduction number that changes smoothly
 
@@ -155,7 +155,7 @@ draw(
 )
 ```
 
-![](brnlfxw.png){width=600px height=450px}
+![](ffixdxk.png){width=600px height=450px}
 
 The lines are the values that gave the cases, and the bands hold 90% of the samples.
 
@@ -211,4 +211,4 @@ draw(
 )
 ```
 
-![](ffixdxk.png){width=600px height=450px}
+![](nhscdxc.png){width=600px height=450px}
